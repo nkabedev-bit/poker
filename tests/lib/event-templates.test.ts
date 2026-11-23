@@ -17,6 +17,8 @@ const event = {
   maxPlayers: 25,
   posterUrl: "https://example.test/poster.png",
   rulesText: "Классический холдем",
+  seasonTopExcluded: null,
+  signupOpensAt: null,
   startingStack: 30000,
   startsAt: "2026-09-10T17:00:00.000Z",
   title: "ЧЕТВЕРГОВЫЙ",

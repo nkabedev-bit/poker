@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   loadPassHolds: vi.fn(),
   notifyClientUser: vi.fn(),
   offerFreedSeats: vi.fn(),
+  readSeasonTopPlace: vi.fn(),
   readSignupDebt: vi.fn(),
   requireClientTmaAuth: vi.fn(),
   syncCancellationsSheet: vi.fn(),
@@ -33,6 +34,11 @@ vi.mock("@/lib/events/store", () => ({
 // Whether the player owes for an evening is the debts' own test; here it is a yes or no.
 vi.mock("@/lib/debts/store", () => ({
   readSignupDebt: mocks.readSignupDebt,
+}));
+
+// Where the player stands in the season is the rating's own test; here it is a place or none.
+vi.mock("@/lib/events/season-top", () => ({
+  readSeasonTopPlace: mocks.readSeasonTopPlace,
 }));
 
 vi.mock("@/lib/client-bot/notify", () => ({
@@ -1031,5 +1037,113 @@ describe("giving a ticket back", () => {
     // Leaving the queue is not a cancellation the club counts, so the tab stays as it is.
     expect(insert).not.toHaveBeenCalled();
     expect(mocks.syncCancellationsSheet).not.toHaveBeenCalled();
+  });
+});
+
+describe("client sign-up route: a satellite's sign-ups", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.resetModules();
+    mocks.loadPassHolds.mockResolvedValue([]);
+    mocks.getEvent.mockResolvedValue(FUTURE_EVENT);
+    mocks.countActiveSignups.mockResolvedValue(taken());
+    mocks.getUserSignups.mockResolvedValue([]);
+    mocks.notifyClientUser.mockResolvedValue(true);
+    mocks.readSignupDebt.mockResolvedValue(null);
+    mocks.readSeasonTopPlace.mockResolvedValue(null);
+  });
+
+  // The poster goes up days ahead, and the club opens sign-ups at an hour of its own.
+  it("keeps sign-ups and the queue shut until the hour they open, and says when", async () => {
+    const { supabase, upsert } = upsertSpy();
+    mocks.requireClientTmaAuth.mockResolvedValue(authWith({ supabase }));
+    mocks.getEvent.mockResolvedValue({ ...FUTURE_EVENT, signupOpensAt: "2998-12-26T09:00:00.000Z" });
+
+    const signup = await postSignup();
+    const queue = await postSignup({ waitlist: true });
+    const payload = await signup.json();
+
+    expect(signup.status).toBe(409);
+    expect(queue.status).toBe(409);
+    expect(payload.error).toBe("signup_not_open");
+    expect(payload.message).toBe("Запись откроется в среду, 26 декабря, в 12:00.");
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("takes the sign-up once the hour has come", async () => {
+    const { supabase, upsert } = upsertSpy();
+    mocks.requireClientTmaAuth.mockResolvedValue(authWith({ supabase }));
+    mocks.getEvent.mockResolvedValue({ ...FUTURE_EVENT, signupOpensAt: "2020-01-01T09:00:00.000Z" });
+
+    const response = await postSignup();
+
+    expect(response.status).toBe(200);
+    expect(upsert).toHaveBeenCalled();
+  });
+
+  // The admin put the seat aside: neither the hour nor the rating takes it back.
+  it("lets a player confirm the ticket the club holds for them before sign-ups open", async () => {
+    const { supabase, upsert } = upsertSpy();
+    mocks.requireClientTmaAuth.mockResolvedValue(authWith({ supabase }));
+    mocks.getEvent.mockResolvedValue({
+      ...FUTURE_EVENT,
+      seasonTopExcluded: 9,
+      signupOpensAt: "2998-12-26T09:00:00.000Z",
+    });
+    mocks.readSeasonTopPlace.mockResolvedValue(3);
+    mocks.getUserSignups.mockResolvedValue([
+      { eventId: "event-1", status: "reserved", ticketType: "regular", userId: "account-host" },
+    ]);
+
+    const response = await postSignup({ ticketType: "regular" });
+
+    expect(response.status).toBe(200);
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "signed_up" }),
+      { onConflict: "event_id,user_id" },
+    );
+  });
+
+  // The players who reach the final on points do not play the satellite to it.
+  it("turns away a player in the top of the season's rating, naming their place", async () => {
+    const { supabase, upsert } = upsertSpy();
+    mocks.requireClientTmaAuth.mockResolvedValue(authWith({ supabase }));
+    mocks.getEvent.mockResolvedValue({ ...FUTURE_EVENT, seasonTopExcluded: 9 });
+    mocks.readSeasonTopPlace.mockResolvedValue(4);
+
+    const signup = await postSignup();
+    const queue = await postSignup({ waitlist: true });
+    const payload = await signup.json();
+
+    expect(signup.status).toBe(403);
+    expect(queue.status).toBe(403);
+    expect(payload.error).toBe("season_top");
+    expect(payload.message).toContain("вне топ-9");
+    expect(payload.message).toContain("на 4-м месте");
+    expect(mocks.readSeasonTopPlace).toHaveBeenCalledWith(supabase, {
+      nickname: "Ace High",
+      telegramId: 555,
+      top: 9,
+    });
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("lets in a player outside the top", async () => {
+    const { supabase, upsert } = upsertSpy();
+    mocks.requireClientTmaAuth.mockResolvedValue(authWith({ supabase }));
+    mocks.getEvent.mockResolvedValue({ ...FUTURE_EVENT, seasonTopExcluded: 9 });
+
+    const response = await postSignup();
+
+    expect(response.status).toBe(200);
+    expect(upsert).toHaveBeenCalled();
+  });
+
+  it("does not read the rating for a game open to everybody", async () => {
+    mocks.requireClientTmaAuth.mockResolvedValue(authWith());
+
+    await postSignup();
+
+    expect(mocks.readSeasonTopPlace).not.toHaveBeenCalled();
   });
 });

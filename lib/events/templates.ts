@@ -105,6 +105,9 @@ export function applyEventTemplate(
     maxPlayers: template.maxPlayers,
     posterUrl: template.posterUrl,
     rulesText: template.rulesText,
+    // Both are about one particular evening, so a template carries neither.
+    seasonTopExcluded: null,
+    signupOpensAt: null,
     startingStack: template.startingStack,
     startsAt,
     title: template.title,

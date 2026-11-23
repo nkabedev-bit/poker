@@ -15,6 +15,16 @@ export type TournamentEvent = {
   maxPlayers: number | null;
   posterUrl: string | null;
   rulesText: string;
+  /**
+   * Closes the poster to the top N of the season's rating — a satellite for the players
+   * who do not reach the final on points. Null lets everybody in.
+   */
+  seasonTopExcluded: number | null;
+  /**
+   * Until this moment the poster is up but nobody can sign up or join the queue. Null
+   * opens sign-ups the moment the poster is published.
+   */
+  signupOpensAt: string | null;
   startingStack: number | null;
   startsAt: string;
   title: string;
@@ -205,6 +215,8 @@ export function mapEventRow(row: Record<string, unknown>): TournamentEvent {
     maxPlayers: optionalPositiveInt(row.max_players),
     posterUrl: optionalText(row.poster_url),
     rulesText: String(row.rules_text ?? ""),
+    seasonTopExcluded: optionalPositiveInt(row.season_top_excluded),
+    signupOpensAt: optionalText(row.signup_opens_at),
     startingStack: optionalPositiveInt(row.starting_stack),
     startsAt: String(row.starts_at),
     title: String(row.title ?? ""),
@@ -245,6 +257,8 @@ export function toEventRow(event: Omit<TournamentEvent, "id">) {
     max_players: event.maxPlayers,
     poster_url: event.posterUrl,
     rules_text: event.rulesText,
+    season_top_excluded: event.seasonTopExcluded,
+    signup_opens_at: event.signupOpensAt,
     starting_stack: event.startingStack,
     starts_at: event.startsAt,
     title: event.title,

@@ -32,6 +32,12 @@ import {
   recordSignupCancellation,
 } from "@/lib/client-bot/signup-ban";
 import { readSignupDebt } from "@/lib/debts/store";
+import {
+  buildSeasonTopMessage,
+  buildSignupNotOpenMessage,
+  isSignupOpen,
+} from "@/lib/events/signup-gates";
+import { readSeasonTopPlace } from "@/lib/events/season-top";
 
 export const dynamic = "force-dynamic";
 
@@ -168,6 +174,34 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // place went to the queue asks the room for a new one, like anybody arriving late.
   const alreadyHeld =
     mine?.status !== "waitlist" && mine?.status !== "no_show" && mine?.ticketType === ticketType;
+
+  // A poster may open its sign-ups at a set hour, and may be closed to the top of the
+  // season's rating. Both close the queue as well: it is a way in like any other. Neither
+  // stands in the way of a seat the player already holds, or one the club put aside for
+  // them — the admin chose to.
+  const keepsSeat = holdsTicket(mine?.status) || mine?.status === "reserved";
+  if (!keepsSeat && event.signupOpensAt && !isSignupOpen(event, new Date())) {
+    return NextResponse.json(
+      { error: "signup_not_open", message: buildSignupNotOpenMessage(event.signupOpensAt) },
+      { status: 409 },
+    );
+  }
+
+  // The place is read at the moment of the tap, from the table the rating screen shows.
+  if (!keepsSeat && event.seasonTopExcluded) {
+    const place = await readSeasonTopPlace(auth.supabase, {
+      nickname: auth.user.display_name,
+      telegramId: auth.user.telegram_id,
+      top: event.seasonTopExcluded,
+    });
+
+    if (place !== null) {
+      return NextResponse.json(
+        { error: "season_top", message: buildSeasonTopMessage(event.seasonTopExcluded, place) },
+        { status: 403 },
+      );
+    }
+  }
 
   // Standing in line is what a player does when there is no seat, so it is written down
   // without asking the room for one.

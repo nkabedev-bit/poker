@@ -26,6 +26,7 @@ import {
   type TournamentEvent,
 } from "@/lib/events/types";
 import { describeAnnouncedSeats } from "@/lib/events/seats";
+import { formatSignupOpensPill } from "@/lib/events/signup-gates";
 import type { Reservation } from "@/lib/events/reservations";
 import { toOwnOriginMediaUrl } from "@/lib/media/own-origin-url";
 import { shrinkPhoto } from "@/lib/media/shrink-photo";
@@ -65,6 +66,8 @@ const EMPTY_DRAFT = {
   posterUrl: "",
   publishAt: "",
   rulesText: "",
+  seasonTopExcluded: "",
+  signupOpensAt: "",
   startingStack: "",
   startsAt: "",
   title: "",
@@ -89,6 +92,8 @@ function toDraft(event: EventRow): Draft {
     posterUrl: event.posterUrl ?? "",
     publishAt: event.publishAt ? utcISOToMoscowLocal(event.publishAt) : "",
     rulesText: event.rulesText,
+    seasonTopExcluded: event.seasonTopExcluded ? String(event.seasonTopExcluded) : "",
+    signupOpensAt: event.signupOpensAt ? utcISOToMoscowLocal(event.signupOpensAt) : "",
     startingStack: event.startingStack ? String(event.startingStack) : "",
     startsAt: utcISOToMoscowLocal(event.startsAt),
     title: event.title,
@@ -303,6 +308,8 @@ export default function TMAEventsPage() {
         // Only a draft waits for a time of its own.
         publishAt: draft.isPublished ? "" : draft.publishAt,
         rulesText: draft.rulesText,
+        seasonTopExcluded: draft.seasonTopExcluded ? Number(draft.seasonTopExcluded) : null,
+        signupOpensAt: draft.signupOpensAt,
         startingStack: draft.startingStack ? Number(draft.startingStack) : null,
         startsAt: draft.startsAt,
         title: draft.title,
@@ -474,6 +481,51 @@ export default function TMAEventsPage() {
               regular: Number(draft.maxPlayers) || 0,
             })}
           </p>
+        </div>
+
+        {/* A satellite: the poster goes up ahead of time, sign-ups open at a set hour, and
+            the players who reach the final on points cannot take a seat. */}
+        <SectionLabel title="Запись" />
+        <div className="tma-card">
+          <Field
+            hint={
+              draft.signupOpensAt
+                ? "До этого времени афиша видна, но записаться и встать в лист ожидания нельзя."
+                : "Оставьте пустым — запись откроется сразу с публикацией."
+            }
+            title="Запись откроется (МСК)"
+          >
+            <input
+              type="datetime-local"
+              value={draft.signupOpensAt}
+              onChange={(event) => update({ signupOpensAt: event.target.value })}
+            />
+          </Field>
+          {/* A phone's date picker has no way to empty the field once it is set. */}
+          {draft.signupOpensAt ? (
+            <button
+              className="tma-btn tma-btn--ghost tma-btn--link !min-h-9 !text-sm"
+              type="button"
+              onClick={() => update({ signupOpensAt: "" })}
+            >
+              Открыть запись сразу
+            </button>
+          ) : null}
+          <Field
+            hint={
+              draft.seasonTopExcluded
+                ? `Игроки с 1-го по ${draft.seasonTopExcluded}-е место рейтинга сезона не смогут записаться. Место проверяется в момент записи.`
+                : "Например, 9 для сателлита к финалу. Пусто — запись для всех."
+            }
+            title="Закрыть для топа рейтинга"
+          >
+            <input
+              inputMode="numeric"
+              placeholder="Для всех"
+              value={draft.seasonTopExcluded}
+              onChange={(event) => update({ seasonTopExcluded: event.target.value.replace(/\D/g, "") })}
+            />
+          </Field>
         </div>
 
         <SectionLabel title="Описание" />
@@ -716,6 +768,17 @@ export default function TMAEventsPage() {
             <Users className="tma-muted" size={14} /> {event.signupsCount}
             {event.maxPlayers ? ` / ${event.maxPlayers}` : ""} записались
           </span>
+
+          {event.signupOpensAt || event.seasonTopExcluded ? (
+            <span className="tma-hint">
+              {[
+                event.signupOpensAt ? formatSignupOpensPill(event.signupOpensAt) : null,
+                event.seasonTopExcluded ? `Без топ-${event.seasonTopExcluded} рейтинга` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          ) : null}
 
           {!event.isPublished ? (
             <span className="tma-hint">

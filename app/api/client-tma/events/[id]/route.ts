@@ -15,6 +15,8 @@ import { countFreePasses, loadPassHolds } from "@/lib/free-entries/holds";
 import { buildSignupBanMessage, isSignupBanned, readSignupBan } from "@/lib/client-bot/signup-ban";
 import { readClientLiveState } from "@/lib/client-tma/live-state";
 import { readSignupDebt } from "@/lib/debts/store";
+import { buildSeasonTopMessage } from "@/lib/events/signup-gates";
+import { readSeasonTopPlace } from "@/lib/events/season-top";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +57,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const mySignup = mySignups.find((signup) => signup.eventId === event.id) ?? null;
   const taken = signupCounts.get(event.id);
+  // A game closed to the top of the rating says so to a player in it before they tap,
+  // and the place they hold. Only asked of somebody who could still sign up: a seat they
+  // hold, or one the club put aside for them, stays theirs.
+  const seasonTopPlace =
+    event.seasonTopExcluded && !holdsTicket(mySignup?.status) && mySignup?.status !== "reserved"
+      ? await readSeasonTopPlace(auth.supabase, {
+          nickname: auth.user.display_name,
+          telegramId: auth.user.telegram_id,
+          top: event.seasonTopExcluded,
+        }).catch((error) => {
+          // The poster is the point of this screen; the tap itself is checked again.
+          console.error("Failed to read the player's place in the season", error);
+          return null;
+        })
+      : null;
 
   return NextResponse.json({
     event: {
@@ -102,6 +119,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         ? { hostName: invitation.hostName }
         : null,
     freeSeats: countFreeSeats(event, taken),
+    // Null unless this game is closed to the top of the rating and the player is in it.
+    seasonTopBlock:
+      seasonTopPlace !== null && event.seasonTopExcluded
+        ? { message: buildSeasonTopMessage(event.seasonTopExcluded, seasonTopPlace) }
+        : null,
     // Null unless the club has barred this player from signing up right now.
     signupBan: isSignupBanned(bannedUntil)
       ? { message: buildSignupBanMessage(bannedUntil as string), until: bannedUntil }

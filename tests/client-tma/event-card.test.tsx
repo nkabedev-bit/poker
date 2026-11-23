@@ -55,4 +55,36 @@ describe("EventCard", () => {
 
     expect(screen.queryByText("Отбор в Сочи")).toBeNull();
   });
+
+  // The poster is up days ahead of its sign-ups, and the card says when they open.
+  it.each([
+    ["the featured card", true],
+    ["a row", false],
+  ])("names the hour sign-ups open on %s", (_card, featured) => {
+    render(
+      <EventCard event={event({ signupOpensAt: "2999-11-25T09:00:00.000Z" })} featured={featured} />,
+    );
+
+    expect(screen.getByText(/Запись с 25 ноября, 12:00/)).toBeTruthy();
+  });
+
+  it("offers to read the poster rather than to sign up before sign-ups open", () => {
+    render(<EventCard event={event({ signupOpensAt: "2999-11-25T09:00:00.000Z" })} featured />);
+
+    expect(screen.getByText("Подробнее")).toBeTruthy();
+    expect(screen.queryByText("Записаться")).toBeNull();
+  });
+
+  it("drops the hour once sign-ups are open", () => {
+    render(<EventCard event={event({ signupOpensAt: "2020-11-25T09:00:00.000Z" })} featured />);
+
+    expect(screen.queryByText(/Запись с/)).toBeNull();
+    expect(screen.getByText("Записаться")).toBeTruthy();
+  });
+
+  it("says who a satellite is for", () => {
+    render(<EventCard event={event({ seasonTopExcluded: 9 })} />);
+
+    expect(screen.getByText("Для игроков вне топ-9")).toBeTruthy();
+  });
 });

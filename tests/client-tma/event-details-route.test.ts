@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   getUserSignups: vi.fn(),
   loadPassHolds: vi.fn(),
   readClientLiveState: vi.fn(),
+  readSeasonTopPlace: vi.fn(),
   readSignupBan: vi.fn(),
   readSignupDebt: vi.fn(),
   requireClientTmaAuth: vi.fn(),
@@ -39,6 +40,10 @@ vi.mock("@/lib/client-bot/signup-ban", async (importOriginal) => ({
 
 vi.mock("@/lib/debts/store", () => ({
   readSignupDebt: mocks.readSignupDebt,
+}));
+
+vi.mock("@/lib/events/season-top", () => ({
+  readSeasonTopPlace: mocks.readSeasonTopPlace,
 }));
 
 vi.mock("@/lib/client-tma/live-state", () => ({
@@ -109,6 +114,7 @@ async function openPoster() {
     body: (await response.json()) as {
       event: { cancellationClosed: boolean; signedUp: boolean };
       live: unknown;
+      seasonTopBlock: { message: string } | null;
       signupBan: { message: string } | null;
     },
     status: response.status,
@@ -134,6 +140,30 @@ describe("the poster a player opens", () => {
     mocks.readSignupBan.mockResolvedValue(null);
     mocks.readSignupDebt.mockResolvedValue(null);
     mocks.readClientLiveState.mockResolvedValue(null);
+    mocks.readSeasonTopPlace.mockResolvedValue(null);
+  });
+
+  // A satellite to the final: the players who reach it on points read why before they tap.
+  it("tells a player in the top of the rating that the game is closed to them", async () => {
+    vi.setSystemTime(new Date("2026-09-20T12:00:00.000Z"));
+    mocks.getEvent.mockResolvedValue({ ...NEXT_WEEK, seasonTopExcluded: 9 });
+    mocks.getUserSignups.mockResolvedValue([]);
+    mocks.readSeasonTopPlace.mockResolvedValue(2);
+
+    const { body } = await openPoster();
+
+    expect(body.seasonTopBlock?.message).toContain("на 2-м месте");
+  });
+
+  it("does not ask about the rating for a seat the player already holds", async () => {
+    vi.setSystemTime(new Date("2026-09-20T12:00:00.000Z"));
+    mocks.getEvent.mockResolvedValue({ ...NEXT_WEEK, seasonTopExcluded: 9 });
+    mocks.readSeasonTopPlace.mockResolvedValue(2);
+
+    const { body } = await openPoster();
+
+    expect(body.seasonTopBlock).toBeNull();
+    expect(mocks.readSeasonTopPlace).not.toHaveBeenCalled();
   });
 
   it("says in place of the button that an unpaid evening closes sign-ups", async () => {

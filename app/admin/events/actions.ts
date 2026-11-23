@@ -78,6 +78,8 @@ export async function saveTournamentEvent(formData: FormData) {
     isPublished: formData.get("isPublished") === "yes",
     // Rendered only while the poster is a draft, so the field may not be in the form.
     publishAt: formData.get("publishAt") ?? "",
+    seasonTopExcluded: optionalNumber(formData.get("seasonTopExcluded")),
+    signupOpensAt: formData.get("signupOpensAt") ?? "",
     lateEntryUntil: formData.get("lateEntryUntil"),
     maxDuoTickets: optionalNumber(formData.get("maxDuoTickets")),
     maxPlayers: optionalNumber(formData.get("maxPlayers")),

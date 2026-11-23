@@ -56,6 +56,11 @@ import {
 } from "@/lib/events/seats";
 import { isSochiQualifier, SOCHI_QUALIFIER_LABEL } from "@/lib/events/sochi-qualifier";
 import {
+  buildSeasonTopPill,
+  describeSignupOpening,
+  isSignupOpen,
+} from "@/lib/events/signup-gates";
+import {
   formatEventDayLabel,
   formatEventShortDateLabel,
   formatEventTimeLabel,
@@ -125,6 +130,15 @@ const SEARCH_DELAY_MS = 350;
 /** How long a new sign-up's stamp and suits hold the screen. */
 const CELEBRATION_MS = 1600;
 
+/**
+ * The longest wait a browser timer keeps; past it the timer fires at once. Sign-ups that
+ * open further off than that are a page nobody keeps open.
+ */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/** A beat past the opening, so the club's own clock has passed it too by the time we ask. */
+const OPENING_SLACK_MS = 1500;
+
 /** A member of the club, offered as the +1 of a pair. */
 type PartnerMatch = { avatarUrl: string | null; key: string; name: string };
 
@@ -171,6 +185,11 @@ export default function ClientEventPage() {
   const [invite, setInvite] = useState<{ hostName: string } | null>(null);
   // Set while the club has barred this player from signing up; carries its own wording.
   const [signupBan, setSignupBan] = useState<{ message: string } | null>(null);
+  // Set when this game is closed to the top of the rating and the player is in it.
+  const [seasonTopBlock, setSeasonTopBlock] = useState<{ message: string } | null>(null);
+  // The phone's idea of now, moved on only when sign-ups are due to open: the screen then
+  // swaps the note about the opening for the button by itself.
+  const [clock, setClock] = useState(() => Date.now());
   // Who is coming, and — once the cards are in the air — where everybody is sitting.
   const [signups, setSignups] = useState<{ players: SignupListEntry[]; waitlist: SignupListEntry[] }>(
     { players: [], waitlist: [] },
@@ -238,6 +257,7 @@ export default function ClientEventPage() {
         });
         setInvite(data.duoInvite ?? null);
         setSignupBan(data.signupBan ?? null);
+        setSeasonTopBlock(data.seasonTopBlock ?? null);
         setServedLive(data.live ?? null);
       }
     } finally {
@@ -278,6 +298,22 @@ export default function ClientEventPage() {
     },
     [],
   );
+
+  // Sign-ups open at a set hour: the page that waits for them opens them by itself, and
+  // asks the club once more, since the room may have moved while nobody could sign up.
+  const opensAt = event?.signupOpensAt ? new Date(event.signupOpensAt).getTime() : null;
+  useEffect(() => {
+    if (opensAt === null || opensAt <= clock) return;
+
+    const wait = opensAt - clock + OPENING_SLACK_MS;
+    if (wait > MAX_TIMER_MS) return;
+
+    const timer = window.setTimeout(() => {
+      setClock(Date.now());
+      void load();
+    }, wait);
+    return () => window.clearTimeout(timer);
+  }, [clock, load, opensAt]);
 
   // The game this poster announced is the one being played tonight. Only then is there
   // a clock to follow, and only then does this screen ask the club for anything — and
@@ -618,10 +654,15 @@ export default function ClientEventPage() {
       : "resting"
     : undefined;
   const sochiQualifier = isSochiQualifier(event.startsAt);
+  const seasonTopLabel = event.seasonTopExcluded ? buildSeasonTopPill(event.seasonTopExcluded) : null;
   // Over the poster on a phone the plates are read as one caption.
-  const posterCaption = [event.badge, sochiQualifier ? SOCHI_QUALIFIER_LABEL : null]
+  const posterCaption = [event.badge, sochiQualifier ? SOCHI_QUALIFIER_LABEL : null, seasonTopLabel]
     .filter(Boolean)
     .join(" · ");
+  // The poster is up, but the club has not started taking sign-ups for it yet.
+  const signupNotOpen = !isSignupOpen(event, new Date(clock));
+  // Nothing to sign up with: the screen says why instead of offering a choice of tickets.
+  const signupGated = Boolean(seasonTopBlock) || signupNotOpen;
   const featureLines = event.featuresText
     .split("\n")
     .map((line) => line.trim())
@@ -667,7 +708,7 @@ export default function ClientEventPage() {
       <div className="hidden md:block">
         <PageHeading
           actions={
-            event.badge || sochiQualifier ? (
+            event.badge || sochiQualifier || seasonTopLabel ? (
               <>
                 {event.badge ? (
                   <Pill tone="gold">
@@ -679,6 +720,7 @@ export default function ClientEventPage() {
                     <Plane size={14} /> {SOCHI_QUALIFIER_LABEL}
                   </Pill>
                 ) : null}
+                {seasonTopLabel ? <Pill tone="muted">{seasonTopLabel}</Pill> : null}
               </>
             ) : null
           }
@@ -985,7 +1027,10 @@ export default function ClientEventPage() {
 
           {/* A pass never buys a pair, whether the player picked the "1+1" themselves or the
               club is holding one for them. */}
-          {passOptions.length > 0 && !event.signedUp && (heldTicket ?? ticketType) !== "duo" ? (
+          {passOptions.length > 0 &&
+          !event.signedUp &&
+          !signupGated &&
+          (heldTicket ?? ticketType) !== "duo" ? (
             <section className="order-5 flex flex-col gap-2.5">
               <SectionHeader title="Бесплатная проходка" />
               <div className="flex flex-col gap-2">
@@ -1198,6 +1243,21 @@ export default function ClientEventPage() {
                   </PrimaryButton>
                 )}
               </>
+            ) : seasonTopBlock ? (
+              // Said before they tap: this game is for the players outside the top of the
+              // rating, and the screen owes them the place that keeps them out.
+              <div className="rounded-[18px] border border-club-rose/45 bg-club-crimson/10 px-4 py-3.5 text-center text-[14px] font-semibold leading-relaxed text-club-rose">
+                {seasonTopBlock.message}
+              </div>
+            ) : signupNotOpen && event.signupOpensAt ? (
+              // The poster is up ahead of its sign-ups. The queue waits for them too: there
+              // is no full room to stand in line for yet.
+              <div className="rounded-[18px] border border-club-gold/35 bg-club-gold/10 px-4 py-3.5 text-center text-[15px] font-extrabold text-club-gold">
+                Запись откроется {describeSignupOpening(event.signupOpensAt)}
+                <span className="mt-1 block text-[13px] font-semibold text-club-gold/75">
+                  В это время здесь появится кнопка «Записаться».
+                </span>
+              </div>
             ) : soldOut ? (
               // Sold out is where the club used to lose the player: nothing on the screen
               // said "tell me if a place comes free".

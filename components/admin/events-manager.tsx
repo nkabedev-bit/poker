@@ -22,6 +22,7 @@ import {
   type TournamentEvent,
 } from "@/lib/events/types";
 import { describeAnnouncedSeats } from "@/lib/events/seats";
+import { formatSignupOpensPill } from "@/lib/events/signup-gates";
 import type { Reservation } from "@/lib/events/reservations";
 
 // The club's standing prices; an admin can still change them per tournament.
@@ -41,6 +42,8 @@ const EMPTY_DRAFT = {
   posterUrl: "",
   publishAt: "",
   rulesText: "",
+  seasonTopExcluded: "",
+  signupOpensAt: "",
   startingStack: "",
   startsAt: "",
   title: "",
@@ -64,6 +67,8 @@ function toDraft(event: TournamentEvent, publishAt?: string): Draft {
     posterUrl: event.posterUrl ?? "",
     publishAt: publishAt ? utcISOToMoscowLocal(publishAt) : "",
     rulesText: event.rulesText,
+    seasonTopExcluded: event.seasonTopExcluded ? String(event.seasonTopExcluded) : "",
+    signupOpensAt: event.signupOpensAt ? utcISOToMoscowLocal(event.signupOpensAt) : "",
     startingStack: event.startingStack ? String(event.startingStack) : "",
     startsAt: utcISOToMoscowLocal(event.startsAt),
     title: event.title,
@@ -299,6 +304,40 @@ export function EventsManager({
             regular: Number(draft.maxPlayers) || 0,
           })}</p>
 
+        {/* A satellite: the poster goes up ahead of time, sign-ups open at a set hour, and
+            the players who reach the final on points cannot take a seat. */}
+        <div className="events-form-row">
+          <label>
+            Запись откроется (МСК)
+            <input
+              name="signupOpensAt"
+              type="datetime-local"
+              value={draft.signupOpensAt}
+              onChange={(event) => update({ signupOpensAt: event.target.value })}
+            />
+            <span className="field-help">
+              {draft.signupOpensAt
+                ? "До этого времени афиша видна, но записаться и встать в лист ожидания нельзя."
+                : "Пусто — запись откроется сразу с публикацией."}
+            </span>
+          </label>
+          <label>
+            Закрыть для топа рейтинга
+            <input
+              name="seasonTopExcluded"
+              inputMode="numeric"
+              placeholder="Для всех"
+              value={draft.seasonTopExcluded}
+              onChange={(event) => update({ seasonTopExcluded: event.target.value.replace(/\D/g, "") })}
+            />
+            <span className="field-help">
+              {draft.seasonTopExcluded
+                ? `Игроки с 1-го по ${draft.seasonTopExcluded}-е место рейтинга сезона не смогут записаться.`
+                : "Например, 9 для сателлита к финалу. Пусто — запись для всех."}
+            </span>
+          </label>
+        </div>
+
         <label>
           Адрес
           <input
@@ -525,6 +564,12 @@ export function EventsManager({
                     <td>
                       <strong>{event.title}</strong>
                       {event.badge ? <span className="muted"> · {event.badge}</span> : null}
+                      {event.signupOpensAt ? (
+                        <span className="muted"> · {formatSignupOpensPill(event.signupOpensAt)}</span>
+                      ) : null}
+                      {event.seasonTopExcluded ? (
+                        <span className="muted"> · без топ-{event.seasonTopExcluded} рейтинга</span>
+                      ) : null}
                     </td>
                     <td>
                       {formatEventDayLabel(event.startsAt)}, {formatEventTimeLabel(event.startsAt)}

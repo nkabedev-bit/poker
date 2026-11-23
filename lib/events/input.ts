@@ -27,6 +27,17 @@ export const eventInputSchema = z.object({
   // When a draft goes up by itself; empty leaves it waiting for the admin.
   publishAt: z.string().trim().optional().default(""),
   rulesText: z.string().trim().max(2000).optional().default(""),
+  // Empty lets everybody in; a number closes the poster to the season's top N.
+  seasonTopExcluded: z.coerce
+    .number()
+    .int()
+    .min(1, "Топ рейтинга — от 1 места")
+    .max(100, "Топ рейтинга — не больше 100 мест")
+    .nullable()
+    .optional()
+    .default(null),
+  // When sign-ups open; empty opens them with the poster.
+  signupOpensAt: z.string().trim().optional().default(""),
   startingStack: z.coerce.number().int().positive().nullable().optional().default(null),
   startsAt: z.string().trim().min(1, "Укажите дату и время начала"),
   title: z.string().trim().min(1, "Укажите название").max(80),
@@ -49,6 +60,12 @@ export function toEventDraft(input: EventInput): Omit<TournamentEvent, "id"> {
     throw new EventInputError("Поздняя регистрация не может закрываться раньше начала турнира");
   }
 
+  const signupOpensAt = readSignupOpensAt(input.signupOpensAt);
+  // A time already gone is kept: the poster is saved again after its sign-ups opened.
+  if (signupOpensAt && new Date(signupOpensAt) >= new Date(startsAt)) {
+    throw new EventInputError("Запись должна открываться раньше начала турнира");
+  }
+
   return {
     badge: input.badge || null,
     buyIn: input.buyIn,
@@ -60,11 +77,23 @@ export function toEventDraft(input: EventInput): Omit<TournamentEvent, "id"> {
     maxPlayers: input.maxPlayers ?? null,
     posterUrl: input.posterUrl || null,
     rulesText: input.rulesText,
+    seasonTopExcluded: input.seasonTopExcluded ?? null,
+    signupOpensAt,
     startingStack: input.startingStack ?? null,
     startsAt,
     title: input.title,
     venueAddress: input.venueAddress,
   };
+}
+
+function readSignupOpensAt(local: string): string | null {
+  if (!local) return null;
+
+  try {
+    return moscowLocalToUtcISO(local);
+  } catch {
+    throw new EventInputError("Не удалось разобрать время открытия записи");
+  }
 }
 
 /**

@@ -51,6 +51,40 @@ describe("event input", () => {
     expect(draft).toMatchObject({ buyIn: 1250, duoBuyIn: 2000 });
   });
 
+  it("reads the hour sign-ups open as Moscow wall time", () => {
+    const draft = toEventDraft(parse({ signupOpensAt: "2026-08-30T12:00" }));
+
+    expect(draft.signupOpensAt).toBe("2026-08-30T09:00:00.000Z");
+  });
+
+  it("leaves sign-ups open and the game open to all when the fields are empty", () => {
+    const draft = toEventDraft(parse({ seasonTopExcluded: null, signupOpensAt: "" }));
+
+    expect(draft.signupOpensAt).toBeNull();
+    expect(draft.seasonTopExcluded).toBeNull();
+  });
+
+  // Saving the poster again after its sign-ups opened must not be refused.
+  it("keeps an opening hour that has already passed", () => {
+    const draft = toEventDraft(
+      parse({ signupOpensAt: "2020-01-01T12:00", startsAt: "2020-01-02T19:00" }),
+    );
+
+    expect(draft.signupOpensAt).toBe("2020-01-01T09:00:00.000Z");
+  });
+
+  // Opening sign-ups at the start or after it would leave nobody a way in.
+  it("refuses sign-ups that open once the game has begun", () => {
+    expect(() => toEventDraft(parse({ signupOpensAt: "2026-09-01T19:00" }))).toThrow(
+      EventInputError,
+    );
+  });
+
+  it("closes the game to the top of the rating the admin named", () => {
+    expect(toEventDraft(parse({ seasonTopExcluded: "9" })).seasonTopExcluded).toBe(9);
+    expect(eventInputSchema.safeParse({ ...parse(), seasonTopExcluded: 0 }).success).toBe(false);
+  });
+
   // A late entry before the start would let the app hide a game that has not begun.
   it("refuses a late entry that closes before the tournament starts", () => {
     expect(() => toEventDraft(parse({ lateEntryUntil: "2026-09-01T18:00" }))).toThrow(

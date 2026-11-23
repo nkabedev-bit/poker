@@ -8,7 +8,9 @@ import {
   duoCancelledMessage,
   findDuoInvitation,
 } from "@/lib/events/duo";
-import { isUpcomingEvent } from "@/lib/events/types";
+import { holdsTicket, isUpcomingEvent } from "@/lib/events/types";
+import { buildSeasonTopMessage } from "@/lib/events/signup-gates";
+import { readSeasonTopPlace } from "@/lib/events/season-top";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +66,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     (await getUserSignups(auth.supabase, auth.user.id)).find(
       (signup) => signup.eventId === id,
     ) ?? null;
+
+  // A game closed to the top of the rating is closed to its +1s too, or a pair ticket
+  // would be the way round it. A player already holding a seat here keeps it either way.
+  if (accepted && event.seasonTopExcluded && !holdsTicket(mine?.status)) {
+    const place = await readSeasonTopPlace(auth.supabase, {
+      nickname: auth.user.display_name,
+      telegramId: auth.user.telegram_id,
+      top: event.seasonTopExcluded,
+    });
+
+    if (place !== null) {
+      return NextResponse.json(
+        { error: "season_top", message: buildSeasonTopMessage(event.seasonTopExcluded, place) },
+        { status: 403 },
+      );
+    }
+  }
+
   const releasedTicket =
     accepted && mine && mine.ticketType !== "duo_plus_one" ? mine.ticketType : null;
   // Giving up a "1+1" of their own takes the pair with it: nobody is paying for it any

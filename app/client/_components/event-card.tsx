@@ -5,6 +5,11 @@ import { PosterImage } from "./poster-image";
 import { countAnnouncedSeats, formatSeatsTaken } from "@/lib/events/seats";
 import { isSochiQualifier, SOCHI_QUALIFIER_LABEL } from "@/lib/events/sochi-qualifier";
 import {
+  buildSeasonTopPill,
+  formatSignupOpensPill,
+  isSignupOpen,
+} from "@/lib/events/signup-gates";
+import {
   formatEventDateParts,
   formatEventShortDateLabel,
   formatEventTimeLabel,
@@ -47,6 +52,28 @@ function EventStatus({ event }: { event: EventCardData }) {
   if (event.waitlisted) return <Pill tone="muted">В листе ожидания</Pill>;
 
   return null;
+}
+
+/** Whether this poster is up while its sign-ups are not open yet. */
+function opensLater(event: EventCardData) {
+  return Boolean(event.signupOpensAt) && !isSignupOpen(event, new Date());
+}
+
+/**
+ * What keeps a player from signing up yet, said on the card before they open it: the
+ * hour sign-ups open, and a game closed to the top of the rating.
+ */
+function SignupGatePills({ event }: { event: EventCardData }) {
+  return (
+    <>
+      {event.signupOpensAt && opensLater(event) ? (
+        <Pill tone="goldOutline">
+          <Clock size={14} /> {formatSignupOpensPill(event.signupOpensAt)}
+        </Pill>
+      ) : null}
+      {event.seasonTopExcluded ? <Pill tone="muted">{buildSeasonTopPill(event.seasonTopExcluded)}</Pill> : null}
+    </>
+  );
 }
 
 /** "Отбор в Сочи", on every poster whose game counts towards the Sochi team. */
@@ -108,6 +135,7 @@ function FeaturedEventCard({ event }: { event: EventCardData }) {
             </Pill>
           ) : null}
           {isSochiQualifier(event.startsAt) ? <SochiQualifierPill /> : null}
+          <SignupGatePills event={event} />
           <EventStatus event={event} />
         </div>
 
@@ -125,7 +153,7 @@ function FeaturedEventCard({ event }: { event: EventCardData }) {
 
         <div className="flex items-center gap-2.5 md:mt-auto md:gap-3.5">
           <PrimaryLink className="flex-1" href={href}>
-            {event.signedUp ? "Открыть" : "Записаться"}
+            {event.signedUp ? "Открыть" : opensLater(event) ? "Подробнее" : "Записаться"}
           </PrimaryLink>
           {price ? (
             <div className="flex flex-col items-end gap-0.5 px-1">
@@ -163,7 +191,14 @@ function EventRow({ event }: { event: EventCardData }) {
   const date = formatEventDateParts(event.startsAt);
   const href = `/client/events/${event.id}`;
   const sochiQualifier = isSochiQualifier(event.startsAt);
-  const status = event.awaiting || event.signedUp || event.waitlisted || event.badge || sochiQualifier;
+  const status =
+    event.awaiting ||
+    event.signedUp ||
+    event.waitlisted ||
+    event.badge ||
+    sochiQualifier ||
+    event.seasonTopExcluded ||
+    opensLater(event);
 
   // A row on a phone; on a wider screen a card in a grid, its date tile on top and the
   // poster's plate read as a line over the name.
@@ -204,6 +239,7 @@ function EventRow({ event }: { event: EventCardData }) {
             </Pill>
           ) : null}
           {sochiQualifier ? <SochiQualifierPill /> : null}
+          <SignupGatePills event={event} />
         </div>
       </div>
 
