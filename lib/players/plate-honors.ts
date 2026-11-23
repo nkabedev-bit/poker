@@ -37,6 +37,7 @@ const PLATE_HONOR_ACCOUNTS: Partial<Record<PlateForm, readonly string[]>> = {
     "64acbac6-5eb2-41d3-be2d-ec53450bb802", // Smartrichstyle
     "b5c0b6b4-0bad-429f-aed6-89f2198fea83", // Олюшка
     "0f78d620-c69b-4c02-82e2-b2d7ad6cbe1e", // hUN7E
+    "0532e710-7675-4029-b42f-33e09d22ae4d", // 1$
   ],
   // Seller reached the final of the championship's individual event.
   championship_finalist: ["ca9b21dc-aacc-42cf-b7dd-d2e455f31120"],

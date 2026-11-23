@@ -53,6 +53,7 @@ describe("player plates", () => {
     expect(listHonorPlates(holders.cyberpsycho)).toEqual(["championship"]);
     expect(listHonorPlates(holders.hunte)).toEqual(["apc", "championship"]);
     expect(listHonorPlates(holders.chura)).toEqual(["apc"]);
+    expect(listHonorPlates("0532e710-7675-4029-b42f-33e09d22ae4d")).toEqual(["apc", "championship"]);
     expect(listHonorPlates("64acbac6-5eb2-41d3-be2d-ec53450bb802")).toEqual([
       "apc",
       "championship",
