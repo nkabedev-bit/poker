@@ -6,6 +6,11 @@ export type TournamentEvent = {
   /** What a "1+1" ticket costs for the two of them together. */
   duoBuyIn: number | null;
   featuresText: string;
+  /**
+   * A game paid for in money only — a side event at a set price: no free pass can be
+   * written down for it, at sign-up or afterwards.
+   */
+  freePassExcluded: boolean;
   id: string;
   isPublished: boolean;
   lateEntryUntil: string | null;
@@ -207,6 +212,7 @@ export function mapEventRow(row: Record<string, unknown>): TournamentEvent {
     buyIn: Math.max(0, Number(row.buy_in) || 0),
     duoBuyIn: optionalPrice(row.duo_buy_in),
     featuresText: String(row.features_text ?? ""),
+    freePassExcluded: row.free_pass_excluded === true,
     id: String(row.id),
     isPublished: Boolean(row.is_published),
     lateEntryUntil: optionalText(row.late_entry_until),
@@ -251,6 +257,7 @@ export function toEventRow(event: Omit<TournamentEvent, "id">) {
     buy_in: event.buyIn,
     duo_buy_in: event.duoBuyIn,
     features_text: event.featuresText,
+    free_pass_excluded: event.freePassExcluded,
     is_published: event.isPublished,
     late_entry_until: event.lateEntryUntil,
     max_duo_tickets: event.maxDuoTickets,

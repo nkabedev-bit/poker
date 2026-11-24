@@ -64,6 +64,11 @@ describe("event input", () => {
     expect(draft.seasonTopExcluded).toBeNull();
   });
 
+  it("takes a pass unless the admin closed the game to passes", () => {
+    expect(toEventDraft(parse()).freePassExcluded).toBe(false);
+    expect(toEventDraft(parse({ freePassExcluded: true })).freePassExcluded).toBe(true);
+  });
+
   // Saving the poster again after its sign-ups opened must not be refused.
   it("keeps an opening hour that has already passed", () => {
     const draft = toEventDraft(

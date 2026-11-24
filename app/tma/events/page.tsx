@@ -57,6 +57,7 @@ const EMPTY_DRAFT = {
   buyIn: DEFAULT_BUY_IN,
   duoBuyIn: DEFAULT_DUO_BUY_IN,
   featuresText: "",
+  freePassExcluded: false,
   id: "",
   isPublished: false,
   lateEntryUntil: "",
@@ -83,6 +84,7 @@ function toDraft(event: EventRow): Draft {
     buyIn: event.buyIn ? String(event.buyIn) : "",
     duoBuyIn: event.duoBuyIn ? String(event.duoBuyIn) : "",
     featuresText: event.featuresText,
+    freePassExcluded: event.freePassExcluded,
     id: event.id,
     isPublished: event.isPublished,
     lateEntryUntil: event.lateEntryUntil ? utcISOToMoscowLocal(event.lateEntryUntil) : "",
@@ -299,6 +301,7 @@ export default function TMAEventsPage() {
         buyIn: draft.buyIn || 0,
         duoBuyIn: draft.duoBuyIn ? Number(draft.duoBuyIn) : null,
         featuresText: draft.featuresText,
+        freePassExcluded: draft.freePassExcluded,
         isPublished: draft.isPublished,
         lateEntryUntil: draft.lateEntryUntil,
         maxDuoTickets: draft.maxDuoTickets ? Number(draft.maxDuoTickets) : null,
@@ -527,6 +530,18 @@ export default function TMAEventsPage() {
             />
           </Field>
         </div>
+        {/* A side event at a set price: money only, no free pass. */}
+        <ToggleRow
+          checked={draft.freePassExcluded}
+          label="Без проходок"
+          onChange={(checked) => update({ freePassExcluded: checked })}
+        />
+        {draft.freePassExcluded ? (
+          <p className="tma-hint">
+            Записаться по бесплатной проходке нельзя — только за деньги. Уже закреплённые проходки
+            не снимаются сами.
+          </p>
+        ) : null}
 
         <SectionLabel title="Описание" />
         <div className="tma-card">
@@ -769,11 +784,12 @@ export default function TMAEventsPage() {
             {event.maxPlayers ? ` / ${event.maxPlayers}` : ""} записались
           </span>
 
-          {event.signupOpensAt || event.seasonTopExcluded ? (
+          {event.signupOpensAt || event.seasonTopExcluded || event.freePassExcluded ? (
             <span className="tma-hint">
               {[
                 event.signupOpensAt ? formatSignupOpensPill(event.signupOpensAt) : null,
                 event.seasonTopExcluded ? `Без топ-${event.seasonTopExcluded} рейтинга` : null,
+                event.freePassExcluded ? "Без проходок" : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}

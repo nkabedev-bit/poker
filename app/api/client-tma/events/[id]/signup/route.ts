@@ -33,6 +33,7 @@ import {
 } from "@/lib/client-bot/signup-ban";
 import { readSignupDebt } from "@/lib/debts/store";
 import {
+  buildFreePassExcludedMessage,
   buildSeasonTopMessage,
   buildSignupNotOpenMessage,
   isSignupOpen,
@@ -258,6 +259,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // still ahead of them — is refused out loud. Writing the sign-up without it would send
   // them to the door expecting a free seat and asking them to pay there.
   if (usePass !== "none") {
+    // A side event at a set price takes money only. Refused rather than quietly written
+    // down as paid: the player chose the pass and has to hear that it does not count here.
+    if (event.freePassExcluded) {
+      return NextResponse.json(
+        { error: "pass_excluded", message: buildFreePassExcludedMessage(event.buyIn) },
+        { status: 409 },
+      );
+    }
+
     const passes = countFreePasses(
       auth.user,
       await loadPassHolds(auth.supabase, auth.user.id),

@@ -10,6 +10,7 @@ import {
   type TournamentEvent,
 } from "@/lib/events/types";
 import { countFreePasses, loadPassHolds } from "@/lib/free-entries/holds";
+import { buildFreePassExcludedMessage } from "@/lib/events/signup-gates";
 
 export type PassSwitchAccount = { free_entries?: number | null; id: string };
 
@@ -20,6 +21,7 @@ export type PassSwitchError =
   | "not_found"
   | "not_regular"
   | "not_signed_up"
+  | "pass_excluded"
   | "pass_held";
 
 export type PassSwitchOutcome =
@@ -85,6 +87,11 @@ export async function switchSignupPass(
     if (error) throw error;
 
     return { event, ok: true, usePass };
+  }
+
+  // A side event at a set price takes money only; letting a pass go, above, stays open.
+  if (event.freePassExcluded) {
+    return refuse("pass_excluded", buildFreePassExcludedMessage(event.buyIn));
   }
 
   const passes = countFreePasses(account, await loadPassHolds(supabase, account.id, now), eventId);

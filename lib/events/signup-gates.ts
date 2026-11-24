@@ -7,10 +7,10 @@ import {
 } from "@/lib/events/types";
 
 /**
- * The two ways a poster can keep a player from signing up on their own: sign-ups that
- * open at a set hour, and a game closed to the top of the season's rating (a satellite
- * for those who do not reach the final on points). The admin at the desk is bound by
- * neither — both are about the player's own tap in the app.
+ * The ways a poster can keep a player from signing up on their own: sign-ups that open
+ * at a set hour, a game closed to the top of the season's rating (a satellite for those
+ * who do not reach the final on points), and a side event that takes no free pass. The
+ * admin at the desk is bound by none — they are about the player's own tap in the app.
  */
 
 /** Whether the club has started taking sign-ups for this poster. */
@@ -59,6 +59,16 @@ export function buildSeasonTopMessage(top: number, place: number) {
     `Эта игра — для игроков вне топ-${top} рейтинга сезона. ` +
     `Вы сейчас на ${place}-м месте, поэтому записаться не получится.`
   );
+}
+
+/** Said on the poster's card and over its page: the game is paid for in money only. */
+export const FREE_PASS_EXCLUDED_PILL = "Без проходок";
+
+/** Why a pass is refused for a side event, with the price the player pays instead. */
+export function buildFreePassExcludedMessage(buyIn: number) {
+  const price = buyIn > 0 ? ` Вход — ${buyIn.toLocaleString("ru-RU")} ₽.` : "";
+
+  return `На эту игру нельзя записаться по проходке.${price}`;
 }
 
 /**

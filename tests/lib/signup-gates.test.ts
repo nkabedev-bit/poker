@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildFreePassExcludedMessage,
   buildSeasonTopMessage,
   describeSignupOpening,
   findOwnStanding,
@@ -64,5 +65,17 @@ describe("findOwnStanding", () => {
   it("finds nothing for a player without games or a name", () => {
     expect(findOwnStanding(standings, { nickname: "Новичок", telegramId: 777 })).toBeNull();
     expect(findOwnStanding(standings, { nickname: null, telegramId: null })).toBeNull();
+  });
+});
+
+describe("a side event that takes no pass", () => {
+  it("says so with the price the player pays instead", () => {
+    expect(buildFreePassExcludedMessage(2500)).toBe(
+      "На эту игру нельзя записаться по проходке. Вход — 2\u00a0500 ₽.",
+    );
+  });
+
+  it("leaves the price out when the poster has none", () => {
+    expect(buildFreePassExcludedMessage(0)).toBe("На эту игру нельзя записаться по проходке.");
   });
 });

@@ -58,7 +58,8 @@ export function passOfferAnswerText(answer: PassOfferAnswer, outcome: PassSwitch
 }
 
 /**
- * The nearest game the player holds a regular ticket to and pays for at the door.
+ * The nearest game the player holds a regular ticket to and pays for at the door, among
+ * those that take a pass at all.
  *
  * Tonight's game counts while its evening lasts: a player signed up but not yet seated
  * can still walk in on a pass.
@@ -70,7 +71,7 @@ async function findNextPaidSignup(
 ): Promise<TournamentEvent | null> {
   const { data, error } = await supabase
     .from("event_signups")
-    .select("tournament_events(id, title, starts_at, late_entry_until, is_published)")
+    .select("tournament_events(id, title, starts_at, late_entry_until, is_published, free_pass_excluded)")
     .eq("user_id", userId)
     .eq("status", "signed_up")
     .eq("ticket_type", "regular")
@@ -87,7 +88,10 @@ async function findNextPaidSignup(
     if (!eventRow) return [];
 
     const event = mapEventRow(eventRow);
-    return event.isPublished && isEventOpenForSeating(event, now) ? [event] : [];
+    // A side event at a set price takes no pass, so offering one there would only be refused.
+    return event.isPublished && !event.freePassExcluded && isEventOpenForSeating(event, now)
+      ? [event]
+      : [];
   });
 
   events.sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());

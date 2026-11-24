@@ -56,8 +56,10 @@ import {
 } from "@/lib/events/seats";
 import { isSochiQualifier, SOCHI_QUALIFIER_LABEL } from "@/lib/events/sochi-qualifier";
 import {
+  buildFreePassExcludedMessage,
   buildSeasonTopPill,
   describeSignupOpening,
+  FREE_PASS_EXCLUDED_PILL,
   isSignupOpen,
 } from "@/lib/events/signup-gates";
 import {
@@ -615,7 +617,7 @@ export default function ClientEventPage() {
     note: string | null;
     title: string;
     value: FreePassChoice;
-  }> = [
+  }> = event.freePassExcluded ? [] : [
     ...(freeEntries.regular > 0
       ? [{
           note: `Осталось: ${freeEntries.regular} · обычный билет`,
@@ -641,11 +643,20 @@ export default function ClientEventPage() {
   }
   // Only a regular ticket not yet played in, and only when there is a pass to talk about:
   // one in use here, one free to take, or one held elsewhere that explains the grey row.
+  // A side event takes no pass, so there the only switch left is letting one go.
   const canSwitchPass =
     event.signedUp &&
     event.ticketType === "regular" &&
     !event.cancellationClosed &&
-    (event.usePass !== "none" || freeEntries.regular > 0 || Boolean(heldPass));
+    (event.freePassExcluded
+      ? event.usePass !== "none"
+      : event.usePass !== "none" || freeEntries.regular > 0 || Boolean(heldPass));
+  // A player with a pass is told before the tap that it does not count here, rather than
+  // finding the choice simply missing.
+  const passExcludedNote =
+    event.freePassExcluded && (freeEntries.regular > 0 || Boolean(heldPass))
+      ? buildFreePassExcludedMessage(event.buyIn)
+      : null;
   // The ticket a signed-up player holds wears the stamp; it lands with a thud only at the
   // moment the seat is taken. A ticket the club is holding is not the player's yet.
   const heldStamp: TicketStamp | undefined = event.signedUp
@@ -655,8 +666,14 @@ export default function ClientEventPage() {
     : undefined;
   const sochiQualifier = isSochiQualifier(event.startsAt);
   const seasonTopLabel = event.seasonTopExcluded ? buildSeasonTopPill(event.seasonTopExcluded) : null;
+  const passExcludedLabel = event.freePassExcluded ? FREE_PASS_EXCLUDED_PILL : null;
   // Over the poster on a phone the plates are read as one caption.
-  const posterCaption = [event.badge, sochiQualifier ? SOCHI_QUALIFIER_LABEL : null, seasonTopLabel]
+  const posterCaption = [
+    event.badge,
+    sochiQualifier ? SOCHI_QUALIFIER_LABEL : null,
+    seasonTopLabel,
+    passExcludedLabel,
+  ]
     .filter(Boolean)
     .join(" · ");
   // The poster is up, but the club has not started taking sign-ups for it yet.
@@ -708,7 +725,7 @@ export default function ClientEventPage() {
       <div className="hidden md:block">
         <PageHeading
           actions={
-            event.badge || sochiQualifier || seasonTopLabel ? (
+            event.badge || sochiQualifier || seasonTopLabel || passExcludedLabel ? (
               <>
                 {event.badge ? (
                   <Pill tone="gold">
@@ -721,6 +738,7 @@ export default function ClientEventPage() {
                   </Pill>
                 ) : null}
                 {seasonTopLabel ? <Pill tone="muted">{seasonTopLabel}</Pill> : null}
+                {passExcludedLabel ? <Pill tone="muted">{passExcludedLabel}</Pill> : null}
               </>
             ) : null
           }
@@ -1050,6 +1068,11 @@ export default function ClientEventPage() {
                 бесплатный ре-энтри или аддон она не даёт.
               </InfoNote>
             </section>
+          ) : passExcludedNote && !event.signedUp && !signupGated ? (
+            <section className="order-5 flex flex-col gap-2.5">
+              <SectionHeader title="Бесплатная проходка" />
+              <InfoNote>{passExcludedNote}</InfoNote>
+            </section>
           ) : null}
 
           {/* A pass won after the poster filled up still reaches a seat already held: the
@@ -1067,7 +1090,10 @@ export default function ClientEventPage() {
                 />
                 <ChoiceRow
                   chosen={event.usePass === "regular"}
-                  disabled={submitting || (event.usePass !== "regular" && freeEntries.regular <= 0)}
+                  disabled={
+                    submitting ||
+                    (event.usePass !== "regular" && (event.freePassExcluded || freeEntries.regular <= 0))
+                  }
                   note={
                     event.usePass === "regular"
                       ? "Закреплена за этой записью"

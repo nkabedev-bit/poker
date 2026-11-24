@@ -146,6 +146,40 @@ describe("switchSignupPass", () => {
     expect(mocks.claimEventSignup).not.toHaveBeenCalled();
   });
 
+  it("refuses a pass for a side event that takes money only", async () => {
+    mocks.getEvent.mockResolvedValue({ ...THURSDAY, freePassExcluded: true });
+
+    const outcome = await switchSignupPass(supabaseSpy().supabase, {
+      account: ACCOUNT,
+      eventId: "event-thu",
+      now: NOW,
+      usePass: "regular",
+    });
+
+    expect(outcome).toMatchObject({
+      error: "pass_excluded",
+      message: "На эту игру нельзя записаться по проходке. Вход — 1\u00a0500 ₽.",
+      ok: false,
+    });
+    expect(mocks.claimEventSignup).not.toHaveBeenCalled();
+  });
+
+  it("still lets a pass go on a side event that takes none", async () => {
+    mocks.getEvent.mockResolvedValue({ ...THURSDAY, freePassExcluded: true });
+    mocks.getUserSignups.mockResolvedValue([signup({ usePass: "regular" })]);
+    const { supabase, update } = supabaseSpy();
+
+    const outcome = await switchSignupPass(supabase, {
+      account: ACCOUNT,
+      eventId: "event-thu",
+      now: NOW,
+      usePass: "none",
+    });
+
+    expect(outcome).toMatchObject({ ok: true, usePass: "none" });
+    expect(update).toHaveBeenCalledWith({ use_pass: "none" });
+  });
+
   it("refuses without a pass on the account", async () => {
     const outcome = await switchSignupPass(supabaseSpy().supabase, {
       account: { free_entries: 0, id: "user-1" },

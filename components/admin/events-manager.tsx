@@ -34,6 +34,7 @@ const EMPTY_DRAFT = {
   buyIn: DEFAULT_BUY_IN,
   duoBuyIn: DEFAULT_DUO_BUY_IN,
   featuresText: "",
+  freePassExcluded: false,
   id: "",
   isPublished: false,
   lateEntryUntil: "",
@@ -59,6 +60,7 @@ function toDraft(event: TournamentEvent, publishAt?: string): Draft {
     buyIn: event.buyIn ? String(event.buyIn) : "",
     duoBuyIn: event.duoBuyIn ? String(event.duoBuyIn) : "",
     featuresText: event.featuresText,
+    freePassExcluded: event.freePassExcluded,
     id: event.id,
     isPublished: event.isPublished,
     lateEntryUntil: event.lateEntryUntil ? utcISOToMoscowLocal(event.lateEntryUntil) : "",
@@ -338,6 +340,18 @@ export function EventsManager({
           </label>
         </div>
 
+        {/* A side event at a set price: money only, no free pass. */}
+        <label className="checkbox-field">
+          <input
+            checked={draft.freePassExcluded}
+            name="freePassExcluded"
+            type="checkbox"
+            value="yes"
+            onChange={(event) => update({ freePassExcluded: event.target.checked })}
+          />
+          Без проходок — записаться можно только за деньги
+        </label>
+
         <label>
           Адрес
           <input
@@ -570,6 +584,7 @@ export function EventsManager({
                       {event.seasonTopExcluded ? (
                         <span className="muted"> · без топ-{event.seasonTopExcluded} рейтинга</span>
                       ) : null}
+                      {event.freePassExcluded ? <span className="muted"> · без проходок</span> : null}
                     </td>
                     <td>
                       {formatEventDayLabel(event.startsAt)}, {formatEventTimeLabel(event.startsAt)}

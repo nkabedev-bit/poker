@@ -22,6 +22,13 @@ import {
   type RescheduleAnswer,
 } from "@/lib/events/reschedule-notice";
 import { answerRescheduleNotice } from "@/lib/events/reschedule-answers";
+import {
+  answerPassRefusalNotice,
+  findPassRefusalNotice,
+  parsePassRefusalCallback,
+  passRefusalAnswerText,
+  type PassRefusalAnswer,
+} from "@/lib/events/pass-refusal-notice";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -220,6 +227,39 @@ async function answerReschedule(ctx: Context, answer: RescheduleAnswer) {
   }
 }
 
+/**
+ * "Keep the seat at its price?" after a side event turned out to take no pass. The
+ * question is replaced by what came of the answer, so it cannot be answered twice; when
+ * the answer could not be saved, the buttons stay for another tap.
+ */
+async function answerPassRefusal(ctx: Context, answer: PassRefusalAnswer) {
+  await safeAnswerCallbackQuery(ctx);
+
+  const notice = findPassRefusalNotice(answer.eventId);
+  const telegramId = ctx.from?.id;
+  if (!notice || !telegramId) return;
+
+  try {
+    const outcome = await answerPassRefusalNotice(getAdminSupabase(), { answer, telegramId });
+    if (!outcome) return;
+
+    console.info("Pass refusal answer", {
+      accept: answer.accept,
+      eventId: answer.eventId,
+      outcome: outcome.kind,
+      telegramId,
+    });
+    await safeEditMessageText(ctx, passRefusalAnswerText(notice, outcome));
+  } catch (error) {
+    console.error("Could not save the answer to the pass refusal notice", {
+      answer,
+      error,
+      telegramId,
+    });
+    await ctx.reply("Не получилось записать ответ. Нажмите кнопку ещё раз чуть позже.");
+  }
+}
+
 // Menus from before the mini-app take-over may still be sitting in old chats. Answer
 // the callback so Telegram stops spinning, then point the player at the app.
 bot.on("callback_query", async (ctx) => {
@@ -232,6 +272,12 @@ bot.on("callback_query", async (ctx) => {
   const reschedule = parseRescheduleCallback(ctx.callbackQuery.data);
   if (reschedule) {
     await answerReschedule(ctx, reschedule);
+    return;
+  }
+
+  const passRefusal = parsePassRefusalCallback(ctx.callbackQuery.data);
+  if (passRefusal) {
+    await answerPassRefusal(ctx, passRefusal);
     return;
   }
 

@@ -18,6 +18,8 @@ export const eventInputSchema = z.object({
     .optional()
     .default(null),
   featuresText: z.string().trim().max(4000).optional().default(""),
+  // A side event at a set price: no free pass is taken for it.
+  freePassExcluded: z.boolean().optional().default(false),
   isPublished: z.boolean().optional().default(false),
   lateEntryUntil: z.string().trim().optional().default(""),
   // Zero means the club sells no pair tonight, so it has to survive the form.
@@ -71,6 +73,7 @@ export function toEventDraft(input: EventInput): Omit<TournamentEvent, "id"> {
     buyIn: input.buyIn,
     duoBuyIn: input.duoBuyIn ?? null,
     featuresText: input.featuresText,
+    freePassExcluded: input.freePassExcluded,
     isPublished: input.isPublished,
     lateEntryUntil,
     maxDuoTickets: input.maxDuoTickets ?? null,

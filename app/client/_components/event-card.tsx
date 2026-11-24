@@ -6,6 +6,7 @@ import { countAnnouncedSeats, formatSeatsTaken } from "@/lib/events/seats";
 import { isSochiQualifier, SOCHI_QUALIFIER_LABEL } from "@/lib/events/sochi-qualifier";
 import {
   buildSeasonTopPill,
+  FREE_PASS_EXCLUDED_PILL,
   formatSignupOpensPill,
   isSignupOpen,
 } from "@/lib/events/signup-gates";
@@ -61,7 +62,7 @@ function opensLater(event: EventCardData) {
 
 /**
  * What keeps a player from signing up yet, said on the card before they open it: the
- * hour sign-ups open, and a game closed to the top of the rating.
+ * hour sign-ups open, a game closed to the top of the rating, and one that takes no pass.
  */
 function SignupGatePills({ event }: { event: EventCardData }) {
   return (
@@ -72,6 +73,7 @@ function SignupGatePills({ event }: { event: EventCardData }) {
         </Pill>
       ) : null}
       {event.seasonTopExcluded ? <Pill tone="muted">{buildSeasonTopPill(event.seasonTopExcluded)}</Pill> : null}
+      {event.freePassExcluded ? <Pill tone="muted">{FREE_PASS_EXCLUDED_PILL}</Pill> : null}
     </>
   );
 }
@@ -198,6 +200,7 @@ function EventRow({ event }: { event: EventCardData }) {
     event.badge ||
     sochiQualifier ||
     event.seasonTopExcluded ||
+    event.freePassExcluded ||
     opensLater(event);
 
   // A row on a phone; on a wider screen a card in a grid, its date tile on top and the

@@ -135,6 +135,19 @@ describe("offerPassForNextSignup", () => {
     expect(mocks.sendMessage.mock.calls[0][1]).toContain("«Суббота»");
   });
 
+  it("skips a side event that takes no pass", async () => {
+    const supabase = supabaseWith({
+      signups: [
+        eventRow("event-side", "2026-11-04T16:00:00.000Z", "Сайд", { free_pass_excluded: true }),
+        eventRow("event-sat", "2026-11-07T16:00:00.000Z", "Суббота"),
+      ],
+    });
+
+    await offerPassForNextSignup(supabase, { accountId: "user-1" }, NOW);
+
+    expect(mocks.sendMessage.mock.calls[0][1]).toContain("«Суббота»");
+  });
+
   it("stays quiet when every pass is already promised to a game", async () => {
     mocks.loadPassHolds.mockResolvedValue([
       { eventId: "event-tue", startsAt: "2026-11-04T16:00:00.000Z", title: "Вторник" },
