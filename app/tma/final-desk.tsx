@@ -4,12 +4,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Pause, Play } from "lucide-react";
 import { isTournamentUnderway } from "@/lib/timer/calculate";
 import { buildFinalScreenView, type FinalScreenView } from "@/lib/event-screen/final-view";
-import { formatBlinds } from "@/lib/event-screen/clock";
+import { formatBlinds, formatClock } from "@/lib/event-screen/clock";
 import type { FinalBoardAction } from "@/lib/final-board/actions";
 import type { FinalBoardState } from "@/lib/final-board/state";
 import { timeoutSignal } from "@/lib/timeout-signal";
 import { useServerClock } from "@/components/event-screen/use-server-clock";
-import { formatClock } from "@/components/event-screen/stage";
 
 /**
  * The grand final at the desk: the same mini-app, the same sign-in and the same look as

@@ -1,10 +1,9 @@
 "use client";
 
 import { Minus, Pause, Play, Plus, SkipBack, SkipForward, Square } from "lucide-react";
-import { formatBlinds, formatMinutes } from "@/lib/event-screen/clock";
+import { formatBlinds, formatClock, formatMinutes } from "@/lib/event-screen/clock";
 import type { FinalBoardAction } from "@/lib/final-board/actions";
 import { isTournamentUnderway } from "@/lib/timer/calculate";
-import { formatClock } from "@/components/event-screen/stage";
 import { deskConfirm, useFinalDesk } from "../../final-desk";
 import { ScreenHeader } from "../../ui";
 
