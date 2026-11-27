@@ -7,8 +7,8 @@ import { loadFinalBoard } from "@/lib/final-board/store";
  * Writes the final's two evening tabs now and says how it went: the control page's
  * button for when the room wants to see the tables brought up to date.
  */
-export async function POST() {
-  if (!(await isFinalBoardAdmin())) {
+export async function POST(request: Request) {
+  if (!(await isFinalBoardAdmin(request))) {
     return NextResponse.json({ error: "Войдите как организатор" }, { status: 401 });
   }
 

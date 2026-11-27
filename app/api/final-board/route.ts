@@ -26,8 +26,8 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Не удалось прочитать табло";
 }
 
-export async function GET() {
-  if (!(await isFinalBoardAdmin())) {
+export async function GET(request: Request) {
+  if (!(await isFinalBoardAdmin(request))) {
     return NextResponse.json({ error: "Войдите как организатор" }, { status: 401 });
   }
 
@@ -39,7 +39,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await isFinalBoardAdmin())) {
+  if (!(await isFinalBoardAdmin(request))) {
     return NextResponse.json({ error: "Войдите как организатор" }, { status: 401 });
   }
 

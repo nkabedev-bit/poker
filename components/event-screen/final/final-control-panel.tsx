@@ -4,7 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildFinalScreenView } from "@/lib/event-screen/final-view";
 import { formatBlinds, formatChips, formatMinutes, type ClockLevel } from "@/lib/event-screen/clock";
 import type { FinalBoardAction } from "@/lib/final-board/actions";
-import { formatLevelsText } from "@/lib/final-board/setup-text";
+import {
+  FINAL_SCREEN_SEATS as SCREEN_SEATS,
+  toSetupAction,
+  toSetupForm as toForm,
+  type FinalSetupForm as SetupForm,
+} from "@/lib/final-board/setup-form";
 import type { FinalBoardState } from "@/lib/final-board/state";
 import { timeoutSignal } from "@/lib/timeout-signal";
 import { formatClock } from "@/components/event-screen/stage";
@@ -14,35 +19,8 @@ import styles from "@/components/event-screen/final/final-control-panel.module.c
 /** Another device's press reaches this page within this long. */
 const POLL_MS = 3_000;
 const REQUEST_TIMEOUT_MS = 10_000;
-/** How many finalists the screen has seats for. */
-const SCREEN_SEATS = 10;
 
 type BoardRecord = { publicToken: string; state: FinalBoardState; version: number };
-
-type SetupForm = {
-  addonPrice: string;
-  addonStack: string;
-  levelsText: string;
-  playersText: string;
-  startingStack: string;
-  title: string;
-};
-
-function toForm(state: FinalBoardState): SetupForm {
-  return {
-    addonPrice: state.addonPrice > 0 ? String(state.addonPrice) : "",
-    addonStack: state.addonStack > 0 ? String(state.addonStack) : "",
-    levelsText: formatLevelsText(state.levels),
-    playersText: state.players.map((player) => player.name).join("\n"),
-    startingStack: state.startingStack > 0 ? String(state.startingStack) : "",
-    title: state.title,
-  };
-}
-
-function readStack(value: string) {
-  const digits = value.replace(/\D/g, "");
-  return digits ? Number(digits) : 0;
-}
 
 function describeLevel(level: ClockLevel | null | undefined) {
   if (!level) return "—";
@@ -139,15 +117,7 @@ export function FinalControlPanel({
   async function saveSetup() {
     if (!form) return;
 
-    const saved = await send({
-      addonPrice: readStack(form.addonPrice),
-      addonStack: readStack(form.addonStack),
-      levelsText: form.levelsText,
-      playersText: form.playersText,
-      startingStack: readStack(form.startingStack),
-      title: form.title,
-      type: "setup",
-    });
+    const saved = await send(toSetupAction(form));
     if (saved) setForm(null);
   }
 

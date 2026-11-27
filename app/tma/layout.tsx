@@ -14,6 +14,7 @@ import {
   subscribeBrowserDesk,
 } from "./browser-webapp";
 import { DeskLogin } from "./desk-login";
+import { FINAL_DESK_PATH, FinalDeskScope, FinalStatusBar } from "./final-desk";
 import { BrowserQrScanner } from "./qr-scanner";
 import { TMA_DESK_CHANGED_EVENT, TournamentClockProvider, TournamentStatusBar } from "./tournament-clock";
 import "./tma.css";
@@ -89,6 +90,20 @@ const TABS = [
   { href: "/tma/control", icon: <Clock size={22} />, label: "Турнир", match: ["/control"] },
   { href: "/tma/events", icon: <CircleEllipsis size={22} />, label: "Ещё", match: ["/events", "/bot"] },
 ] as const;
+
+/**
+ * The grand final's own tabs, when the desk is in it: the same frame over the final's
+ * separate board. "Ещё" holds its settings and the way back to the evening's game.
+ */
+const FINAL_TABS = [
+  { href: `${FINAL_DESK_PATH}/eliminations`, icon: <Skull size={22} />, label: "Вылеты", match: [`${FINAL_DESK_PATH}/eliminations`] },
+  { href: `${FINAL_DESK_PATH}/cash`, icon: <CreditCard size={22} />, label: "Касса", match: [`${FINAL_DESK_PATH}/cash`] },
+  { href: `${FINAL_DESK_PATH}/control`, icon: <Clock size={22} />, label: "Финал", match: [`${FINAL_DESK_PATH}/control`] },
+  { href: `${FINAL_DESK_PATH}/more`, icon: <CircleEllipsis size={22} />, label: "Ещё", match: [`${FINAL_DESK_PATH}/more`] },
+] as const;
+
+/** The final's screens worked during play, with its clock on top. */
+const FINAL_CLOCK_SCREENS = [`${FINAL_DESK_PATH}/eliminations`, `${FINAL_DESK_PATH}/cash`];
 
 /**
  * The screens worked during play carry the clock on top. The tournament screen shows it
@@ -221,7 +236,12 @@ export default function TMALayout({ children }: { children: React.ReactNode }) {
   // Until the role is known, a floor's screen waits rather than greeting a dealer with
   // refusals; the room and the knockouts open straight away for everyone.
   const screenReady = role ? !screenClosed : roleChecked || canOpenScreen("dealer", pathname);
-  const tabs = role === "dealer" ? TABS.filter((tab) => canOpenScreen("dealer", tab.href)) : TABS;
+  const inFinal = pathname === FINAL_DESK_PATH || pathname.startsWith(`${FINAL_DESK_PATH}/`);
+  const tabs = inFinal
+    ? FINAL_TABS
+    : role === "dealer"
+      ? TABS.filter((tab) => canOpenScreen("dealer", tab.href))
+      : TABS;
 
   return (
     <>
@@ -255,8 +275,11 @@ export default function TMALayout({ children }: { children: React.ReactNode }) {
       ) : (
         <TMAContext.Provider value={{ initData, role, signOut: inBrowser ? signOut : undefined }}>
           <TournamentClockProvider initData={initData} pathname={pathname}>
+            <FinalDeskScope enabled={inFinal} initData={initData}>
             <div className="tma-app tma-frame">
-              {CLOCK_SCREENS.some((screen) => pathname.includes(screen)) ? (
+              {inFinal ? (
+                FINAL_CLOCK_SCREENS.some((screen) => pathname.startsWith(screen)) ? <FinalStatusBar /> : null
+              ) : CLOCK_SCREENS.some((screen) => pathname.includes(screen)) ? (
                 <TournamentStatusBar
                   onToggle={role === "dealer" ? undefined : (action) => void toggleClock(initData, action)}
                 />
@@ -281,6 +304,7 @@ export default function TMALayout({ children }: { children: React.ReactNode }) {
                 ))}
               </nav>
             </div>
+            </FinalDeskScope>
           </TournamentClockProvider>
         </TMAContext.Provider>
       )}
