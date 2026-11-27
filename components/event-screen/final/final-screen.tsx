@@ -60,7 +60,7 @@ function SeatCard({ seat, side }: { seat: FinalSeat; side: "left" | "right" }) {
         <span className={styles.seasonRank}>
           {seat.seasonPlace ? `№${seat.seasonPlace} сезона` : " "}
         </span>
-        <FitText className={styles.seatName} max={64}>
+        <FitText className={styles.seatName} max={54}>
           {seat.name}
         </FitText>
         {seat.isOut ? (
@@ -73,21 +73,18 @@ function SeatCard({ seat, side }: { seat: FinalSeat; side: "left" | "right" }) {
   );
 }
 
-function SmallLevel({ level }: { level: ClockLevel }) {
-  if (level.isBreak) {
-    return (
-      <div className={styles.smallBox}>
-        <span className={styles.smallLabel}>затем</span>
-        <span className={styles.breakText}>Перерыв {formatMinutes(level.durationSeconds)}</span>
-      </div>
-    );
-  }
+/** One of the next three levels, in a row under the blinds; the first is "Далее". */
+function UpcomingBox({ first, level }: { first: boolean; level: ClockLevel }) {
+  const label = first ? "Далее" : level.isBreak ? "Затем" : `Ур. ${level.roundNumber}`;
 
   return (
-    <div className={styles.smallBox}>
-      <span className={styles.smallLabel}>ур. {level.roundNumber}</span>
-      <FitText className={styles.smallBlinds} max={34}>
-        {formatBlinds(level)}
+    <div className={`${styles.upcoming} ${first ? styles.upcomingFirst : ""}`}>
+      <span className={styles.smallLabel}>{label}</span>
+      <FitText
+        className={level.isBreak ? styles.upcomingBreak : styles.upcomingBlinds}
+        max={first ? 46 : 38}
+      >
+        {level.isBreak ? `Перерыв ${formatMinutes(level.durationSeconds)}` : formatBlinds(level)}
       </FitText>
     </div>
   );
@@ -103,7 +100,6 @@ function StatusNote({ view }: { view: FinalScreenView }) {
 
 function Centre({ view }: { view: FinalScreenView }) {
   const { clock } = view;
-  const [next, ...later] = clock.upcoming;
 
   return (
     <section className={styles.centre}>
@@ -142,36 +138,23 @@ function Centre({ view }: { view: FinalScreenView }) {
       {clock.level?.isBreak ? (
         <div className={styles.blindsBlock}>
           <span className={styles.blindsLabel}>Перерыв</span>
-          <FitText className={styles.blinds} max={128}>
+          <FitText className={styles.blinds} max={170}>
             {formatMinutes(clock.level.durationSeconds)}
           </FitText>
         </div>
       ) : (
         <div className={styles.blindsBlock}>
           <span className={styles.blindsLabel}>Блайнды</span>
-          <FitText className={styles.blinds} max={132}>
+          <FitText className={styles.blinds} max={186}>
             {clock.level ? formatBlinds(clock.level) : "—"}
           </FitText>
         </div>
       )}
 
-      {next ? (
-        <div className={styles.nextBox}>
-          <span className={styles.smallLabel}>Далее</span>
-          {next.isBreak ? (
-            <span className={styles.nextBreak}>Перерыв {formatMinutes(next.durationSeconds)}</span>
-          ) : (
-            <FitText className={styles.nextBlinds} max={50}>
-              {formatBlinds(next)}
-            </FitText>
-          )}
-        </div>
-      ) : null}
-
-      {later.length > 0 ? (
-        <div className={styles.smallRow}>
-          {later.slice(0, 2).map((level, index) => (
-            <SmallLevel key={index} level={level} />
+      {clock.upcoming.length > 0 ? (
+        <div className={styles.upcomingRow}>
+          {clock.upcoming.map((level, index) => (
+            <UpcomingBox first={index === 0} key={index} level={level} />
           ))}
         </div>
       ) : null}
