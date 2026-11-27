@@ -39,7 +39,7 @@
 .hero {
   top: 0;
   left: 0;
-  width: 830px;
+  width: 870px;
   height: 300px;
   padding: 26px 0 0 40px;
   background: linear-gradient(160deg, #6a2fd8 0%, #d23a9a 48%, #ff8c3c 100%);
@@ -101,8 +101,8 @@
 
 .level {
   top: 0;
-  left: 805px;
-  width: 568px;
+  left: 845px;
+  width: 601px;
   display: flex;
   gap: 16px;
   align-items: center;
@@ -187,13 +187,14 @@
   text-transform: uppercase;
 }
 
-/* Clock */
+/* Blinds: the wide panel in the middle */
 
-.clockPanel {
+.blindsPanel {
   top: 314px;
   left: 0;
-  width: 1373px;
+  width: 1446px;
   height: 380px;
+  padding: 34px 40px 0 46px;
   background:
     repeating-conic-gradient(from 0deg at 50% 62%, rgb(255 255 255 / 0.24) 0deg 8deg, transparent 8deg 18deg),
     #ffc83d;
@@ -201,8 +202,8 @@
 
 .brandTag {
   position: absolute;
-  top: 38px;
-  left: 40px;
+  top: 40px;
+  right: 46px;
   z-index: 1;
   padding: 6px 16px;
   background: var(--ink);
@@ -210,16 +211,41 @@
   font-size: 22px;
   font-weight: 900;
   text-transform: uppercase;
-  transform: rotate(-2deg);
+  transform: rotate(2deg);
+}
+
+.blinds {
+  position: relative;
+  z-index: 1;
+  margin-top: 4px;
+  padding: 0 20px 14px 0;
+  color: var(--ink);
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+  text-align: center;
+  text-shadow: 14px 10px 0 var(--pink);
+}
+
+/* Clock: under the blinds */
+
+.timerPanel {
+  top: 708px;
+  left: 0;
+  width: 960px;
+  height: 372px;
+  padding: 44px 80px 0 46px;
+  background: var(--pink);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 40px) 100%, 0 100%);
 }
 
 .progress {
   position: absolute;
-  top: 46px;
-  right: 46px;
+  top: 52px;
+  right: 80px;
   z-index: 1;
-  width: 400px;
-  height: 30px;
+  width: 300px;
+  height: 28px;
   border: 5px solid var(--ink);
   background: #fff;
 }
@@ -227,23 +253,22 @@
 .progress span {
   display: block;
   height: 100%;
-  background: var(--pink);
+  background: var(--yellow);
   transition: width 0.5s linear;
 }
 
 .clock {
-  position: absolute;
-  top: 54%;
-  left: 50%;
+  position: relative;
   z-index: 1;
-  color: var(--ink);
-  font-size: 300px;
+  margin-top: 8px;
+  padding: 0 14px 12px 0;
+  color: #fff;
   font-variant-numeric: tabular-nums;
   font-weight: 900;
-  line-height: 1;
-  text-shadow: 14px 10px 0 var(--pink);
-  white-space: nowrap;
-  transform: translate(-50%, -50%);
+  line-height: 1.05;
+  -webkit-text-stroke: 7px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 10px 10px 0 var(--ink);
   transition: opacity 0.3s;
 }
 
@@ -253,12 +278,12 @@
 
 .statusTag {
   position: absolute;
-  bottom: 30px;
+  bottom: 26px;
   left: 50%;
   z-index: 2;
   padding: 8px 26px;
   background: var(--ink);
-  box-shadow: 6px 6px 0 var(--pink);
+  box-shadow: 6px 6px 0 var(--yellow);
   color: var(--yellow);
   font-size: 40px;
   font-weight: 900;
@@ -267,57 +292,12 @@
   white-space: nowrap;
 }
 
-/* Blinds */
-
-.blindsPanel {
-  top: 708px;
-  left: 0;
-  width: 930px;
-  height: 372px;
-  padding: 56px 70px 0 50px;
-  background: var(--pink);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 40px) 100%, 0 100%);
-}
-
-.blinds {
-  position: relative;
-  z-index: 1;
-  margin-top: 18px;
-  color: #fff;
-  font-weight: 900;
-  line-height: 1.15;
-  -webkit-text-stroke: 7px var(--ink);
-  paint-order: stroke fill;
-  text-shadow: 9px 9px 0 var(--ink);
-}
-
-.chip {
-  position: absolute;
-  right: 40px;
-  bottom: -110px;
-  width: 230px;
-  height: 230px;
-  border: 7px solid var(--ink);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle, var(--yellow) 0 44%, var(--ink) 44% 47%, #fff 47% 100%);
-}
-
-.chip::before {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: repeating-conic-gradient(var(--teal) 0deg 14deg, transparent 14deg 45deg);
-  content: "";
-  mask: radial-gradient(circle, transparent 0 62%, #000 62% 100%);
-}
-
 /* Next */
 
 .next {
   top: 708px;
-  left: 905px;
-  width: 468px;
+  left: 935px;
+  width: 511px;
   height: 372px;
   padding: 50px 34px 0 76px;
   background:
@@ -381,7 +361,7 @@
   bottom: 0;
   display: flex;
   flex-direction: column;
-  width: 532px;
+  width: 460px;
   background-color: #fbf3e1;
   background-image: radial-gradient(rgb(0 0 0 / 0.08) 1.4px, transparent 1.6px);
   background-size: 14px 14px;
@@ -393,8 +373,8 @@
   gap: 16px;
   align-items: center;
   justify-content: space-between;
-  height: 130px;
-  padding: 0 28px 0 36px;
+  height: 120px;
+  padding: 0 22px 0 28px;
   background: var(--ink);
 }
 
@@ -416,8 +396,8 @@
 .tabs span {
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
+  width: 50px;
+  height: 50px;
   border: 4px solid var(--ink);
   background: #fff;
   box-shadow: 0 0 0 3px #fff;
@@ -440,9 +420,9 @@
 .columns {
   display: grid;
   flex: none;
-  grid-template-columns: 1fr 104px 104px;
-  gap: 10px;
-  padding: 22px 30px 12px 102px;
+  grid-template-columns: 1fr 84px 84px;
+  gap: 8px;
+  padding: 18px 22px 10px 74px;
   border-bottom: 3px solid var(--ink);
   font-size: 20px;
   font-weight: 800;
@@ -466,24 +446,24 @@
 .rows li {
   display: grid;
   flex: 1;
-  grid-template-columns: 48px 1fr 104px 104px;
-  gap: 10px;
+  grid-template-columns: 40px 1fr 84px 84px;
+  gap: 8px;
   align-items: center;
-  max-height: 104px;
+  max-height: 100px;
   min-height: 0;
-  padding: 0 30px 0 24px;
+  padding: 0 22px 0 18px;
   border-bottom: 3px solid var(--ink);
 }
 
 .seat {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--ink);
   color: #fff;
-  font-size: 22px;
+  font-size: 20px;
   font-style: normal;
   font-weight: 800;
 }
@@ -502,8 +482,8 @@
 .emptyChip {
   display: grid;
   place-items: center;
-  height: 54px;
-  font-size: 30px;
+  height: 50px;
+  font-size: 26px;
   font-weight: 900;
 }
 
@@ -537,24 +517,32 @@
   font-weight: 800;
 }
 
+/* Label over number, three abreast: they fit the narrow column whatever the counts. */
 .totals {
-  display: flex;
+  display: grid;
   flex: none;
-  align-items: baseline;
-  justify-content: space-between;
-  height: 96px;
-  padding: 26px 30px 0;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  height: 100px;
+  padding: 0 18px;
   background: var(--ink);
   color: #fff;
-  font-size: 22px;
+  font-size: 17px;
   font-weight: 900;
   text-transform: uppercase;
 }
 
+.totals span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+}
+
 .totals b {
-  margin-left: 4px;
   color: var(--yellow);
-  font-size: 48px;
+  font-size: 42px;
+  line-height: 1;
 }
 
 /* Knockout */

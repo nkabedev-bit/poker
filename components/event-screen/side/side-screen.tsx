@@ -247,27 +247,29 @@ export function SideEventScreen({
         ) : null}
       </section>
 
-      <section className={`${styles.panel} ${styles.clockPanel}`}>
-        <span className={styles.brandTag}>Majestic · покер не на деньги</span>
-        <span className={styles.progress}>
-          <span style={{ width: `${clock.progress * 100}%` }} />
-        </span>
-        <span className={`${styles.clock} ${clock.status === "paused" ? styles.paused : ""}`}>
-          {formatClock(clock.remainingSeconds)}
-        </span>
-        <StatusTag status={clock.status} />
-      </section>
-
+      {/* The blinds take the wide panel in the middle — what the room reads first —
+          and the clock counts down under them. */}
       <section className={`${styles.panel} ${styles.blindsPanel}`}>
         <span className={styles.label}>{onBreak ? "Перерыв" : "Блайнды"}</span>
-        <FitText className={styles.blinds} max={176}>
+        <span className={styles.brandTag}>Majestic · покер не на деньги</span>
+        <FitText className={styles.blinds} max={270}>
           {onBreak && clock.level
             ? formatMinutes(clock.level.durationSeconds)
             : clock.level
               ? formatBlinds(clock.level)
               : "–"}
         </FitText>
-        <span className={styles.chip} />
+      </section>
+
+      <section className={`${styles.panel} ${styles.timerPanel}`}>
+        <span className={styles.label}>{onBreak ? "До конца перерыва" : "До конца уровня"}</span>
+        <span className={styles.progress}>
+          <span style={{ width: `${clock.progress * 100}%` }} />
+        </span>
+        <FitText className={`${styles.clock} ${clock.status === "paused" ? styles.paused : ""}`} max={250}>
+          {formatClock(clock.remainingSeconds)}
+        </FitText>
+        <StatusTag status={clock.status} />
       </section>
 
       <NextPanel upcoming={clock.upcoming} />
