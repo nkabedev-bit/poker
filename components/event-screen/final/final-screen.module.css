@@ -7,7 +7,7 @@
     radial-gradient(ellipse at 50% 28%, rgb(201 164 87 / 0.12), transparent 62%),
     #0a0907;
   color: var(--cream);
-  font-family: var(--font-event-condensed), sans-serif;
+  font-family: var(--font-timer-text), sans-serif;
 }
 
 .goldText {
@@ -79,15 +79,18 @@
   align-items: center;
   justify-content: center;
   color: #e8e4da;
-  font-size: 28px;
-  font-weight: 600;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: 52px;
+  font-weight: 400;
   line-height: 1;
 }
 
 .photoPlace small {
-  margin-top: 6px;
-  font-size: 15px;
-  letter-spacing: 0.25em;
+  margin-top: 4px;
+  font-family: var(--font-timer-text), sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
 }
 
@@ -118,7 +121,7 @@
   position: relative;
   margin-top: 2px;
   color: #fff;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.12;
 }
 
@@ -126,8 +129,8 @@
   position: relative;
   margin-top: 8px;
   color: #e6dfcc;
-  font-size: 25px;
-  font-weight: 400;
+  font-size: 22px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -157,10 +160,11 @@
   position: relative;
   margin-top: 8px;
   color: #8f8a7f;
-  font-size: 19px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 /* Centre */
@@ -188,10 +192,9 @@
 .title {
   composes: goldText;
   margin: 4px 0 0;
-  font-family: var(--font-event-serif), serif;
-  font-size: 66px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
+  font-size: 62px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
   line-height: 1;
   text-transform: uppercase;
 }
@@ -199,10 +202,9 @@
 .subtitle {
   margin: 4px 0 0;
   color: #ebe1c6;
-  font-family: var(--font-event-serif), serif;
-  font-size: 30px;
-  font-style: italic;
-  font-weight: 500;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   line-height: 1.1;
 }
 
@@ -230,8 +232,9 @@
 .levelRow b {
   margin: 0 6px;
   color: #fff;
-  font-size: 46px;
-  font-weight: 600;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: 56px;
+  font-weight: 400;
   letter-spacing: 0.02em;
 }
 
@@ -242,10 +245,11 @@
 .clock {
   display: block;
   color: #f8f2e4;
-  font-size: 372px;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: 430px;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  line-height: 0.92;
+  font-weight: 400;
+  line-height: 0.8;
   transition: opacity 0.3s;
 }
 
@@ -273,7 +277,7 @@
 .progress {
   width: 94%;
   height: 8px;
-  margin: 4px 0 14px;
+  margin: 4px 0 10px;
   overflow: hidden;
   border-radius: 3px;
   background: rgb(255 255 255 / 0.08);
@@ -302,8 +306,19 @@
 
 .blinds {
   composes: goldText;
-  font-weight: 600;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-weight: 400;
   line-height: 1;
+}
+
+/* "мин" after a break's length, the way the hall clock sets its units. */
+.unit {
+  margin-left: 0.2em;
+  font-family: var(--font-timer-text), sans-serif;
+  font-size: 0.36em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .upcomingRow {
@@ -311,7 +326,7 @@
   grid-template-columns: 1.3fr 1fr 1fr;
   gap: 12px;
   width: 100%;
-  margin-top: 16px;
+  margin-top: 12px;
 }
 
 .upcoming {
@@ -349,6 +364,8 @@
 
 .upcomingBlinds {
   color: #f3eee0;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-weight: 400;
 }
 
 .upcomingFirst .upcomingBlinds {
@@ -364,7 +381,7 @@
   grid-template-columns: repeat(3, 1fr);
   width: 100%;
   margin-top: auto;
-  padding-top: 14px;
+  padding-top: 10px;
   border-top: 1px solid rgb(255 255 255 / 0.1);
 }
 
@@ -384,15 +401,17 @@
 
 .stats b {
   color: #f3eee0;
-  font-size: 46px;
-  font-weight: 600;
-  line-height: 1.05;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: 54px;
+  font-weight: 400;
+  line-height: 1;
 }
 
 .stats small {
   color: #bdb49b;
-  font-size: 28px;
-  font-weight: 500;
+  font-family: var(--font-timer-text), sans-serif;
+  font-size: 22px;
+  font-weight: 600;
 }
 
 .statCentre {
@@ -438,10 +457,8 @@
 .spotHeading {
   margin: 8px 0 26px;
   color: #efe6cf;
-  font-family: var(--font-event-serif), serif;
-  font-size: 56px;
-  font-style: italic;
-  font-weight: 500;
+  font-size: 46px;
+  font-weight: 700;
 }
 
 .spotPortrait {
@@ -468,8 +485,8 @@
   background: linear-gradient(180deg, #f6dc8f, #c9973e);
   box-shadow: 0 14px 30px rgb(0 0 0 / 0.5);
   color: #17120a;
-  font-size: 66px;
-  font-weight: 700;
+  font-size: 60px;
+  font-weight: 800;
   letter-spacing: 0.04em;
   line-height: 1.1;
   text-transform: uppercase;
@@ -481,8 +498,7 @@
   composes: goldText;
   width: 1500px;
   margin-top: 22px;
-  font-family: var(--font-event-serif), serif;
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1.1;
   text-align: center;
 }
@@ -517,8 +533,8 @@
 
 .knocker b {
   color: #fff;
-  font-size: 42px;
-  font-weight: 600;
+  font-size: 38px;
+  font-weight: 700;
 }
 
 .knockerAvatar {
@@ -545,9 +561,10 @@
 
 .barClock {
   color: #fff;
-  font-size: 60px;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: 72px;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .barLevel,
@@ -561,8 +578,9 @@
 
 .barBlinds {
   composes: goldText;
-  font-size: 50px;
-  font-weight: 600;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: 62px;
+  font-weight: 400;
   white-space: nowrap;
 }
 
@@ -573,8 +591,9 @@
 .barLeft b {
   margin: 0 6px;
   color: #fff;
-  font-size: 44px;
-  font-weight: 600;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: 54px;
+  font-weight: 400;
 }
 
 .dots {

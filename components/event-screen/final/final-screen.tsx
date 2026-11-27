@@ -9,6 +9,7 @@ import type {
   FinalSeat,
 } from "@/lib/event-screen/final-view";
 import type { FinalBoardState } from "@/lib/final-board/state";
+import { TIMER_FONT_CLASSES } from "@/components/public/timer-fonts";
 import { useFinalBoardView } from "@/components/event-screen/use-final-board-view";
 import {
   Avatar,
@@ -82,7 +83,7 @@ function UpcomingBox({ first, level }: { first: boolean; level: ClockLevel }) {
       <span className={styles.smallLabel}>{label}</span>
       <FitText
         className={level.isBreak ? styles.upcomingBreak : styles.upcomingBlinds}
-        max={first ? 46 : 38}
+        max={first ? 56 : 46}
       >
         {level.isBreak ? `Перерыв ${formatMinutes(level.durationSeconds)}` : formatBlinds(level)}
       </FitText>
@@ -138,14 +139,15 @@ function Centre({ view }: { view: FinalScreenView }) {
       {clock.level?.isBreak ? (
         <div className={styles.blindsBlock}>
           <span className={styles.blindsLabel}>Перерыв</span>
-          <FitText className={styles.blinds} max={170}>
-            {formatMinutes(clock.level.durationSeconds)}
+          <FitText className={styles.blinds} max={190}>
+            {Math.round(clock.level.durationSeconds / 60)}
+            <small className={styles.unit}>мин</small>
           </FitText>
         </div>
       ) : (
         <div className={styles.blindsBlock}>
           <span className={styles.blindsLabel}>Блайнды</span>
-          <FitText className={styles.blinds} max={186}>
+          <FitText className={styles.blinds} max={192}>
             {clock.level ? formatBlinds(clock.level) : "—"}
           </FitText>
         </div>
@@ -284,7 +286,8 @@ export function FinalBoardScreen({
   const right = view.seats.slice(SEATS_PER_SIDE, SEATS_PER_SIDE * 2);
 
   return (
-    <ScaledStage className={styles.board}>
+    // The hall clock's own type: Bebas Neue for the numbers, Montserrat for the words.
+    <ScaledStage className={`${styles.board} ${TIMER_FONT_CLASSES}`}>
       <div className={`${styles.column} ${styles.columnLeft}`}>
         {left.map((seat) => (
           <SeatCard key={seat.id} seat={seat} side="left" />
