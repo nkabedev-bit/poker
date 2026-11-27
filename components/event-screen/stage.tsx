@@ -7,35 +7,107 @@ import styles from "@/components/event-screen/stage.module.css";
 
 const STAGE_WIDTH = 1920;
 const STAGE_HEIGHT = 1080;
+/** The cursor and the full-screen button leave the screen after this long without a move. */
+const IDLE_HIDE_MS = 2500;
+
+function toggleFullscreen(target: HTMLElement | null) {
+  if (document.fullscreenElement) {
+    void document.exitFullscreen().catch(() => undefined);
+    return;
+  }
+
+  void (target ?? document.documentElement).requestFullscreen?.().catch(() => undefined);
+}
 
 /**
  * The designs are drawn for a 1920×1080 board. The stage keeps exactly that and scales
- * it to whatever the laptop or the TV gives, so nothing reflows and nothing is cut: the
- * layout seen while preparing is the one the room sees. A double click goes full screen.
+ * it to whatever the laptop or the TV gives, centred, so nothing reflows and nothing is
+ * cut: the layout seen while preparing is the one the room sees.
+ *
+ * Full screen the way the hall's screen does it: a button that shows while the mouse
+ * moves and hides with the cursor, and a double click or the F key for the same.
  */
 export function ScaledStage({ children, className }: { children: ReactNode; className?: string }) {
+  const viewportRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
+  const [idle, setIdle] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
 
+  // Measured on the viewport itself, so entering and leaving full screen refits too.
   useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+
     function fit() {
-      setScale(Math.min(window.innerWidth / STAGE_WIDTH, window.innerHeight / STAGE_HEIGHT));
+      if (!viewport) return;
+      setScale(Math.min(viewport.clientWidth / STAGE_WIDTH, viewport.clientHeight / STAGE_HEIGHT));
     }
 
     fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(viewport);
     window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
   }, []);
 
-  function toggleFullscreen() {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void document.documentElement.requestFullscreen().catch(() => undefined);
-  }
+  useEffect(() => {
+    let timer = window.setTimeout(() => setIdle(true), IDLE_HIDE_MS);
+
+    function wake() {
+      setIdle(false);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setIdle(true), IDLE_HIDE_MS);
+    }
+
+    function onKey(event: KeyboardEvent) {
+      wake();
+      if (event.key === "f" || event.key === "F" || event.key === "а" || event.key === "А") {
+        toggleFullscreen(viewportRef.current);
+      }
+    }
+
+    function onFullscreenChange() {
+      setFullscreen(Boolean(document.fullscreenElement));
+    }
+
+    window.addEventListener("pointermove", wake);
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointermove", wake);
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+    };
+  }, []);
 
   return (
-    <div className={`${styles.viewport} ${EVENT_SCREEN_FONT_CLASSES}`} onDoubleClick={toggleFullscreen}>
-      <div className={`${styles.stage} ${className ?? ""}`} style={{ transform: `scale(${scale})` }}>
+    <div
+      className={`${styles.viewport} ${idle ? styles.idle : ""} ${EVENT_SCREEN_FONT_CLASSES}`}
+      onDoubleClick={() => toggleFullscreen(viewportRef.current)}
+      ref={viewportRef}
+    >
+      <div
+        className={`${styles.stage} ${className ?? ""}`}
+        style={{ transform: `translate(-50%, -50%) scale(${scale})` }}
+      >
         {children}
       </div>
+      <button
+        className={styles.fullscreenButton}
+        onClick={() => toggleFullscreen(viewportRef.current)}
+        onDoubleClick={(event) => event.stopPropagation()}
+        type="button"
+      >
+        {fullscreen ? "Выйти из полного экрана" : "⛶ На весь экран"}
+      </button>
     </div>
   );
 }
