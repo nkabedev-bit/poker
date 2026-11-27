@@ -30,6 +30,8 @@ const levelSchema = z
   });
 
 const playerSchema = z.object({
+  /** Took the one addon the final allows; the entry itself is free. */
+  addon: z.boolean().default(false),
   /** When they went out: the screen plays the announcement of a fresh one. */
   eliminatedAt: z.string().nullable().default(null),
   /** Null while the player is still in; the first one out takes the last place. */
@@ -38,6 +40,8 @@ const playerSchema = z.object({
   /** The player who knocked them out, by id; null when nobody was named. */
   knockedOutBy: z.string().nullable().default(null),
   name: z.string().min(1),
+  /** Paid for the addon at the desk. Only an addon costs anything in the final. */
+  paid: z.boolean().default(false),
 });
 
 const timerSchema = z.object({
@@ -50,12 +54,14 @@ const timerSchema = z.object({
 });
 
 const stateSchema = z.object({
+  /** What one addon costs, ₽, for the evening's finance tab. */
+  addonPrice: z.number().int().min(0).default(0),
   /** Chips one addon adds; with the starting stack it gives the chips in play. */
   addonStack: z.number().int().min(0).default(0),
-  /** How many addons the room has taken. */
-  addons: z.number().int().min(0).default(0),
   levels: z.array(levelSchema).default([]),
   players: z.array(playerSchema).default([]),
+  /** When the clock first started: it dates the evening's sheets, midnight or not. */
+  startedAt: z.string().nullable().default(null),
   timer: timerSchema.default({
     currentLevelIndex: 0,
     finishedAt: null,

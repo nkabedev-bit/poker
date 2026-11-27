@@ -68,6 +68,7 @@ describe("buildClockView", () => {
 describe("buildFinalScreenView", () => {
   const board = () =>
     apply(emptyFinalBoardState(), {
+      addonPrice: 1000,
       addonStack: 20_000,
       levelsText: "100/200 20",
       playersText: "Shark\nМирон\nЛиса",
@@ -77,7 +78,7 @@ describe("buildFinalScreenView", () => {
     });
 
   it("seats the finalists in order with their faces and the chips in play", () => {
-    const state = apply(board(), { delta: 1, type: "addon" });
+    const state = apply(board(), { playerId: "лиса", taken: true, type: "addon" });
     const view = buildFinalScreenView(
       state,
       { shark: { avatarUrl: "a.jpg", seasonPlace: 1, seasonPoints: 1480 } },
@@ -114,7 +115,14 @@ describe("buildFinalScreenView", () => {
 });
 
 function setupWithoutStack() {
-  return { addonStack: 0, levelsText: "100/200 20", playersText: "Shark\nМирон\nЛиса", startingStack: 0, title: "" };
+  return {
+    addonPrice: 0,
+    addonStack: 0,
+    levelsText: "100/200 20",
+    playersText: "Shark\nМирон\nЛиса",
+    startingStack: 0,
+    title: "",
+  };
 }
 
 describe("buildSideScreenView", () => {

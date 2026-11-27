@@ -24,6 +24,7 @@ function clock(state: FinalBoardState, now: Date) {
 }
 
 const setupAction: FinalBoardAction = {
+  addonPrice: 1000,
   addonStack: 20_000,
   levelsText: "100/200 20\n200/400 20\nперерыв 10\n300/600 20",
   playersText: "Shark\nМирон\nЛиса\nAce_K",
@@ -148,10 +149,12 @@ describe("eliminations", () => {
 
   it("resets places, addons and the clock but keeps the roster", () => {
     let state = apply(apply(board(), { type: "start" }), { knockedOutBy: null, playerId: "лиса", type: "eliminate" });
-    state = apply(state, { delta: 1, type: "addon" });
+    state = apply(state, { playerId: "shark", taken: true, type: "addon" });
+    state = apply(state, { paid: true, playerId: "shark", type: "paid" });
     state = apply(state, { type: "reset" });
 
-    expect(state.addons).toBe(0);
+    expect(state.players.some((player) => player.addon || player.paid)).toBe(false);
+    expect(state.startedAt).toBeNull();
     expect(state.timer.status).toBe("not_started");
     expect(state.players.every((player) => player.finishPlace === null)).toBe(true);
     expect(state.players).toHaveLength(4);
@@ -159,9 +162,41 @@ describe("eliminations", () => {
 });
 
 describe("addons", () => {
-  it("counts up and never below zero", () => {
-    expect(apply(board(), { delta: 1, type: "addon" }).addons).toBe(1);
-    expect(refusal(board(), { delta: -1, type: "addon" })).toContain("ноль");
+  it("marks the addon and its payment per player", () => {
+    let state = apply(board(), { playerId: "мирон", taken: true, type: "addon" });
+    state = apply(state, { paid: true, playerId: "мирон", type: "paid" });
+
+    expect(state.players.find((player) => player.id === "мирон")).toMatchObject({ addon: true, paid: true });
+    expect(state.players.find((player) => player.id === "shark")).toMatchObject({ addon: false, paid: false });
+  });
+
+  it("takes the payment back with the addon, and takes no payment without one", () => {
+    let state = apply(board(), { playerId: "мирон", taken: true, type: "addon" });
+    state = apply(state, { paid: true, playerId: "мирон", type: "paid" });
+    state = apply(state, { playerId: "мирон", taken: false, type: "addon" });
+
+    expect(state.players.find((player) => player.id === "мирон")).toMatchObject({ addon: false, paid: false });
+    expect(refusal(state, { paid: true, playerId: "мирон", type: "paid" })).toContain("платить нечего");
+  });
+
+  it("keeps addons through a structure fix", () => {
+    const state = apply(apply(board(), { playerId: "лиса", taken: true, type: "addon" }), {
+      ...setupAction,
+      levelsText: "100/200 25",
+    });
+
+    expect(state.players.find((player) => player.id === "лиса")?.addon).toBe(true);
+    expect(state.addonPrice).toBe(1000);
+  });
+});
+
+describe("the evening's date", () => {
+  it("is set by the first start and kept through pauses", () => {
+    const started = apply(board(), { type: "start" }, at(0));
+    const resumed = apply(apply(started, { type: "pause" }, at(60)), { type: "start" }, at(600));
+
+    expect(started.startedAt).toBe(T0.toISOString());
+    expect(resumed.startedAt).toBe(T0.toISOString());
   });
 });
 

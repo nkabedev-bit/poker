@@ -42,8 +42,10 @@ export const finalBoardActionSchema = z.discriminatedUnion("type", [
     type: z.literal("eliminate"),
   }),
   z.object({ type: z.literal("undo-elimination") }),
-  z.object({ delta: z.union([z.literal(1), z.literal(-1)]), type: z.literal("addon") }),
+  z.object({ playerId: z.string().min(1), taken: z.boolean(), type: z.literal("addon") }),
+  z.object({ paid: z.boolean(), playerId: z.string().min(1), type: z.literal("paid") }),
   z.object({
+    addonPrice: z.number().int().min(0).max(MAX_STACK),
     addonStack: z.number().int().min(0).max(MAX_STACK),
     levelsText: z.string().max(10_000),
     playersText: z.string().max(10_000),
@@ -103,7 +105,9 @@ function start(state: FinalBoardState, now: Date): FinalBoardActionResult {
     return withTimer(state, runFrom(index, clamp(pausedRemainingSeconds ?? duration, 0, duration), duration, now));
   }
 
-  return withTimer(state, runFrom(index, duration, duration, now));
+  // The first start of the evening dates its sheets.
+  const started = { ...state, startedAt: state.startedAt ?? now.toISOString() };
+  return withTimer(started, runFrom(index, duration, duration, now));
 }
 
 function pause(state: FinalBoardState, now: Date): FinalBoardActionResult {
@@ -162,13 +166,15 @@ function reset(state: FinalBoardState): FinalBoardActionResult {
     ok: true,
     state: {
       ...state,
-      addons: 0,
       players: state.players.map((player) => ({
         ...player,
+        addon: false,
         eliminatedAt: null,
         finishPlace: null,
         knockedOutBy: null,
+        paid: false,
       })),
+      startedAt: null,
       timer: {
         currentLevelIndex: 0,
         finishedAt: null,
@@ -239,11 +245,41 @@ function undoElimination(state: FinalBoardState): FinalBoardActionResult {
   };
 }
 
-function addon(state: FinalBoardState, delta: 1 | -1): FinalBoardActionResult {
-  const addons = state.addons + delta;
-  if (addons < 0) return refuse("Аддонов и так ноль");
+function updatePlayer(
+  state: FinalBoardState,
+  playerId: string,
+  change: (player: FinalBoardPlayer) => FinalBoardPlayer | string,
+): FinalBoardActionResult {
+  const player = state.players.find((candidate) => candidate.id === playerId);
+  if (!player) return refuse("Игрок не найден — обновите страницу");
 
-  return { ok: true, state: { ...state, addons } };
+  const next = change(player);
+  if (typeof next === "string") return refuse(next);
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      players: state.players.map((candidate) => (candidate.id === playerId ? next : candidate)),
+    },
+  };
+}
+
+/** An addon taken back takes its payment with it: nothing is owed for it any more. */
+function addon(state: FinalBoardState, playerId: string, taken: boolean): FinalBoardActionResult {
+  return updatePlayer(state, playerId, (player) => ({
+    ...player,
+    addon: taken,
+    paid: taken ? player.paid : false,
+  }));
+}
+
+function paid(state: FinalBoardState, playerId: string, isPaid: boolean): FinalBoardActionResult {
+  return updatePlayer(state, playerId, (player) =>
+    isPaid && !player.addon
+      ? `${player.name} не брал аддон — платить нечего`
+      : { ...player, paid: isPaid },
+  );
 }
 
 function sameRoster(players: readonly FinalBoardPlayer[], names: readonly string[]) {
@@ -256,6 +292,7 @@ function sameRoster(players: readonly FinalBoardPlayer[], names: readonly string
 function setup(
   state: FinalBoardState,
   input: {
+    addonPrice: number;
     addonStack: number;
     levelsText: string;
     playersText: string;
@@ -288,11 +325,13 @@ function setup(
     const id = playerKey(name);
     const kept = previous.get(id);
     return {
+      addon: kept?.addon ?? false,
       eliminatedAt: kept?.eliminatedAt ?? null,
       finishPlace: kept?.finishPlace ?? null,
       id,
       knockedOutBy: kept?.knockedOutBy ?? null,
       name,
+      paid: kept?.paid ?? false,
     };
   });
 
@@ -320,6 +359,7 @@ function setup(
     ok: true,
     state: {
       ...state,
+      addonPrice: input.addonPrice,
       addonStack: input.addonStack,
       levels: levels.value,
       players: nextPlayers,
@@ -355,7 +395,9 @@ export function applyFinalBoardAction(
     case "undo-elimination":
       return undoElimination(state);
     case "addon":
-      return addon(state, action.delta);
+      return addon(state, action.playerId, action.taken);
+    case "paid":
+      return paid(state, action.playerId, action.paid);
     case "setup":
       return setup(state, action, now);
   }

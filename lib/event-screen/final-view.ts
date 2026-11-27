@@ -92,9 +92,10 @@ export function buildFinalScreenView(
     }))
     .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
 
+  const addons = state.players.filter((player) => player.addon).length;
   const chipsInPlay =
     state.startingStack > 0
-      ? state.startingStack * state.players.length + state.addonStack * state.addons
+      ? state.startingStack * state.players.length + state.addonStack * addons
       : null;
 
   return {

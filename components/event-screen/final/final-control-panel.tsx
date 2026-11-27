@@ -20,6 +20,7 @@ const SCREEN_SEATS = 10;
 type BoardRecord = { publicToken: string; state: FinalBoardState; version: number };
 
 type SetupForm = {
+  addonPrice: string;
   addonStack: string;
   levelsText: string;
   playersText: string;
@@ -29,6 +30,7 @@ type SetupForm = {
 
 function toForm(state: FinalBoardState): SetupForm {
   return {
+    addonPrice: state.addonPrice > 0 ? String(state.addonPrice) : "",
     addonStack: state.addonStack > 0 ? String(state.addonStack) : "",
     levelsText: formatLevelsText(state.levels),
     playersText: state.players.map((player) => player.name).join("\n"),
@@ -60,6 +62,7 @@ export function FinalControlPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [eliminating, setEliminating] = useState<string | null>(null);
+  const [sheetsNote, setSheetsNote] = useState<string | null>(null);
   // An empty board opens on its settings: there is nothing else to do with it yet.
   const [form, setForm] = useState<SetupForm | null>(() =>
     initial.state.players.length === 0 || initial.state.levels.length === 0 ? toForm(initial.state) : null,
@@ -137,6 +140,7 @@ export function FinalControlPanel({
     if (!form) return;
 
     const saved = await send({
+      addonPrice: readStack(form.addonPrice),
       addonStack: readStack(form.addonStack),
       levelsText: form.levelsText,
       playersText: form.playersText,
@@ -151,9 +155,38 @@ export function FinalControlPanel({
     if (window.confirm(question)) void send(action);
   }
 
+  async function writeSheets() {
+    setBusy(true);
+    setSheetsNote("Записываю…");
+
+    try {
+      const response = await fetch("/api/final-board/sheets", {
+        method: "POST",
+        signal: timeoutSignal(REQUEST_TIMEOUT_MS * 3),
+      });
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        errors?: string[];
+        sheetName?: string;
+        written?: string[];
+      };
+
+      if (!response.ok) setSheetsNote(body.error ?? "Не удалось записать таблицы");
+      else if (body.errors?.length) setSheetsNote(body.errors.join("\n"));
+      else if (!body.written?.length) setSheetsNote("Google-таблицы не подключены на сервере");
+      else setSheetsNote(`Записано в «Покер вылеты» и «Покер финансы», лист «${body.sheetName}»`);
+    } catch {
+      setSheetsNote("Нет связи с сервером. Нажмите ещё раз.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const running = clock.status === "running";
   const stillIn = record.state.players.filter((player) => player.finishPlace === null);
   const nameOf = new Map(record.state.players.map((player) => [player.id, player.name]));
+  const withAddon = record.state.players.filter((player) => player.addon);
+  const paidCount = withAddon.filter((player) => player.paid).length;
   const screenPath = `/final/${record.publicToken}`;
 
   return (
@@ -260,6 +293,26 @@ export function FinalControlPanel({
                     </button>
                   )}
                 </div>
+                <div className={styles.addonRow}>
+                  <button
+                    className={player.addon ? styles.chipOn : styles.chip}
+                    disabled={busy}
+                    onClick={() => void send({ playerId: player.id, taken: !player.addon, type: "addon" })}
+                    type="button"
+                  >
+                    {player.addon ? "✓ Аддон" : "+ Аддон"}
+                  </button>
+                  {player.addon ? (
+                    <button
+                      className={player.paid ? styles.chipOn : styles.chipWarn}
+                      disabled={busy}
+                      onClick={() => void send({ paid: !player.paid, playerId: player.id, type: "paid" })}
+                      type="button"
+                    >
+                      {player.paid ? "✓ Оплачен" : "Не оплачен"}
+                    </button>
+                  ) : null}
+                </div>
                 {eliminating === player.id && !out ? (
                   <div className={styles.killerPicker}>
                     <p>
@@ -309,16 +362,16 @@ export function FinalControlPanel({
       <section className={styles.card}>
         <div className={styles.sectionHead}>
           <h2>Аддоны</h2>
-          <div className={styles.counter}>
-            <button disabled={busy} onClick={() => void send({ delta: -1, type: "addon" })} type="button">
-              −
-            </button>
-            <b>{record.state.addons}</b>
-            <button disabled={busy} onClick={() => void send({ delta: 1, type: "addon" })} type="button">
-              +
-            </button>
-          </div>
+          <span>
+            {withAddon.length} · оплачено {paidCount} из {withAddon.length}
+          </span>
         </div>
+        <p className={styles.hint}>
+          Вход бесплатный, платят только за аддон.{" "}
+          {record.state.addonPrice > 0
+            ? `К оплате ${formatChips(withAddon.length * record.state.addonPrice)} ₽, получено ${formatChips(paidCount * record.state.addonPrice)} ₽.`
+            : "Укажите цену аддона в настройках, чтобы она попала в «Покер финансы»."}
+        </p>
         {view.chipsInPlay !== null ? (
           <p className={styles.hint}>
             Банк фишек {formatChips(view.chipsInPlay)}
@@ -327,6 +380,20 @@ export function FinalControlPanel({
         ) : (
           <p className={styles.hint}>Укажите стартовый стек в настройках, и экран покажет банк и средний стек.</p>
         )}
+      </section>
+
+      <section className={styles.card}>
+        <div className={styles.sectionHead}>
+          <h2>Таблицы</h2>
+        </div>
+        <p className={styles.hint}>
+          Лист финала в «Покер вылеты» и «Покер финансы» создаётся при старте и обновляется после
+          каждого вылета, аддона и оплаты. Кнопка — записать прямо сейчас.
+        </p>
+        <button className={styles.wide} disabled={busy} onClick={() => void writeSheets()} type="button">
+          Записать в таблицы
+        </button>
+        {sheetsNote ? <p className={styles.sheetsNote}>{sheetsNote}</p> : null}
       </section>
 
       <details
@@ -369,6 +436,15 @@ export function FinalControlPanel({
                 />
               </label>
             </div>
+            <label>
+              Цена аддона, ₽ — вход бесплатный
+              <input
+                inputMode="numeric"
+                onChange={(event) => setForm({ ...form, addonPrice: event.target.value })}
+                placeholder="1000"
+                value={form.addonPrice}
+              />
+            </label>
             <label>
               Игроки — по одному в строке, в порядке мест за столом
               <textarea

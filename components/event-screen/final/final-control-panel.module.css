@@ -255,23 +255,6 @@
   gap: 8px;
 }
 
-.counter {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-
-.counter b {
-  min-width: 32px;
-  font-size: 28px;
-  text-align: center;
-}
-
-.page .counter button {
-  width: 52px;
-  font-size: 24px;
-}
-
 .hint {
   margin: 10px 0 0;
   color: #a49c87;
@@ -332,4 +315,37 @@
 .page .danger button {
   border-color: rgb(255 120 120 / 0.35);
   color: #ffb4b4;
+}
+
+.addonRow {
+  display: flex;
+  gap: 8px;
+  padding: 0 0 12px 40px;
+}
+
+.page .chip,
+.page .chipOn,
+.page .chipWarn {
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 15px;
+}
+
+.page .chipOn {
+  border-color: transparent;
+  background: rgb(217 180 94 / 0.22);
+  color: var(--gold);
+}
+
+.page .chipWarn {
+  border-color: rgb(255 180 90 / 0.5);
+  color: #ffcf7a;
+}
+
+.sheetsNote {
+  margin: 10px 0 0;
+  color: #c9c0a8;
+  font-size: 15px;
+  white-space: pre-line;
 }
