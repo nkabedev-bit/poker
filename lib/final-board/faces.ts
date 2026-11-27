@@ -3,7 +3,6 @@ import "server-only";
 import { hasPublicEnv } from "@/lib/env";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
 import { loadPlayerAvatars } from "@/lib/players/avatars";
-import { loadFavoriteHands } from "@/lib/players/favorite-hand";
 import { computeSeasonStandings, getOpenRegularSeason, listSeasons, readSeasonSnapshot } from "@/lib/seasons/store";
 import type { SeasonStanding } from "@/lib/seasons/season";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -11,7 +10,7 @@ import type { FinalistFaces } from "@/lib/event-screen/final-view";
 import { playerKey } from "@/lib/final-board/setup-text";
 
 /**
- * The finalists as the club knows them: their photo, favourite hand and season place.
+ * The finalists as the club knows them: their photo and season place.
  *
  * The season table reads thousands of results, so the faces are worked out once every
  * few minutes and kept, and the screen asks for them apart from its three-second beat.
@@ -37,13 +36,12 @@ async function readStandings(): Promise<SeasonStanding[]> {
 
 async function buildFaces(names: readonly string[]): Promise<FinalistFaces> {
   const supabase = createSupabaseAdminClient();
-  const [standings, avatars, hands] = await Promise.all([
+  const [standings, avatars] = await Promise.all([
     readStandings().catch((error) => {
       console.error("Finalists: season table unavailable", error);
       return [] as SeasonStanding[];
     }),
     loadPlayerAvatars(supabase),
-    loadFavoriteHands(supabase),
   ]);
 
   const standingByNickname = new Map(
@@ -58,7 +56,6 @@ async function buildFaces(names: readonly string[]): Promise<FinalistFaces> {
 
     faces[playerKey(name)] = {
       avatarUrl: avatar.url ?? avatar.thumbUrl,
-      hand: hands.find(player),
       seasonPlace: standing?.place ?? null,
       seasonPoints: standing?.points ?? null,
     };

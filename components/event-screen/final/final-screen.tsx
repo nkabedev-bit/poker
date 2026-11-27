@@ -1,7 +1,6 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { formatRank, isRedSuit, SUIT_SYMBOLS, type HandCard } from "@/lib/players/favorite-hand";
 import { formatBlinds, formatChips, formatMinutes, type ClockLevel } from "@/lib/event-screen/clock";
 import type {
   FinalElimination,
@@ -40,19 +39,6 @@ const SEAT_COLORS = [
 
 const SEATS_PER_SIDE = 5;
 
-function HandCards({ hand }: { hand: readonly [HandCard, HandCard] }) {
-  return (
-    <span className={styles.hand}>
-      {hand.map((card, index) => (
-        <span className={`${styles.card} ${isRedSuit(card.suit) ? styles.red : ""}`} key={index}>
-          <span>{formatRank(card.rank)}</span>
-          <span className={styles.suit}>{SUIT_SYMBOLS[card.suit]}</span>
-        </span>
-      ))}
-    </span>
-  );
-}
-
 function SeatCard({ seat, side }: { seat: FinalSeat; side: "left" | "right" }) {
   const color = SEAT_COLORS[(seat.seat - 1) % SEAT_COLORS.length];
 
@@ -71,7 +57,6 @@ function SeatCard({ seat, side }: { seat: FinalSeat; side: "left" | "right" }) {
         ) : null}
       </div>
       <div className={styles.seatInfo}>
-        <span className={styles.seatNumber}>{seat.seat}</span>
         <span className={styles.seasonRank}>
           {seat.seasonPlace ? `№${seat.seasonPlace} сезона` : " "}
         </span>
@@ -80,14 +65,9 @@ function SeatCard({ seat, side }: { seat: FinalSeat; side: "left" | "right" }) {
         </FitText>
         {seat.isOut ? (
           <span className={styles.outLine}>Выбыл · {seat.place} место</span>
-        ) : (
-          <span className={styles.seatMeta}>
-            {seat.hand ? <HandCards hand={seat.hand} /> : null}
-            {seat.seasonPoints !== null ? (
-              <span className={styles.points}>{formatChips(seat.seasonPoints)} очков</span>
-            ) : null}
-          </span>
-        )}
+        ) : seat.seasonPoints !== null ? (
+          <span className={styles.points}>{formatChips(seat.seasonPoints)} очков</span>
+        ) : null}
       </div>
     </article>
   );

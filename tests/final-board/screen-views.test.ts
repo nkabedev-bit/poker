@@ -80,7 +80,7 @@ describe("buildFinalScreenView", () => {
     const state = apply(board(), { delta: 1, type: "addon" });
     const view = buildFinalScreenView(
       state,
-      { shark: { avatarUrl: "a.jpg", hand: "AsKs", seasonPlace: 1, seasonPoints: 1480 } },
+      { shark: { avatarUrl: "a.jpg", seasonPlace: 1, seasonPoints: 1480 } },
       T0,
     );
 
@@ -90,10 +90,6 @@ describe("buildFinalScreenView", () => {
       [3, "Лиса"],
     ]);
     expect(view.seats[0]).toMatchObject({ avatarUrl: "a.jpg", seasonPlace: 1, seasonPoints: 1480 });
-    expect(view.seats[0].hand).toEqual([
-      { rank: "A", suit: "s" },
-      { rank: "K", suit: "s" },
-    ]);
     expect(view.chipsInPlay).toBe(110_000);
     expect(view.averageStack).toBeCloseTo(110_000 / 3);
   });

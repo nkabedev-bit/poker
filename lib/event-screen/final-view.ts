@@ -1,4 +1,3 @@
-import { parseFavoriteHand, type HandCard } from "@/lib/players/favorite-hand";
 import { toTimerLevels, type FinalBoardState } from "@/lib/final-board/state";
 import { playerKey } from "@/lib/final-board/setup-text";
 import { buildClockView, type ClockView } from "@/lib/event-screen/clock";
@@ -11,8 +10,6 @@ import { buildClockView, type ClockView } from "@/lib/event-screen/clock";
 /** What the club knows of a finalist beyond the board: read apart, every few minutes. */
 export type FinalistFace = {
   avatarUrl: string | null;
-  /** Their favourite hand as the mini-app stores it, "AsKs". */
-  hand: string | null;
   seasonPlace: number | null;
   seasonPoints: number | null;
 };
@@ -22,7 +19,6 @@ export type FinalistFaces = Record<string, FinalistFace>;
 
 export type FinalSeat = {
   avatarUrl: string | null;
-  hand: readonly [HandCard, HandCard] | null;
   id: string;
   isOut: boolean;
   name: string;
@@ -54,7 +50,7 @@ export type FinalScreenView = {
   title: string;
 };
 
-const NO_FACE: FinalistFace = { avatarUrl: null, hand: null, seasonPlace: null, seasonPoints: null };
+const NO_FACE: FinalistFace = { avatarUrl: null, seasonPlace: null, seasonPoints: null };
 
 export function buildFinalScreenView(
   state: FinalBoardState,
@@ -75,7 +71,6 @@ export function buildFinalScreenView(
     const face = faces[playerKey(player.name)] ?? NO_FACE;
     return {
       avatarUrl: face.avatarUrl,
-      hand: parseFavoriteHand(face.hand),
       id: player.id,
       isOut: player.finishPlace !== null,
       name: player.name,

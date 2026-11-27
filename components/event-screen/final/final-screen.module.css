@@ -98,29 +98,11 @@
   flex-direction: column;
   justify-content: center;
   min-width: 0;
-  padding: 0 56px 0 28px;
+  padding: 0 40px 0 26px;
 }
 
 .right .seatInfo {
-  padding: 0 28px 0 56px;
-}
-
-.seatNumber {
-  position: absolute;
-  top: 50%;
-  right: 64px;
-  color: rgb(255 255 255 / 0.07);
-  font-family: var(--font-event-serif), serif;
-  font-size: 170px;
-  font-weight: 600;
-  line-height: 1;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.right .seatNumber {
-  right: auto;
-  left: 64px;
+  padding: 0 26px 0 40px;
 }
 
 .seasonRank {
@@ -140,48 +122,9 @@
   line-height: 1.12;
 }
 
-.seatMeta {
-  position: relative;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin-top: 8px;
-}
-
-.right .seatMeta {
-  flex-direction: row-reverse;
-}
-
-.hand {
-  display: flex;
-  gap: 6px;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 50px;
-  border-radius: 4px;
-  background: #f7f4ec;
-  color: #141414;
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.suit {
-  font-family: system-ui, sans-serif;
-  font-size: 17px;
-}
-
-.red {
-  color: #c4262e;
-}
-
 .points {
+  position: relative;
+  margin-top: 8px;
   color: #e6dfcc;
   font-size: 27px;
   font-weight: 400;
