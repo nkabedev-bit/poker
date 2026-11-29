@@ -324,6 +324,24 @@ describe("the new achievements' counts", () => {
       expect(stats.bestAttendanceStreak).toBe(2);
     });
 
+    // The grand final and its side event ran side by side on 28.11: a player of either
+    // came that night, and the game they did not play is no gap in their run.
+    it("counts two games of one night as one night", () => {
+      const sideEvent = "2026-09-03T14:29:19.638Z";
+      const final = "2026-09-03T14:29:21.813Z";
+      const nights = [1, 2, 4].map((day) => game(null, 0, day).startedAt).concat(sideEvent, final);
+      const played = [game(5, 0, 1), game(5, 0, 2), game(5, 0, 4)];
+
+      expect(
+        computePlayerStats([...played, { knockouts: 0, place: 4, startedAt: sideEvent }], { clubGames: nights })
+          .bestAttendanceStreak,
+      ).toBe(4);
+      expect(
+        computePlayerStats([...played, { knockouts: 0, place: 4, startedAt: final }], { clubGames: nights })
+          .bestAttendanceStreak,
+      ).toBe(4);
+    });
+
     // Without the club's list there is no telling which nights were missed.
     it("stays at nought without the club's list of games", () => {
       expect(computePlayerStats([game(5, 0, 1), game(5, 0, 2)]).bestAttendanceStreak).toBe(0);

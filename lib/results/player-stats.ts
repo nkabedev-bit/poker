@@ -102,20 +102,30 @@ function timeOf(startedAt: string) {
 }
 
 /**
- * The longest run of the club's tournaments the player came to, one after another. A
- * night the club played without them ends the run; the club's list of games is what
- * tells which nights those were, so without it there is no run to speak of.
+ * The club night a game belongs to: the date it is filed under (`played_on`, the UTC date
+ * of its start). Two games side by side on one night — the grand final and its side event
+ * on 28.11 — are one night of the club, and playing either is coming that night.
+ */
+function clubNightOf(startedAt: string) {
+  return new Date(startedAt).toISOString().slice(0, 10);
+}
+
+/**
+ * The longest run of the club's nights the player came to, one after another. A night
+ * the club played without them ends the run; the club's list of games is what tells
+ * which nights those were, so without it there is no run to speak of.
  */
 function countBestAttendanceStreak(played: PlayerResultRow[], clubGames?: readonly string[]) {
   if (!clubGames || clubGames.length === 0) return 0;
 
-  const attended = new Set(played.map((row) => timeOf(row.startedAt)));
-  const club = [...new Set(clubGames.map(timeOf))].sort((a, b) => a - b);
+  const attended = new Set(played.map((row) => clubNightOf(row.startedAt)));
+  // ISO dates sort as text in the order they happened.
+  const nights = [...new Set(clubGames.map(clubNightOf))].sort();
 
   let best = 0;
   let run = 0;
-  for (const game of club) {
-    run = attended.has(game) ? run + 1 : 0;
+  for (const night of nights) {
+    run = attended.has(night) ? run + 1 : 0;
     best = Math.max(best, run);
   }
 
