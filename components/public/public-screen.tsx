@@ -25,9 +25,11 @@ import {
 import { getProgressiveHeadPoints, isSideBountyPoints } from "@/lib/pts-rating";
 import type { BlindAlertSound, PublicTournamentState, TournamentFormat, TournamentPlayer } from "@/lib/timer/types";
 import { getBreakChipRemovalNotice } from "@/lib/timer/break-chip-removal";
+import { buildChipCountBoard, findNextPlayLevel } from "@/lib/timer/chip-count";
 import { buildModeRules, shouldShowModeRules } from "@/lib/timer/mode-rules";
-import { getFinalTableSize } from "@/lib/tables/seating";
+import { getFinalTableSize, readTableFormats } from "@/lib/tables/seating";
 import { BlindsTable } from "@/components/public/blinds-table";
+import { ChipCountBreak } from "@/components/public/chip-count-break";
 import { RaffleStrip } from "@/components/public/raffle-strip";
 import { KnockoutOverlay } from "@/components/public/knockout-overlay";
 import { ModeRulesScreen } from "@/components/public/mode-rules-screen";
@@ -801,6 +803,23 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
     () => getBreakChipRemovalNotice(state.blindLevels, currentLevelIndex),
     [state.blindLevels, currentLevelIndex],
   );
+  // On a break the counted tables take the board; until the dealers save the first one
+  // the room sees the plain break.
+  const chipCountBoard = useMemo(() => {
+    if (!state.blindLevels[currentLevelIndex]?.isBreak) return null;
+
+    return buildChipCountBoard({
+      bigBlind: findNextPlayLevel(state.blindLevels, currentLevelIndex)?.level.bigBlind,
+      chipCount: state.extras.chipCount,
+      levelIndex: currentLevelIndex,
+      players: state.extras.players,
+      tableFormats: readTableFormats(
+        state.extras.settings.maxPlayersPerTable,
+        state.extras.tableFormats,
+        state.extras.settings.tablesCount,
+      ),
+    });
+  }, [currentLevelIndex, state.blindLevels, state.extras]);
   const showReentryInfo = useMemo(
     () =>
       isReentryAvailable(state.timerState, state.blindLevels, now) &&
@@ -1055,81 +1074,97 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
         <RaffleStrip raffle={state.extras.raffle} />
       ) : null}
 
-      <div className="public-tv-body">
-        <BlindsTable
-          activePlayers={activePlayers.length}
+      {chipCountBoard ? (
+        <ChipCountBreak
+          averageStack={averageStack}
+          breakChipNotice={breakChipNotice}
+          chipCount={chipCountBoard}
           currentLevelIndex={currentLevelIndex}
-          eliminatedPlayers={eliminatedPlayers.length}
           levels={state.blindLevels}
+          now={now}
+          players={state.extras.players}
+          remainingSeconds={remainingSeconds}
+          status={state.timerState.status}
+          totalChips={totalChips}
         />
-        {/* No logo here: the header already carries it, and the far tables need the
-            centre for the blinds they are playing. */}
-        <section className="public-main">
-          <TimerDisplay
-            current={current}
-            next={next}
-            remainingSeconds={remainingSeconds}
-            roundNumber={roundNumber}
-            roundsCount={roundsCount}
-            secondsToBreak={secondsToBreak}
-            timerState={state.timerState}
+      ) : (
+        <div className="public-tv-body">
+          <BlindsTable
+            activePlayers={activePlayers.length}
+            currentLevelIndex={currentLevelIndex}
+            eliminatedPlayers={eliminatedPlayers.length}
+            levels={state.blindLevels}
           />
-        </section>
-        <aside className="public-players-panel">
-          <div className="public-players-counts">
-            <span>🎯 Активные <strong>{activePlayers.length}</strong></span>
-            <span>💀 Выбыли <strong>{eliminatedPlayers.length}</strong></span>
-          </div>
-          <div className="public-final-table">{publicPlayersTitle}</div>
-          <div className={`public-player-mini-list public-player-mini-list--${playersDensity}`}>
-            {visiblePublicPlayers.map((player, index) => (
-              <PublicPlayerRow
-                bountyType={bountyType}
-                isBounty={isBounty}
-                key={player.id}
-                player={player}
-                sheenDelay={index % 7}
-              />
-            ))}
-          </div>
-          {showReentryInfo ? (
-            <div className="public-reentry-info">
-              <div className="public-reentry-info__title">Повторное участие</div>
-              <div className="public-reentry-info__rows">
-                {getReentryInfoRows(
-                  state.extras.settings.tournamentFormat,
-                  state.extras.settings.isBounty,
-                ).map((row) => (
-                  <div className="public-reentry-info__row" key={row.label}>
-                    <span className="public-reentry-info__label">
-                      {row.label}{" "}
-                      <span className="public-reentry-info__note">({row.note})</span>
-                    </span>
-                    <strong className="public-reentry-info__price">{row.price}</strong>
-                  </div>
-                ))}
-              </div>
-              <div className="public-reentry-info__pay">
-                <div className="public-reentry-info__requisites">
-                  <span className="public-reentry-info__requisites-title">Реквизиты</span>
-                  <span className="public-reentry-info__phone">+7 911 665-17-48</span>
-                  <span className="public-reentry-info__bank">Сбер · Марк Вячеславович В.</span>
-                </div>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  alt="QR-код для оплаты"
-                  className="public-reentry-info__qr"
-                  src={REENTRY_INFO_QR_SRC}
-                />
-              </div>
+          {/* No logo here: the header already carries it, and the far tables need the
+              centre for the blinds they are playing. */}
+          <section className="public-main">
+            <TimerDisplay
+              current={current}
+              next={next}
+              remainingSeconds={remainingSeconds}
+              roundNumber={roundNumber}
+              roundsCount={roundsCount}
+              secondsToBreak={secondsToBreak}
+              timerState={state.timerState}
+            />
+          </section>
+          <aside className="public-players-panel">
+            <div className="public-players-counts">
+              <span>🎯 Активные <strong>{activePlayers.length}</strong></span>
+              <span>💀 Выбыли <strong>{eliminatedPlayers.length}</strong></span>
             </div>
-          ) : null}
-        </aside>
-      </div>
-      {/* The floor's own announcement outranks the break one: the room is moving now. */}
+            <div className="public-final-table">{publicPlayersTitle}</div>
+            <div className={`public-player-mini-list public-player-mini-list--${playersDensity}`}>
+              {visiblePublicPlayers.map((player, index) => (
+                <PublicPlayerRow
+                  bountyType={bountyType}
+                  isBounty={isBounty}
+                  key={player.id}
+                  player={player}
+                  sheenDelay={index % 7}
+                />
+              ))}
+            </div>
+            {showReentryInfo ? (
+              <div className="public-reentry-info">
+                <div className="public-reentry-info__title">Повторное участие</div>
+                <div className="public-reentry-info__rows">
+                  {getReentryInfoRows(
+                    state.extras.settings.tournamentFormat,
+                    state.extras.settings.isBounty,
+                  ).map((row) => (
+                    <div className="public-reentry-info__row" key={row.label}>
+                      <span className="public-reentry-info__label">
+                        {row.label}{" "}
+                        <span className="public-reentry-info__note">({row.note})</span>
+                      </span>
+                      <strong className="public-reentry-info__price">{row.price}</strong>
+                    </div>
+                  ))}
+                </div>
+                <div className="public-reentry-info__pay">
+                  <div className="public-reentry-info__requisites">
+                    <span className="public-reentry-info__requisites-title">Реквизиты</span>
+                    <span className="public-reentry-info__phone">+7 911 665-17-48</span>
+                    <span className="public-reentry-info__bank">Сбер · Марк Вячеславович В.</span>
+                  </div>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    alt="QR-код для оплаты"
+                    className="public-reentry-info__qr"
+                    src={REENTRY_INFO_QR_SRC}
+                  />
+                </div>
+              </div>
+            ) : null}
+          </aside>
+        </div>
+      )}
+      {/* The floor's own announcement outranks the break one: the room is moving now. Once
+          the tables are counted, the chips leaving them move into the count's band. */}
       {state.extras.tableMerge ? (
         <TableMergeOverlay clock={formatClock(remainingSeconds)} merge={state.extras.tableMerge} />
-      ) : breakChipNotice ? (
+      ) : breakChipNotice && !chipCountBoard ? (
         <div className="public-break-overlay" role="status">
           <span className="public-break-overlay__label">Перерыв</span>
           <strong className="public-break-overlay__notice">{breakChipNotice}</strong>

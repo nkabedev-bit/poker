@@ -9,6 +9,7 @@ import {
 import { isEventTemplate } from "@/lib/events/templates";
 import { isKnockoutBanner, KNOCKOUT_BANNER_HISTORY } from "@/lib/knockouts/banner";
 import { isRaffle } from "@/lib/raffle/raffle";
+import { readChipCount } from "@/lib/timer/chip-count";
 import { readTableMerge } from "@/lib/timer/table-merge";
 import type { ScheduleVersion, TournamentExtras } from "@/lib/timer/types";
 
@@ -53,6 +54,7 @@ export const defaultTournamentExtras: TournamentExtras = {
   raffle: null,
   raffleHistory: [],
   tableMerge: null,
+  chipCount: null,
   tableFormats: [],
   clientBot: {
     ratingUrl: "",
@@ -136,6 +138,7 @@ export function mergeTournamentExtras(value: unknown): TournamentExtras {
       ? input.raffleHistory.filter(isRaffle)
       : [],
     tableMerge: readTableMerge(input.tableMerge),
+    chipCount: readChipCount(input.chipCount),
     // Only ever the last few: the screen announces what it has not announced yet, and
     // an evening's worth of them would ride along in every copy of the extras.
     knockouts: Array.isArray(input.knockouts)

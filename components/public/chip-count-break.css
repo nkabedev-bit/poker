@@ -1,0 +1,499 @@
+/* The chip count on a break. Drawn on the 1920 × 1008 board under the header: every size
+   below is in board units (--u), so the screen scales as one piece the way the clock does,
+   and four tables of ten fit from a laptop to a television. */
+.cc-frame {
+  flex: 1 1 0;
+  min-height: 0;
+  container-type: size;
+}
+
+.cc {
+  --u: min(calc(100cqw / 1920), calc(100cqh / 1008));
+  --cc-gold: #e3b04b;
+  --cc-gold-soft: #f3c96a;
+  --cc-muted: #a89c8b;
+  --cc-seat: #8d7a5c;
+  --cc-line: #2a1f17;
+  --cc-panel: #16100d;
+  --cc-short: #ff6b6b;
+  --cc-border: max(1px, calc(var(--u) * 2));
+
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 16);
+  padding: calc(var(--u) * 22) calc(var(--u) * 24) calc(var(--u) * 24);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgb(80 0 0 / 0.26), transparent 55%),
+    #0d0908;
+  color: #f5f1e8;
+  font-family: var(--font-timer-text), var(--font-geist-sans), sans-serif;
+}
+
+/* Browsers too old for container units size the board from the window instead. */
+@supports not (width: 1cqw) {
+  .cc {
+    --u: min(calc(100vw / 1920), calc((100vh - 72px) / 1008));
+  }
+}
+
+/* The band: the break's clock, the blinds after it, the chips leaving, the room. */
+.cc__band {
+  flex: none;
+  height: calc(var(--u) * 214);
+  display: grid;
+  grid-template-columns: 1.3fr 1.15fr 1fr 1.15fr;
+  gap: calc(var(--u) * 16);
+}
+
+.cc__tile {
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(var(--u) * 6);
+  border: var(--cc-border) solid var(--cc-line);
+  border-radius: calc(var(--u) * 24);
+  background: var(--cc-panel);
+  padding: calc(var(--u) * 16) calc(var(--u) * 26);
+}
+
+.cc__caption {
+  color: var(--cc-muted);
+  font-size: calc(var(--u) * 18);
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.cc__break {
+  align-items: center;
+  gap: calc(var(--u) * 8);
+  border-color: #5a4520;
+  background:
+    radial-gradient(ellipse at 50% 60%, rgb(139 21 21 / 0.35), transparent 70%),
+    #1a130c;
+}
+
+.cc__break-title {
+  color: var(--cc-gold);
+  font-size: calc(var(--u) * 26);
+  font-weight: 800;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+}
+
+.cc__timer {
+  color: #fff;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: calc(var(--u) * 132);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  line-height: 0.82;
+}
+
+.cc__timer--idle {
+  color: var(--cc-muted);
+}
+
+.cc__resume {
+  color: var(--cc-muted);
+  font-size: calc(var(--u) * 19);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.cc__resume strong {
+  color: var(--cc-gold);
+}
+
+.cc__tile-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--u) * 12);
+}
+
+.cc__level {
+  color: var(--cc-gold);
+  font-size: calc(var(--u) * 18);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cc__blinds {
+  color: #fff;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: calc(var(--u) * var(--cc-blinds, 104));
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  line-height: 0.9;
+  white-space: nowrap;
+}
+
+.cc__slash {
+  margin: 0 0.16em;
+  color: var(--cc-gold);
+  font-size: 0.72em;
+  vertical-align: 0.1em;
+}
+
+.cc__ante {
+  color: var(--cc-muted);
+  font-size: calc(var(--u) * 18);
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.cc__ante strong {
+  margin-left: 0.3em;
+  color: var(--cc-gold);
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: calc(var(--u) * 40);
+  font-weight: 400;
+  letter-spacing: 0;
+  vertical-align: -0.1em;
+}
+
+/* The chips leaving the tables: the one thing the dealers must not miss. */
+.cc__tile--notice {
+  border-color: rgb(227 176 75 / 0.7);
+  background: linear-gradient(135deg, rgb(185 150 61 / 0.3), rgb(26 19 12 / 0.95) 70%);
+}
+
+.cc__tile--notice .cc__caption {
+  color: var(--cc-gold);
+}
+
+.cc__notice {
+  color: #fff;
+  font-size: calc(var(--u) * 30);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.cc__value {
+  color: #fff;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: calc(var(--u) * 76);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+
+.cc__value small {
+  color: var(--cc-muted);
+  font-size: 0.6em;
+}
+
+.cc__stats {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-around;
+  gap: calc(var(--u) * 18);
+}
+
+.cc__stat {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 4);
+  min-width: 0;
+}
+
+.cc__note {
+  color: var(--cc-gold);
+  font-size: calc(var(--u) * 18);
+  font-weight: 700;
+}
+
+/* The heading over the tables, with what the marks in them mean. */
+.cc__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--u) * 24);
+  padding: 0 calc(var(--u) * 6);
+}
+
+.cc__title {
+  margin: 0;
+  color: var(--cc-gold);
+  font-size: calc(var(--u) * 28);
+  font-weight: 800;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+}
+
+.cc__legend {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 30);
+  color: var(--cc-muted);
+  font-size: calc(var(--u) * 18);
+  font-weight: 700;
+}
+
+.cc__legend strong {
+  color: #f5f1e8;
+}
+
+.cc__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+}
+
+.cc__legend-crown {
+  width: calc(var(--u) * 22);
+  height: calc(var(--u) * 22);
+  color: var(--cc-gold);
+}
+
+.cc__legend-short {
+  width: calc(var(--u) * 12);
+  height: calc(var(--u) * 12);
+  border-radius: 50%;
+  background: var(--cc-short);
+}
+
+/* The tables, side by side; every one keeps the rows of the fullest, so seats line up. */
+.cc__grid {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cc-columns, 4), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: calc(var(--u) * 16);
+}
+
+.cc__grid--one {
+  grid-template-columns: minmax(0, calc(var(--u) * 900));
+  justify-content: center;
+}
+
+.cc__table {
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--cc-border) solid var(--cc-line);
+  border-radius: calc(var(--u) * 22);
+  background: var(--cc-panel);
+  padding: calc(var(--u) * 10) calc(var(--u) * 12) calc(var(--u) * 12);
+}
+
+.cc__table-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--u) * 12);
+  margin-bottom: calc(var(--u) * 8);
+  border-bottom: var(--cc-border) solid var(--cc-line);
+  padding: calc(var(--u) * 2) calc(var(--u) * 8) calc(var(--u) * 8);
+}
+
+.cc__table-name {
+  color: var(--cc-muted);
+  font-size: calc(var(--u) * 20);
+  font-weight: 800;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+}
+
+.cc__table-name strong {
+  margin-left: 0.15em;
+  color: var(--cc-gold);
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: calc(var(--u) * 46);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 0.8;
+}
+
+.cc__table-meta {
+  color: var(--cc-muted);
+  font-size: calc(var(--u) * 17);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cc__rows {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(var(--cc-rows, 10), minmax(0, 1fr));
+  gap: calc(var(--u) * 3);
+}
+
+.cc__row {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: calc(var(--u) * 44) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: calc(var(--u) * 10);
+  border: max(1px, calc(var(--u) * 1.5)) solid transparent;
+  border-radius: calc(var(--u) * 10);
+  padding: 0 calc(var(--u) * 10) 0 calc(var(--u) * 2);
+}
+
+.cc__row:nth-child(odd) {
+  background: rgb(255 255 255 / 0.03);
+}
+
+.cc__seat {
+  color: var(--cc-seat);
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: calc(var(--u) * 32);
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.cc__who {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+}
+
+.cc__crown {
+  width: calc(var(--u) * 24);
+  height: calc(var(--u) * 24);
+  flex: none;
+  color: var(--cc-gold);
+}
+
+/* Shown whole: a long nickname is set smaller, and the longest wrap onto a second line. */
+.cc__name {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: calc(var(--u) * var(--cc-name, 28));
+  font-weight: 700;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.cc__chips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(var(--u) * 1);
+}
+
+.cc__stack {
+  color: #fff;
+  font-family: var(--font-timer-digits), sans-serif;
+  font-size: calc(var(--u) * 38);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  line-height: 0.86;
+  white-space: nowrap;
+}
+
+.cc__bb {
+  color: var(--cc-muted);
+  font-size: calc(var(--u) * 14);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cc__bb--short {
+  color: var(--cc-short);
+}
+
+.cc__bb--short::before {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.08em;
+}
+
+.cc__row--leader {
+  border-color: rgb(227 176 75 / 0.6);
+  background: linear-gradient(90deg, rgb(227 176 75 / 0.26), rgb(227 176 75 / 0.06));
+}
+
+.cc__row--leader:nth-child(odd) {
+  background: linear-gradient(90deg, rgb(227 176 75 / 0.26), rgb(227 176 75 / 0.06));
+}
+
+.cc__row--leader .cc__seat,
+.cc__row--leader .cc__stack {
+  color: var(--cc-gold-soft);
+}
+
+/* A table still being counted keeps its place, so the room knows it is coming. */
+.cc__table--pending {
+  border-style: dashed;
+  border-color: #5a4520;
+  background: #120d0a;
+}
+
+.cc__pending {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 14);
+  padding: 0 calc(var(--u) * 30);
+  text-align: center;
+}
+
+.cc__pending-chip {
+  width: calc(var(--u) * 88);
+  height: calc(var(--u) * 88);
+  color: var(--cc-gold);
+  animation: cc-pending-spin 6s linear infinite;
+}
+
+.cc__pending-title {
+  font-size: calc(var(--u) * 26);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.cc__pending-note {
+  max-width: calc(var(--u) * 320);
+  color: var(--cc-muted);
+  font-size: calc(var(--u) * 18);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+@keyframes cc-pending-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc__pending-chip {
+    animation: none;
+  }
+}

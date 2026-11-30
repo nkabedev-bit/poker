@@ -182,6 +182,24 @@ export type TableMove = {
   table: number;
 };
 
+/**
+ * The chip count of a break: the dealers enter every stack at their table, and the hall's
+ * screen shows the room table by table.
+ *
+ * The stacks themselves live on the players (`stack`); this only says which tables have
+ * been counted, on which break, and whether the floor took the count off the screen.
+ */
+export type ChipCount = {
+  /** The break the tables were counted on: the next break starts the count afresh. */
+  levelIndex: number;
+  /** Taken off the hall's screen by the floor until this break ends. */
+  hidden: boolean;
+  /** Keyed by table number. */
+  tables: Record<string, ChipCountMark>;
+};
+
+export type ChipCountMark = { countedAt: string; countedBy: string | null };
+
 export type TournamentExtras = {
   blindTemplates: BlindTemplate[];
   /** Saved posters the club reuses week after week, dated afresh each time. */
@@ -190,6 +208,8 @@ export type TournamentExtras = {
   raffle: Raffle | null;
   /** Set while the room is being reseated, so every screen says so and the clock waits. */
   tableMerge: TableMerge | null;
+  /** The stacks counted on a break, table by table; written by save_table_chip_count. */
+  chipCount?: ChipCount | null;
   /**
    * The last few knockouts, newest last, for the hall's screen to announce.
    *
