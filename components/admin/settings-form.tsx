@@ -392,7 +392,9 @@ export function SettingsForm({
               <span className="field-help">
                 В этом режиме ре-энтри безлимитные, пока открыто окно — лимит не действует
               </span>
-            ) : null}
+            ) : (
+              <span className="field-help">99 и больше — без лимита, на экране правил будет ∞</span>
+            )}
           </label>
         ) : null}
         <label>

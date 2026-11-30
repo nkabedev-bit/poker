@@ -242,6 +242,21 @@ describe("buildModeRules", () => {
     expect(stat(rules, "Ре-энтри").value).toBe("∞");
   });
 
+  it("shows unlimited re-entries when the limit is set to 99 or more", () => {
+    const rules = rulesFor("lastchance", { settings: { maxReentries: 99 } });
+
+    expect(stat(rules, "Ре-энтри")).toMatchObject({
+      note: "одинарные или двойные, до второй паузы (9-й уровень)",
+      value: "∞",
+    });
+  });
+
+  it("keeps a high but reachable limit as a number", () => {
+    const rules = rulesFor("lastchance", { settings: { maxReentries: 30 } });
+
+    expect(stat(rules, "Ре-энтри").value).toBe("до 30");
+  });
+
   it("says there are no re-entries when the admin switched them off", () => {
     const rules = rulesFor("bounty", { settings: { reentryEnabled: false } });
 

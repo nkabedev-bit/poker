@@ -71,6 +71,12 @@ const MODE_LOOKS: Record<ModeRulesKey, ModeLook> = {
   lastchance: { accent: "gold", kicker: "MTT", tag: "SPECIAL", title: "LAST CHANCE" },
 };
 
+/**
+ * The settings have no switch for unlimited re-entries outside Wanted and Progressive
+ * Bounty, so a limit no evening ever reaches stands for "no limit" and is drawn as ∞.
+ */
+const UNLIMITED_REENTRIES_FROM = 99;
+
 /** Last Chance pays a third more for every place; the points in its scale already carry it. */
 const LAST_CHANCE_BONUS_PERCENT = 30;
 
@@ -289,7 +295,7 @@ function describeReentries(
   if (!settings.reentryEnabled) return { accent: true, label, note: "без ре-энтри", value: "Нет" };
 
   const maxReentries = getMaxReentries(settings);
-  const unlimited = hasUnlimitedReentries(settings.bountyType);
+  const unlimited = hasUnlimitedReentries(settings.bountyType) || maxReentries >= UNLIMITED_REENTRIES_FROM;
   const singleBulletFormat = isDoubleReentryBannedByFormat(settings.tournamentFormat);
   const doubles = !singleBulletFormat && levels.some((level) => level.doubleReentryAvailable);
   // A single-bullet format names its exact count ("3 одинарных"); every other game says
