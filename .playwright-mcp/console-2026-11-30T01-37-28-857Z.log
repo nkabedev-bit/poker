@@ -1,0 +1,66 @@
+[  190053ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2431
+[  190083ms] [LOG] [Fast Refresh] done in 133ms @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2431
+[  190195ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2431
+[  190243ms] [LOG] [Fast Refresh] done in 149ms @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2431
+[ 5405466ms] [LOG] [HMR] connected @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2431
+[ 6442174ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
+[ 6443177ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
+[ 6444180ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
+[ 6444978ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/api/public-state/demo:0
+[ 6444984ms] [ERROR] TypeError: Failed to fetch
+    at fetchPublicState (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7309:28)
+    at PublicScreen.useCallback[refresh] (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7832:84)
+    at PublicScreen.useEffect.poll (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7972:26) @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:3272
+[ 6444995ms] [ERROR] WebSocket is already in CLOSING or CLOSED state. @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2790
+[ 6445008ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/__nextjs_original-stack-frames:0
+[ 6445182ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
+[ 6446186ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
+[ 6449968ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/api/public-state/demo:0
+[ 6449968ms] [ERROR] TypeError: Failed to fetch
+    at fetchPublicState (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7309:28)
+    at PublicScreen.useCallback[refresh] (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7832:84)
+    at PublicScreen.useEffect.poll (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7972:26) @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:3272
+[ 6449970ms] [ERROR] WebSocket is already in CLOSING or CLOSED state. @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2790
+[ 6451187ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
+[ 6454969ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/api/public-state/demo:0
+[ 6454970ms] [ERROR] TypeError: Failed to fetch
+    at fetchPublicState (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7309:28)
+    at PublicScreen.useCallback[refresh] (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7832:84)
+    at PublicScreen.useEffect.poll (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7972:26) @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:3272
+[ 6454971ms] [ERROR] WebSocket is already in CLOSING or CLOSED state. @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2790
+[ 6456189ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
+[ 6459965ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/api/public-state/demo:0
+[ 6459965ms] [ERROR] TypeError: Failed to fetch
+    at fetchPublicState (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7309:28)
+    at PublicScreen.useCallback[refresh] (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7832:84)
+    at PublicScreen.useEffect.poll (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7972:26) @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:3272
+[ 6459967ms] [ERROR] WebSocket is already in CLOSING or CLOSED state. @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2790
+[ 6461194ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
+[ 6464962ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/api/public-state/demo:0
+[ 6464963ms] [ERROR] TypeError: Failed to fetch
+    at fetchPublicState (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7309:28)
+    at PublicScreen.useCallback[refresh] (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7832:84)
+    at PublicScreen.useEffect.poll (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7972:26) @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:3272
+[ 6464966ms] [ERROR] WebSocket is already in CLOSING or CLOSED state. @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2790
+[ 6466200ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
+[ 6469960ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/api/public-state/demo:0
+[ 6469961ms] [ERROR] TypeError: Failed to fetch
+    at fetchPublicState (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7309:28)
+    at PublicScreen.useCallback[refresh] (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7832:84)
+    at PublicScreen.useEffect.poll (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7972:26) @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:3272
+[ 6469962ms] [ERROR] WebSocket is already in CLOSING or CLOSED state. @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2790
+[ 6471206ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
+[ 6474962ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/api/public-state/demo:0
+[ 6474963ms] [ERROR] TypeError: Failed to fetch
+    at fetchPublicState (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7309:28)
+    at PublicScreen.useCallback[refresh] (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7832:84)
+    at PublicScreen.useEffect.poll (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7972:26) @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:3272
+[ 6474964ms] [ERROR] WebSocket is already in CLOSING or CLOSED state. @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2790
+[ 6476215ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
+[ 6479966ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/api/public-state/demo:0
+[ 6479967ms] [ERROR] TypeError: Failed to fetch
+    at fetchPublicState (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7309:28)
+    at PublicScreen.useCallback[refresh] (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7832:84)
+    at PublicScreen.useEffect.poll (http://localhost:3001/_next/static/chunks/%5Broot-of-the-server%5D__040wt_d._.js:7972:26) @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:3272
+[ 6479968ms] [ERROR] WebSocket is already in CLOSING or CLOSED state. @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_00kn30-._.js:2790
+[ 6481223ms] [ERROR] WebSocket connection to 'ws://localhost:3001/_next/webpack-hmr?id=pOTfLcsRgrwAviO5ZQwUM' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:3001/_next/static/chunks/0i1f_next_dist_client_016~7bo._.js:13299
