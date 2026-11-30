@@ -89,8 +89,8 @@ describe("player plates", () => {
   });
 
   it("tells a player how far a locked shape is", () => {
-    expect(describePlateLock("all_in", 13)).toBe("Откроется на CORE — ещё 7 игр");
-    expect(describePlateLock("button", 4)).toBe("Откроется на MEMBER — ещё 1 игра");
+    expect(describePlateLock("all_in", 18)).toBe("Откроется на CORE — ещё 7 игр");
+    expect(describePlateLock("button", 9)).toBe("Откроется на MEMBER — ещё 1 игра");
     expect(describePlateLock("quads", 48)).toBe("Откроется на LEGEND — ещё 2 игры");
     expect(describePlateLock("nuts", 300)).toBe("Только со статусом CHAMPION");
   });

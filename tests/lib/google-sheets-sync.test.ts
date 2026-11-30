@@ -198,7 +198,7 @@ describe("finance sheet sync", () => {
 
     expect(writeCalls()).toHaveLength(3);
     const financeWrite = calls.find((call) => call.method === "values.update");
-    expect(financeWrite?.range).toStrictEqual(expect.stringContaining(`'${SHEET}'!A1:K`));
+    expect(financeWrite?.range).toStrictEqual(expect.stringContaining(`'${SHEET}'!A1:L`));
   });
 
   it("stays out of the way when the finance spreadsheet is not configured", async () => {

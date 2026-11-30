@@ -2,10 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultTournamentExtras } from "@/lib/tournament-extras-shared";
 import type { TournamentExtras, TournamentPlayer } from "@/lib/timer/types";
 
-const mocks = vi.hoisted(() => ({ saveTournamentExtras: vi.fn() }));
+const mocks = vi.hoisted(() => ({ countPlayerGames: vi.fn(), saveTournamentExtras: vi.fn() }));
 
 vi.mock("@/lib/tournament-extras", () => ({
   saveTournamentExtras: mocks.saveTournamentExtras,
+}));
+
+vi.mock("@/lib/players/games-played", () => ({
+  countPlayerGames: mocks.countPlayerGames,
 }));
 
 const {
@@ -52,6 +56,7 @@ function savedPlayers(): TournamentPlayer[] {
 describe("a walk-in on the roster", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.countPlayerGames.mockResolvedValue(0);
     mocks.saveTournamentExtras.mockResolvedValue(undefined);
   });
 
@@ -371,4 +376,75 @@ describe("an evening that has run through its numbers", () => {
       ).rejects.toSatisfy(isRegistrationNumbersExhaustedError);
     },
   );
+});
+
+describe("the games a player's status is priced by", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.saveTournamentExtras.mockResolvedValue(undefined);
+  });
+
+  it("are counted as a walk-in goes on the roster", async () => {
+    mocks.countPlayerGames.mockResolvedValue(30);
+
+    const added = await appendUnseatedTournamentPlayer({
+      extras: extras(),
+      player: player({ telegramId: 77 }),
+      redirectTo: "/tma/players",
+      supabase,
+    });
+
+    expect(mocks.countPlayerGames).toHaveBeenCalledWith(supabase, { nickname: "Гость", telegramId: 77 });
+    expect(added.statusGames).toBe(30);
+    expect(savedPlayers()[0]?.statusGames).toBe(30);
+  });
+
+  it("go to the database with a player seated from a sign-up", async () => {
+    mocks.countPlayerGames.mockResolvedValue(12);
+    const rpc = vi.fn(async () => ({ data: { id: "walk-in" }, error: null }));
+
+    await appendTournamentPlayerWithRegistrationNumber({
+      extras: extras(),
+      player: player({ table: 1 }),
+      publicToken: "token",
+      redirectTo: "/tma/players",
+      supabase: { rpc } as never,
+      tournamentId: "tournament-1",
+    });
+
+    expect(rpc).toHaveBeenCalledWith(
+      "append_tournament_player",
+      expect.objectContaining({ p_player: expect.objectContaining({ statusGames: 12 }) }),
+    );
+  });
+
+  it("are not counted twice when the player already carries them", async () => {
+    const added = await appendUnseatedTournamentPlayer({
+      extras: extras(),
+      player: player({ statusGames: 51 }),
+      redirectTo: "/tma/players",
+      supabase,
+    });
+
+    expect(mocks.countPlayerGames).not.toHaveBeenCalled();
+    expect(added.statusGames).toBe(51);
+  });
+
+  // The door keeps moving: the player pays the price list, and the desk sees no status.
+  it("leave the player at the regular prices when they cannot be counted", async () => {
+    mocks.countPlayerGames.mockRejectedValue(new Error("database is down"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const added = await appendUnseatedTournamentPlayer({
+      extras: extras(),
+      player: player(),
+      redirectTo: "/tma/players",
+      supabase,
+    });
+
+    expect(added.statusGames).toBeUndefined();
+    expect(savedPlayers()).toHaveLength(1);
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
 });

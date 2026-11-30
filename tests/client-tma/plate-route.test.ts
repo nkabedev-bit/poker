@@ -60,7 +60,7 @@ describe("setting a plate for the hall's screen", () => {
   it("stores a shape and a colour the player's tier opens", async () => {
     const { supabase, writes } = accountsSpy();
     mocks.requireClientTmaAuth.mockResolvedValue({ supabase, user: PLAYER });
-    mocks.readPlayerGames.mockResolvedValue(gamesPlayed(20));
+    mocks.readPlayerGames.mockResolvedValue(gamesPlayed(25));
 
     const response = await setPlate({ color: "sapphire", form: "chip_leader" });
 
@@ -72,7 +72,7 @@ describe("setting a plate for the hall's screen", () => {
   it("keeps a core shape from a member and says how many games are left", async () => {
     const { supabase, writes } = accountsSpy();
     mocks.requireClientTmaAuth.mockResolvedValue({ supabase, user: PLAYER });
-    mocks.readPlayerGames.mockResolvedValue(gamesPlayed(13));
+    mocks.readPlayerGames.mockResolvedValue(gamesPlayed(18));
 
     const response = await setPlate({ color: "ruby", form: "all_in" });
 
@@ -161,7 +161,7 @@ describe("setting a plate for the hall's screen", () => {
   it("says so plainly while the club's database cannot hold a plate yet", async () => {
     const { supabase } = accountsSpy({ message: 'column "plate_form" of relation "client_bot_users" does not exist' });
     mocks.requireClientTmaAuth.mockResolvedValue({ supabase, user: PLAYER });
-    mocks.readPlayerGames.mockResolvedValue(gamesPlayed(5));
+    mocks.readPlayerGames.mockResolvedValue(gamesPlayed(10));
 
     const response = await setPlate({ color: "ruby", form: "button" });
 

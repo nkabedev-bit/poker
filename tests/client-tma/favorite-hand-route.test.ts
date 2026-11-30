@@ -58,7 +58,7 @@ describe("setting a favourite hand", () => {
   it("stores the two cards of a member of the club", async () => {
     const { supabase, writes } = accountsSpy();
     mocks.requireClientTmaAuth.mockResolvedValue({ supabase, user: PLAYER });
-    mocks.readPlayerGames.mockResolvedValue(gamesPlayed(5));
+    mocks.readPlayerGames.mockResolvedValue(gamesPlayed(10));
 
     const response = await setHand("QsTs");
 
@@ -67,10 +67,10 @@ describe("setting a favourite hand", () => {
     expect(writes).toEqual([{ favorite_hand: "QsTs" }]);
   });
 
-  it("keeps it for members: four games are not enough", async () => {
+  it("keeps it for members: nine games are not enough", async () => {
     const { supabase, writes } = accountsSpy();
     mocks.requireClientTmaAuth.mockResolvedValue({ supabase, user: PLAYER });
-    mocks.readPlayerGames.mockResolvedValue(gamesPlayed(4));
+    mocks.readPlayerGames.mockResolvedValue(gamesPlayed(9));
 
     const response = await setHand("QsTs");
 

@@ -40,7 +40,7 @@ describe("finance sheet", () => {
     );
 
     // Ticket 1250 + two single re-entries 2500 + one double 2000 + one addon 1250.
-    expect(rows[0]).toEqual([1, "Иван", 1250, 2, 2500, 1, 2000, 1, 1250, 7000, "Нет"]);
+    expect(rows[0]).toEqual([1, "Иван", 1250, 2, 2500, 1, 2000, 1, 1250, 7000, "Нет", ""]);
   });
 
   // A pass covers the seat, so the sheet must not ask for the ticket a second time.
@@ -87,8 +87,8 @@ describe("finance sheet", () => {
       freerollPrices,
     );
 
-    expect(rows[0]).toEqual([1, "Обычный", 0, 1, 1250, "", "", 1, 1250, 2500, "Нет"]);
-    expect(rows[1]).toEqual([21, "Двадцать первый", 0, "", "", "", "", "", "", 0, "Нет"]);
+    expect(rows[0]).toEqual([1, "Обычный", 0, 1, 1250, "", "", 1, 1250, 2500, "Нет", ""]);
+    expect(rows[1]).toEqual([21, "Двадцать первый", 0, "", "", "", "", "", "", 0, "Нет", ""]);
   });
 
   it("sums every category in the totals row", () => {
@@ -123,7 +123,7 @@ describe("finance sheet", () => {
       prices,
     );
 
-    expect(rows[0]).toEqual([1, "Киберпсих", 0, 2, 0, 1, 0, 1, 0, 0, "Нет"]);
+    expect(rows[0]).toEqual([1, "Киберпсих", 0, 2, 0, 1, 0, 1, 0, 0, "Нет", ""]);
     // Only Иван's ticket and re-entry are owed.
     expect(rows.at(-1)?.[9]).toBe(2500);
   });
@@ -183,5 +183,32 @@ describe("who has settled up", () => {
     );
 
     expect(rows.at(-1)?.[10]).toBe("2 из 3");
+  });
+});
+
+describe("finance sheet and the price by status", () => {
+  it("writes what a player owes by their status, and the status last", () => {
+    const rows = buildFinanceSheetRows(
+      [
+        player(1, "Кор", { addons: 1, rebuys: 1, statusGames: 30 }),
+        player(2, "Новичок", { statusGames: 3 }),
+        player(3, "Чемпион", { label: "чемпион", statusGames: 1 }),
+      ],
+      prices,
+    );
+
+    // Core: entry 1000 + re-entry 1000 + add-on at the price list's 1250.
+    expect(rows[0]).toEqual([1, "Кор", 1000, 1, 1000, "", "", 1, 1250, 3250, "Нет", "CORE"]);
+    expect(rows[1]).toEqual([2, "Новичок", 1250, "", "", "", "", "", "", 1250, "Нет", ""]);
+    expect(rows[2]?.slice(-3)).toEqual([1000, "Нет", "CHAMPION"]);
+    // The totals add up what was actually charged.
+    expect(rows[3]?.[9]).toBe(3250 + 1250 + 1000);
+  });
+
+  it("keeps «Оплатил» where the tabs written before the status column have it", () => {
+    const [headers] = buildFinanceSheetGrid([], prices);
+
+    expect(headers?.[10]).toBe("Оплатил");
+    expect(headers?.at(-1)).toBe("Статус");
   });
 });

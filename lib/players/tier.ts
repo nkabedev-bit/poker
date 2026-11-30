@@ -2,8 +2,11 @@ import { buildNicknameKey } from "@/lib/players/nickname-key";
 
 export type PlayerTier = "member" | "core" | "legend" | "champion";
 
-/** How many games the club counts before a player moves up. */
-export const TIER_GAMES = { core: 20, legend: 50, member: 5 } as const;
+/**
+ * How many games the club counts before a player moves up, by the rules of December
+ * 2026 (Majestic 2.0). The status also sets what the player pays: see status-prices.
+ */
+export const TIER_GAMES = { core: 25, legend: 50, member: 10 } as const;
 
 export const TIER_TITLES: Record<PlayerTier, string> = {
   champion: "CHAMPION",
@@ -61,7 +64,7 @@ export function readTierLabel(label: string | null | undefined): PlayerTier | nu
 }
 
 /**
- * The tier a player has earned by turning up: five games make a member, twenty a core
+ * The tier a player has earned by turning up: ten games make a member, twenty-five a core
  * player, fifty a legend. Champion is never earned this way — the club hands it out.
  */
 export function getTierFromGames(games: number): PlayerTier | null {

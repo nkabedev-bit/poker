@@ -99,7 +99,7 @@ describe("FavoriteHandPicker", () => {
 describe("FavoriteHandCard", () => {
   it("is locked below MEMBER, saying how many games are left", () => {
     const onOpen = vi.fn();
-    render(<FavoriteHandCard games={3} hand={null} tier={null} onOpen={onOpen} />);
+    render(<FavoriteHandCard games={8} hand={null} tier={null} onOpen={onOpen} />);
 
     expect(screen.getByText("Откроется со статуса MEMBER — ещё 2 игры")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();

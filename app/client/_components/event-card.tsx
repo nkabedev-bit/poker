@@ -22,14 +22,19 @@ export type EventCardData = TournamentEvent & {
   awaiting?: "duo" | "reserved" | null;
   signedUp: boolean;
   signupsCount: number;
+  /** What the regular ticket costs this player by their status; null for the price list. */
+  statusBuyIn?: number | null;
   waitlisted?: boolean;
   /** A freed place is being held for them right now, and only for so long. */
   waitlistOffered?: boolean;
 };
 
-/** The cheapest way in tonight, for the "вход от" under the featured poster. */
+/**
+ * The cheapest way in tonight, for the "вход от" under the featured poster: the player's
+ * own price, where their status lowers it.
+ */
 function lowestBuyIn(event: EventCardData) {
-  const prices = [event.buyIn, event.duoBuyIn].filter(
+  const prices = [event.statusBuyIn ?? event.buyIn, event.duoBuyIn].filter(
     (price): price is number => typeof price === "number" && price > 0,
   );
 
@@ -105,6 +110,8 @@ function PosterFallback() {
 function FeaturedEventCard({ event }: { event: EventCardData }) {
   const seats = countAnnouncedSeats(event);
   const price = lowestBuyIn(event);
+  // The price list's own figure, struck through, when the status is what made it cheaper.
+  const listPrice = price !== null && price === event.statusBuyIn ? event.buyIn : null;
   const href = `/client/events/${event.id}`;
 
   // On a phone the name sits over the poster. On a wider screen the poster takes the left
@@ -161,6 +168,11 @@ function FeaturedEventCard({ event }: { event: EventCardData }) {
             <div className="flex flex-col items-end gap-0.5 px-1">
               <span className="text-[11px] text-club-faint">вход от</span>
               <span className="font-display text-[16px] font-semibold md:text-[17px]">
+                {listPrice ? (
+                  <s className="mr-1.5 text-[12px] font-normal text-club-faint">
+                    {listPrice.toLocaleString("ru-RU")}
+                  </s>
+                ) : null}
                 {price.toLocaleString("ru-RU")} ₽
               </span>
             </div>

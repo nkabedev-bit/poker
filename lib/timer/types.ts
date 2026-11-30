@@ -128,6 +128,12 @@ export type TournamentPlayer = {
   duoTicket?: boolean;
   /** Games this player has behind them, filled in for the screen rather than stored. */
   gamesPlayed?: number;
+  /**
+   * Games the player had behind them when they joined tonight's roster, counted the way
+   * their profile counts them. Their status, and with it what they pay, is read from
+   * this: kept for the evening, so the price does not move under the desk.
+   */
+  statusGames?: number;
   /** The plate the player picked in the mini-app, filled in for the screen rather than stored. */
   plate?: PlateChoice | null;
   /** Set when the entry was paid with a free pass, so the desk charges nothing for it. */

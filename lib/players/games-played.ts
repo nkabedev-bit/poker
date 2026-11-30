@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getPersistedPlayerLabel, readStoredPlayerLabels } from "@/lib/player-labels";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
+import { resolvePlayerTier, type PlayerTier } from "@/lib/players/tier";
+import { buildPlayerResultsFilter } from "@/lib/results/player-stats";
 
 const PAGE_SIZE = 1000;
 
@@ -44,4 +47,38 @@ export async function countGamesByNickname(
   }
 
   return new Map([...evenings].map(([key, played]) => [key, played.size]));
+}
+
+/**
+ * How many games one player has behind them, counted the way their profile counts them:
+ * every result under their Telegram id or their nickname.
+ *
+ * Their status, and with it what they pay, is read from this one count, so the price the
+ * app shows and the one the desk charges cannot come apart.
+ */
+export async function countPlayerGames(
+  supabase: SupabaseClient,
+  { nickname, telegramId }: { nickname: string; telegramId: number | null },
+): Promise<number> {
+  const { count, error } = await supabase
+    .from("tournament_results")
+    .select("id", { count: "exact", head: true })
+    .or(buildPlayerResultsFilter(telegramId, nickname));
+
+  if (error) throw error;
+
+  return count ?? 0;
+}
+
+/** The player's status as their profile shows it: the count, or a tier the club gave. */
+export async function readPlayerTier(
+  supabase: SupabaseClient,
+  { nickname, telegramId }: { nickname: string; telegramId: number | null },
+): Promise<PlayerTier | null> {
+  const [games, labels] = await Promise.all([
+    countPlayerGames(supabase, { nickname, telegramId }),
+    readStoredPlayerLabels(supabase),
+  ]);
+
+  return resolvePlayerTier({ games, label: getPersistedPlayerLabel(labels, nickname) });
 }

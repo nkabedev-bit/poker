@@ -17,6 +17,8 @@ import { readClientLiveState } from "@/lib/client-tma/live-state";
 import { readSignupDebt } from "@/lib/debts/store";
 import { buildSeasonTopMessage } from "@/lib/events/signup-gates";
 import { readSeasonTopPlace } from "@/lib/events/season-top";
+import { getStatusBuyIn } from "@/lib/finance/status-prices";
+import { readPlayerTier } from "@/lib/players/games-played";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +34,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   const now = new Date();
-  const [signupCounts, mySignups, invitation, passHolds, bannedUntil, debtMessage, live] = await Promise.all([
+  const [signupCounts, mySignups, invitation, passHolds, bannedUntil, debtMessage, live, statusTier] = await Promise.all([
     countActiveSignups(auth.supabase, [event.id]),
     getUserSignups(auth.supabase, auth.user.id),
     // Somebody may be waiting on this player to say they are coming as their +1.
@@ -53,6 +55,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           return null;
         })
       : null,
+    // The player's status, which sets what the regular ticket costs them.
+    readPlayerTier(auth.supabase, {
+      nickname: auth.user.display_name ?? "",
+      telegramId: auth.user.telegram_id,
+    }).catch((error) => {
+      // The poster is the point of this screen; without a status it shows the price list.
+      console.error("Failed to read the player's status", error);
+      return null;
+    }),
   ]);
 
   const mySignup = mySignups.find((signup) => signup.eventId === event.id) ?? null;
@@ -109,6 +120,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           ? mySignup.waitlistOfferExpiresAt
           : null,
       signupsCount: taken?.total ?? 0,
+      // What the regular ticket costs this player by their status; null for the price list.
+      statusBuyIn: getStatusBuyIn(event.buyIn, statusTier),
+      // The status itself, so the page can say what else it pays less for.
+      statusTier,
       ticketType: mySignup?.ticketType ?? "regular",
       usePass: mySignup?.usePass ?? "none",
     },

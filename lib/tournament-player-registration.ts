@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { saveTournamentExtras } from "@/lib/tournament-extras";
 import { REGISTRATION_NUMBERS_PER_EVENING } from "@/lib/player-registration-number";
 import { getPersistedPlayerLabel } from "@/lib/player-labels";
+import { countPlayerGames } from "@/lib/players/games-played";
 import { countSeats, readTableFormats, SEATS_PER_TABLE } from "@/lib/tables/seating";
 import type { TournamentExtras, TournamentPlayer } from "@/lib/timer/types";
 
@@ -179,6 +180,28 @@ export function shiftFinishPlacesForLateRegistration(players: TournamentPlayer[]
   );
 }
 
+/**
+ * Counts the player's games once, as they join the roster: the desk prices them by their
+ * status all evening, whoever brought them in — a sign-up or the desk's own hand.
+ *
+ * A failed count seats them at the club's regular prices rather than keeping them at the
+ * door. The desk's bill then shows no status beside the entry, so it does not go unseen.
+ */
+async function withStatusGames(supabase: SupabaseClient, player: TournamentPlayer) {
+  if (typeof player.statusGames === "number") return player;
+
+  try {
+    const statusGames = await countPlayerGames(supabase, {
+      nickname: player.name,
+      telegramId: player.telegramId ?? null,
+    });
+    return { ...player, statusGames };
+  } catch (error) {
+    console.error(`Failed to count the games of ${player.name} for their status`, error);
+    return player;
+  }
+}
+
 export async function appendTournamentPlayerWithRegistrationNumber({
   extras,
   player,
@@ -206,6 +229,7 @@ export async function appendTournamentPlayerWithRegistrationNumber({
   if (persistedLabel) {
     player = { ...player, label: persistedLabel };
   }
+  player = await withStatusGames(supabase, player);
 
   try {
     const { data, error } = await supabase.rpc("append_tournament_player", {
@@ -275,7 +299,7 @@ export async function appendUnseatedTournamentPlayer({
 
   const persistedLabel = getPersistedPlayerLabel(extras.playerLabels, player.name);
   const seated: TournamentPlayer = {
-    ...player,
+    ...(await withStatusGames(supabase, player)),
     ...(persistedLabel ? { label: persistedLabel } : {}),
     registrationNumber: null,
     seat: null,

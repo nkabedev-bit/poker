@@ -1,3 +1,5 @@
+import { applyStatusPrice } from "@/lib/finance/status-prices";
+import { resolvePlayerTier, type PlayerTier } from "@/lib/players/tier";
 import type { TournamentExtras, TournamentPlayer } from "@/lib/timer/types";
 
 export type FinancePrices = {
@@ -35,6 +37,8 @@ export type PlayerCharge = {
   doubleReentries: ChargeLine;
   reentries: ChargeLine;
   ticket: ChargeLine & { free: boolean };
+  /** The status the player is priced by tonight; null pays the club's regular prices. */
+  tier: PlayerTier | null;
   total: number;
 };
 
@@ -63,13 +67,17 @@ const VENUE_OWNER_NICKNAME = "киберпсих";
  * The entry is free only when the club gave the player a pass. Re-entries and add-ons
  * are always paid for, since a pass covers the seat alone, and a "1+1" halves the entry
  * for the same reason. The venue's owner alone pays for nothing at all.
+ *
+ * The player's status caps what they pay for the options it covers (see status-prices):
+ * the games counted when they joined the roster, or a tier the club gave them by label.
+ * A "1+1" is a price of its own and keeps it.
  */
 export function buildPlayerCharge(
   player: Pick<
     TournamentPlayer,
     "addons" | "doubleRebuys" | "duoTicket" | "freePass" | "rebuys"
   > &
-    Partial<Pick<TournamentPlayer, "name">>,
+    Partial<Pick<TournamentPlayer, "label" | "name" | "statusGames">>,
   prices: FinancePrices,
 ): PlayerCharge {
   const doubleReentries = toCount(player.doubleRebuys);
@@ -80,17 +88,25 @@ export function buildPlayerCharge(
   const onTheHouse = String(player.name ?? "").trim().toLowerCase() === VENUE_OWNER_NICKNAME;
   const charged = (price: number) => (onTheHouse ? 0 : price);
 
+  const tier = resolvePlayerTier({ games: player.statusGames, label: player.label });
+
   const free = Boolean(player.freePass);
   // A "1+1" is one ticket for two, and the pair splits what it costs: each of them owes
   // half, whichever of the two bought it.
-  const ticketPrice = player.duoTicket ? Math.round(prices.duoBuyIn / 2) : prices.buyIn;
+  const ticketPrice = player.duoTicket
+    ? Math.round(prices.duoBuyIn / 2)
+    : applyStatusPrice(prices.buyIn, tier, "entry");
   const ticket = { ...line(free ? 0 : 1, free ? 0 : charged(ticketPrice)), free };
 
   const charge = {
-    addons: line(addons, charged(prices.addonPrice)),
-    doubleReentries: line(doubleReentries, charged(prices.doubleRebuyPrice)),
-    reentries: line(reentries, charged(prices.rebuyPrice)),
+    addons: line(addons, charged(applyStatusPrice(prices.addonPrice, tier, "addon"))),
+    doubleReentries: line(
+      doubleReentries,
+      charged(applyStatusPrice(prices.doubleRebuyPrice, tier, "reentry", 2)),
+    ),
+    reentries: line(reentries, charged(applyStatusPrice(prices.rebuyPrice, tier, "reentry"))),
     ticket,
+    tier,
   };
 
   return {

@@ -37,6 +37,8 @@ import {
 } from "../../_components/knockout-toast";
 import { useSuitBurst } from "../../_components/suit-burst";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
+import { describeStatusPrices } from "@/lib/finance/status-prices";
+import { TIER_TITLES, type PlayerTier } from "@/lib/players/tier";
 import {
   Chip,
   Eyebrow,
@@ -105,6 +107,10 @@ type EventDetails = TournamentEvent & {
   seatGivenAway?: boolean;
   signedUp: boolean;
   signupsCount: number;
+  /** What the regular ticket costs this player by their status; null for the price list. */
+  statusBuyIn?: number | null;
+  /** The player's status, which says what else they pay less for. */
+  statusTier?: PlayerTier | null;
   /** Standing in line for a ticket that is sold out. */
   waitlisted?: boolean;
   /** The queue reached them: until this moment the freed place is theirs to take. */
@@ -653,9 +659,11 @@ export default function ClientEventPage() {
       : event.usePass !== "none" || freeEntries.regular > 0 || Boolean(heldPass));
   // A player with a pass is told before the tap that it does not count here, rather than
   // finding the choice simply missing.
+  // The regular ticket at the player's own price: their status may take some of it off.
+  const regularPrice = event.statusBuyIn ?? event.buyIn;
   const passExcludedNote =
     event.freePassExcluded && (freeEntries.regular > 0 || Boolean(heldPass))
-      ? buildFreePassExcludedMessage(event.buyIn)
+      ? buildFreePassExcludedMessage(regularPrice)
       : null;
   // The ticket a signed-up player holds wears the stamp; it lands with a thud only at the
   // moment the seat is taken. A ticket the club is holding is not the player's yet.
@@ -685,7 +693,9 @@ export default function ClientEventPage() {
     .map((line) => line.trim())
     .filter(Boolean);
 
-  const priceOf = (ticket: TicketType) => (ticket === "duo" ? event.duoBuyIn : event.buyIn);
+  const priceOf = (ticket: TicketType) => (ticket === "duo" ? event.duoBuyIn : regularPrice);
+  // The price list's own figure, struck through beside the status price.
+  const regularListPrice = event.statusBuyIn != null ? event.buyIn : null;
   // What the chosen ticket comes to at the desk: nothing when a pass covers it.
   const chosenPrice = usePass !== "none" ? 0 : priceOf(ticketType);
   const freeSeatsLine = [
@@ -856,7 +866,8 @@ export default function ClientEventPage() {
               <>
                 <TicketOption
                   kind="regular"
-                  price={event.buyIn}
+                  listPrice={regularListPrice}
+                  price={regularPrice}
                   seats={freeSeats.regular}
                   stamp={heldTicket === "regular" ? heldStamp : undefined}
                   state={heldTicket === "regular" ? "chosen" : "muted"}
@@ -875,8 +886,9 @@ export default function ClientEventPage() {
               <>
                 <TicketOption
                   kind="regular"
+                  listPrice={regularListPrice}
                   onSelect={() => selectTicket("regular")}
-                  price={event.buyIn}
+                  price={regularPrice}
                   seats={freeSeats.regular}
                   state={ticketType === "regular" ? "chosen" : "idle"}
                 />
@@ -891,6 +903,14 @@ export default function ClientEventPage() {
                 ) : null}
               </>
             )}
+
+            {/* Re-entries and add-ons are bought at the desk, so the poster has no price
+                for them; what the status takes off them is said here. */}
+            {event.statusTier ? (
+              <p className="px-1 text-[12px] text-club-muted">
+                Статус {TIER_TITLES[event.statusTier]}: {describeStatusPrices(event.statusTier)}
+              </p>
+            ) : null}
 
             {(reservedDuo || ticketType === "duo") && (!event.signedUp || needsPartner) ? (
               <>
@@ -1084,7 +1104,7 @@ export default function ClientEventPage() {
                 <ChoiceRow
                   chosen={event.usePass === "none"}
                   disabled={submitting}
-                  note={event.buyIn ? `Оплата на месте · ${event.buyIn.toLocaleString("ru-RU")} ₽` : "Оплата на месте"}
+                  note={regularPrice ? `Оплата на месте · ${regularPrice.toLocaleString("ru-RU")} ₽` : "Оплата на месте"}
                   title="Обычный"
                   onSelect={() => void switchPass("none")}
                 />
@@ -1518,6 +1538,7 @@ function ChoiceRow({
 /** One ticket the poster sells: its price, what is left of it, and whether it is picked. */
 function TicketOption({
   kind,
+  listPrice,
   onSelect,
   price,
   seats,
@@ -1525,6 +1546,8 @@ function TicketOption({
   state,
 }: {
   kind: TicketType;
+  /** The price list's figure, struck through, where the player's status lowered it. */
+  listPrice?: number | null;
   onSelect?: () => void;
   price: number | null;
   seats: number | null;
@@ -1548,6 +1571,11 @@ function TicketOption({
       right={
         <span className="flex shrink-0 flex-col items-end gap-1">
           <span className="font-display text-[15px] font-semibold">
+            {listPrice ? (
+              <s className="mr-1.5 text-[12px] font-normal text-club-faint">
+                {listPrice.toLocaleString("ru-RU")}
+              </s>
+            ) : null}
             {price ? `${price.toLocaleString("ru-RU")} ₽` : "—"}
           </span>
           {/* The stamp takes the seats line's place: what is left of a ticket the player

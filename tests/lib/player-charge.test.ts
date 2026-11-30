@@ -52,6 +52,7 @@ describe("the venue's owner", () => {
       doubleReentries: { count: 1, price: 0, sum: 0 },
       reentries: { count: 2, price: 0, sum: 0 },
       ticket: { count: 1, free: false, price: 0, sum: 0 },
+      tier: null,
       total: 0,
     });
   });
@@ -123,5 +124,90 @@ describe("buildPlayerCharge", () => {
 
     expect(charge.addons.count).toBe(0);
     expect(charge.reentries.count).toBe(0);
+  });
+});
+
+describe("the price by status", () => {
+  const member = { statusGames: 10 };
+  const core = { statusGames: 25 };
+  const legend = { statusGames: 50 };
+
+  it("charges the regular prices to a player without a status", () => {
+    const charge = buildPlayerCharge(player({ addons: 1, rebuys: 1, statusGames: 9 }), prices);
+
+    expect(charge.tier).toBeNull();
+    expect(charge.total).toBe(1250 * 3);
+  });
+
+  it("charges a member 1000 for the entry and the price list for the rest", () => {
+    const charge = buildPlayerCharge(player({ ...member, addons: 1, rebuys: 1 }), prices);
+
+    expect(charge.tier).toBe("member");
+    expect(charge.ticket).toEqual({ count: 1, free: false, price: 1000, sum: 1000 });
+    expect(charge.reentries.price).toBe(1250);
+    expect(charge.addons.price).toBe(1250);
+    expect(charge.total).toBe(1000 + 1250 + 1250);
+  });
+
+  it("charges core 1000 for the entry and each re-entry, but not the add-on", () => {
+    const charge = buildPlayerCharge(player({ ...core, addons: 1, rebuys: 2 }), prices);
+
+    expect(charge.tier).toBe("core");
+    expect(charge.reentries).toEqual({ count: 2, price: 1000, sum: 2000 });
+    expect(charge.addons.price).toBe(1250);
+    expect(charge.total).toBe(1000 + 2000 + 1250);
+  });
+
+  it("charges a legend 1000 for the entry, the re-entries and the add-on", () => {
+    const charge = buildPlayerCharge(player({ ...legend, addons: 1, rebuys: 1 }), prices);
+
+    expect(charge.tier).toBe("legend");
+    expect(charge.total).toBe(1000 * 3);
+  });
+
+  // The club crowns a champion by label, whatever the count says.
+  it("gives a champion everything a legend has", () => {
+    const charge = buildPlayerCharge(
+      player({ addons: 1, label: "champion", rebuys: 1, statusGames: 2 }),
+      prices,
+    );
+
+    expect(charge.tier).toBe("champion");
+    expect(charge.total).toBe(1000 * 3);
+  });
+
+  it("ignores a label that is not a status", () => {
+    expect(buildPlayerCharge(player({ ...core, label: "дилер" }), prices).tier).toBe("core");
+  });
+
+  // Two bullets at once: never more than two status prices, and 2000 already is.
+  it("caps a core player's double re-entry at two status prices", () => {
+    const charge = buildPlayerCharge(player({ ...core, doubleRebuys: 1, rebuys: 1 }), {
+      ...prices,
+      doubleRebuyPrice: 2500,
+    });
+
+    expect(charge.doubleReentries).toEqual({ count: 1, price: 2000, sum: 2000 });
+  });
+
+  it("keeps a pass and a 1+1 as they are", () => {
+    expect(buildPlayerCharge(player({ ...legend, freePass: "regular" }), prices).ticket).toMatchObject({
+      free: true,
+      sum: 0,
+    });
+    expect(
+      buildPlayerCharge(player({ ...member, duoTicket: true }), { ...prices, duoBuyIn: 2400 }).ticket.price,
+    ).toBe(1200);
+  });
+
+  it("keeps a freeroll's entry free and still takes the status off its re-entries", () => {
+    const charge = buildPlayerCharge(player({ ...core, rebuys: 1 }), { ...prices, buyIn: 0 });
+
+    expect(charge.ticket.sum).toBe(0);
+    expect(charge.total).toBe(1000);
+  });
+
+  it("leaves the venue's owner on the house", () => {
+    expect(buildPlayerCharge(player({ ...legend, name: "Киберпсих", rebuys: 1 }), prices).total).toBe(0);
   });
 });

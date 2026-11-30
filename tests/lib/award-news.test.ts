@@ -63,6 +63,20 @@ describe("award news", () => {
     expect(next.tier).toEqual(["member", "core"]);
   });
 
+  // The rungs were raised in December 2026: core at 20 games became member at 25.
+  it("does not congratulate a player whose status went down", () => {
+    const { fresh, next } = findAwardNews(listHeldAwards({ tier: "member" }), { tier: ["core"] });
+
+    expect(fresh).toEqual([]);
+    expect(next.tier).toEqual(["core", "member"]);
+  });
+
+  it("congratulates a legend the club crowns a champion", () => {
+    const { fresh } = findAwardNews(listHeldAwards({ tier: "champion" }), { tier: ["legend"] });
+
+    expect(fresh).toMatchObject([{ id: "champion", shelf: "tier" }]);
+  });
+
   it("leaves alone the shelves a screen was not asked about", () => {
     const held = listHeldAwards({ achievements: achievementsFor({ games: 1 }), tier: "member" });
 

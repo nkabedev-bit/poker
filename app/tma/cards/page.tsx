@@ -37,6 +37,8 @@ import {
   type CardSession,
 } from "@/lib/cards/card-code";
 import type { ChargeLine } from "@/lib/finance/player-charge";
+import { describeStatusPrices } from "@/lib/finance/status-prices";
+import { TIER_TITLES } from "@/lib/players/tier";
 
 type Signup = {
   id: string;
@@ -705,6 +707,13 @@ export default function TMACardsPage() {
           {/* The bill the admin reads out at the desk: every line the player bought,
               then what they hand over. */}
           <div className="tma-card">
+            {/* Why a bullet costs less than the price list says: the player's status. */}
+            {session.charge.tier ? (
+              <div className="tma-kv">
+                <span className="tma-kv__label">Статус {TIER_TITLES[session.charge.tier]}</span>
+                <span className="tma-kv__value">{describeStatusPrices(session.charge.tier)}</span>
+              </div>
+            ) : null}
             <ChargeRow
               label={session.charge.ticket.free ? "Вход (проходка)" : "Вход"}
               line={session.charge.ticket}

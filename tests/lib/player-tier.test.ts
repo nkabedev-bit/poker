@@ -3,10 +3,10 @@ import { getTierFromGames, readTierLabel, resolvePlayerTier } from "@/lib/player
 
 describe("getTierFromGames", () => {
   it("moves a player up as they keep turning up", () => {
-    expect(getTierFromGames(4)).toBeNull();
-    expect(getTierFromGames(5)).toBe("member");
-    expect(getTierFromGames(19)).toBe("member");
-    expect(getTierFromGames(20)).toBe("core");
+    expect(getTierFromGames(9)).toBeNull();
+    expect(getTierFromGames(10)).toBe("member");
+    expect(getTierFromGames(24)).toBe("member");
+    expect(getTierFromGames(25)).toBe("core");
     expect(getTierFromGames(49)).toBe("core");
     expect(getTierFromGames(50)).toBe("legend");
     expect(getTierFromGames(300)).toBe("legend");
@@ -40,7 +40,7 @@ describe("readTierLabel", () => {
 
 describe("resolvePlayerTier", () => {
   it("counts the games when nobody said otherwise", () => {
-    expect(resolvePlayerTier({ games: 22 })).toBe("core");
+    expect(resolvePlayerTier({ games: 27 })).toBe("core");
   });
 
   // The label is how a champion is crowned and how an exception is made.
@@ -54,7 +54,7 @@ describe("resolvePlayerTier", () => {
   });
 
   it("shows nothing for a newcomer", () => {
-    expect(resolvePlayerTier({ games: 2 })).toBeNull();
+    expect(resolvePlayerTier({ games: 5 })).toBeNull();
     expect(resolvePlayerTier({})).toBeNull();
   });
 });

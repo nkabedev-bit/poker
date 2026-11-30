@@ -144,9 +144,9 @@ describe("buildAttendanceSheetGrid", () => {
     const statuses = buildAttendanceSheetGrid([
       row("Gal", 50),
       row("Seller", 49),
-      row("Саймон", 20),
-      row("Новичок", 5),
-      row("Гость", 4),
+      row("Саймон", 25),
+      row("Новичок", 10),
+      row("Гость", 9),
     ])
       .slice(1, 6)
       .map((line) => line[4]);
