@@ -79,7 +79,7 @@ function normalizeBlindLevels(levels: ParsedBlindLevel[]): ParsedBlindLevel[] {
 
     return {
       ...level,
-      ante: level.isBreak ? null : 0,
+      ante: level.isBreak ? null : (level.ante ?? 0),
       reentryCloses,
       smallBlind: level.isBreak ? null : level.smallBlind,
       bigBlind: level.isBreak ? null : level.bigBlind,
@@ -238,7 +238,7 @@ export async function applyBlindPreset(formData: FormData) {
       level_order: level.levelOrder,
       small_blind: level.smallBlind,
       big_blind: level.bigBlind,
-      ante: level.isBreak ? null : 0,
+      ante: level.isBreak ? null : level.ante,
       reentry_closes: level.isBreak ? false : level.reentryCloses,
       double_reentry_available: Boolean(level.doubleReentryAvailable),
       duration_seconds: level.durationSeconds,

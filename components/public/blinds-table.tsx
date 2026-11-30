@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import type { CSSProperties } from "react";
 import type { BlindLevel } from "@/lib/timer/types";
 
 type BlindsTableProps = {
@@ -16,9 +17,21 @@ export function BlindsTable({
 }: BlindsTableProps) {
   // Показываем колонку анте только если хотя бы у одного не-перерыв уровня анте > 0
   const hasAnte = levels.some((l) => !l.isBreak && (l.ante ?? 0) > 0);
+  // The type is sized so the longest number tonight fits its column: a structure that
+  // runs to 1000000 needs smaller figures than one that stops at 50000.
+  const longestNumber = Math.max(
+    1,
+    ...levels
+      .filter((level) => !level.isBreak)
+      .flatMap((level) => [level.smallBlind, level.bigBlind, hasAnte ? level.ante : null])
+      .map((value) => String(value ?? "").length),
+  );
 
   return (
-    <aside className={clsx("public-blinds-panel", !hasAnte && "public-blinds-panel--no-ante")}>
+    <aside
+      className={clsx("public-blinds-panel", !hasAnte && "public-blinds-panel--no-ante")}
+      style={{ "--blind-digits": longestNumber } as CSSProperties}
+    >
       <h2>Блайнды</h2>
       <div className="public-level-stats">
         <span>🎯 <strong>{activePlayers}</strong></span>
@@ -28,7 +41,7 @@ export function BlindsTable({
         <span>№</span>
         <span>МБ</span>
         <span>ББ</span>
-        {hasAnte && <span>A</span>}
+        {hasAnte && <span>Анте</span>}
       </div>
       <div className="public-level-list">
         {levels.map((level, index) => (

@@ -73,6 +73,11 @@ export type BlindTemplate = {
   id: string;
   name: string;
   levels: BlindTemplateLevel[];
+  /**
+   * Set on templates saved since the editor has an ante column: their antes are the
+   * admin's. Older templates hold 0 everywhere and are read with the default ante.
+   */
+  ownAntes?: boolean;
 };
 
 export type Tournament = {

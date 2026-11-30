@@ -623,7 +623,7 @@ p {
 .blinds-editor-v2 {
   display: grid;
   gap: 14px;
-  max-width: 680px;
+  max-width: 860px;
 }
 
 .be2-header {
@@ -789,7 +789,7 @@ p {
 
 .be2-col-headers {
   display: grid;
-  grid-template-columns: 28px 32px 1fr 1fr 128px 120px 130px 36px;
+  grid-template-columns: 28px 32px 1fr 1fr 1fr 128px 150px 130px 36px;
   gap: 6px;
   align-items: center;
   padding: 0 2px;
@@ -807,7 +807,7 @@ p {
 
 .be2-row {
   display: grid;
-  grid-template-columns: 28px 32px 1fr 1fr 128px 120px 130px 36px;
+  grid-template-columns: 28px 32px 1fr 1fr 1fr 128px 150px 130px 36px;
   gap: 6px;
   align-items: center;
   border-radius: 7px;
@@ -819,7 +819,7 @@ p {
 
 .be2-col-headers--no-reentry,
 .be2-row--no-reentry {
-  grid-template-columns: 28px 32px 1fr 1fr 130px 36px;
+  grid-template-columns: 28px 32px 1fr 1fr 1fr 130px 36px;
 }
 
 .be2-row:hover {
@@ -834,7 +834,7 @@ p {
 }
 
 .be2-row--break-double {
-  grid-template-columns: 28px 32px 1fr 120px 130px 36px;
+  grid-template-columns: 28px 32px 1fr 150px 130px 36px;
 }
 
 .be2-row--break:hover {
@@ -1676,6 +1676,7 @@ p {
   border-right: 1px solid rgba(100 100 120 / 0.4);
   background: #070000;
   padding: 6px 2px 0;
+  container-type: inline-size;
 }
 
 .public-blinds-panel h2 {
@@ -1708,7 +1709,8 @@ p {
 
 .public-level-grid {
   display: grid;
-  grid-template-columns: 42px 1fr 1fr 42px;
+  /* The ante is as long as the big blind, so the three numbers share the row equally. */
+  grid-template-columns: 30px repeat(3, minmax(0, 1fr));
   gap: 3px;
   align-items: center;
   min-height: 24px;
@@ -1717,7 +1719,9 @@ p {
   border-radius: 3px;
   background: #12111d;
   color: #f3f4f6;
+  /* A narrow panel shrinks the type until the longest number fits a third of the row. */
   font-size: 13px;
+  font-size: clamp(7px, calc((100cqi - 44px) / (var(--blind-digits, 6) * 2.15)), 13px);
   font-weight: 800;
   text-align: center;
 }
@@ -2253,15 +2257,26 @@ p {
     grid-row: 1;
   }
 
-  .be2-field--reentry {
+  .be2-field--ante {
     grid-column: 3;
     grid-row: 2;
+  }
+
+  .be2-field--reentry {
+    grid-column: 3 / 5;
+    grid-row: 3;
   }
 
   .be2-field--reentry,
   .be2-field--double {
     justify-content: flex-start;
     min-height: 48px;
+  }
+
+  /* The checkbox's own text already names it; a label above would say it twice. */
+  .be2-field--reentry .be2-mobile-label,
+  .be2-field--double .be2-mobile-label {
+    display: none;
   }
 
   .be2-row:not(.be2-row--break) .be2-duration-field {
@@ -2271,7 +2286,7 @@ p {
 
   .be2-row:not(.be2-row--break) .be2-field--double {
     grid-column: 3 / 5;
-    grid-row: 3;
+    grid-row: 4;
   }
 
   .be2-row--break .be2-field--double {
@@ -2405,7 +2420,7 @@ p {
   }
 
   .public-level-grid {
-    grid-template-columns: 32px 1fr 1fr 34px;
+    grid-template-columns: 32px repeat(3, minmax(0, 1fr));
     min-height: 22px;
     font-size: 12px;
   }
@@ -2481,7 +2496,7 @@ p {
   }
 
   .public-level-grid {
-    grid-template-columns: 32px 1fr 1fr 34px;
+    grid-template-columns: 32px repeat(3, minmax(0, 1fr));
     min-height: 22px;
     font-size: 12px;
   }
@@ -2618,10 +2633,11 @@ p {
   }
 
   .public-level-grid {
-    grid-template-columns: clamp(26px, 3.2vw, 36px) 1fr 1fr clamp(28px, 3.4vw, 36px);
+    grid-template-columns: clamp(22px, 2.4vw, 30px) repeat(3, minmax(0, 1fr));
     min-height: clamp(18px, 3.1vh, 23px);
     margin-bottom: 1px;
-    font-size: clamp(10px, 1.15vw, 12px);
+    font-size: 12px;
+    font-size: clamp(7px, calc((100cqi - 44px) / (var(--blind-digits, 6) * 2.15)), 12px);
   }
 
   .public-level-grid--no-ante {

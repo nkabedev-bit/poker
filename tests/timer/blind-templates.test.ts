@@ -11,7 +11,7 @@ const levels: BlindLevel[] = [
     levelOrder: 1,
     smallBlind: 25,
     bigBlind: 50,
-    ante: 0,
+    ante: 40,
     reentryCloses: true,
     durationSeconds: 900,
     isBreak: false,
@@ -20,7 +20,7 @@ const levels: BlindLevel[] = [
 ];
 
 describe("makeBlindTemplate", () => {
-  it("trims names and stores levels without editor ids", () => {
+  it("trims names and stores levels, antes included, without editor ids", () => {
     expect(makeBlindTemplate("  Home Game  ", levels, "template-1")).toEqual({
       id: "template-1",
       name: "Home Game",
@@ -29,13 +29,14 @@ describe("makeBlindTemplate", () => {
           levelOrder: 1,
           smallBlind: 25,
           bigBlind: 50,
-          ante: 0,
+          ante: 40,
           reentryCloses: true,
           durationSeconds: 900,
           isBreak: false,
           breakDurationSeconds: null,
         },
       ],
+      ownAntes: true,
     });
   });
 });

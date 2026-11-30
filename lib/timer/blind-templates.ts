@@ -11,7 +11,7 @@ export function toBlindTemplateLevels(levels: BlindLevel[]): BlindTemplateLevel[
     levelOrder: index + 1,
     smallBlind: level.isBreak ? null : level.smallBlind,
     bigBlind: level.isBreak ? null : level.bigBlind,
-    ante: level.isBreak ? null : 0,
+    ante: level.isBreak ? null : (level.ante ?? 0),
     reentryCloses: level.isBreak ? false : Boolean(level.reentryCloses),
     durationSeconds: level.durationSeconds,
     isBreak: level.isBreak,
@@ -28,6 +28,7 @@ export function makeBlindTemplate(
     id,
     name: normalizeTemplateName(name),
     levels: toBlindTemplateLevels(levels),
+    ownAntes: true,
   };
 }
 

@@ -2,6 +2,7 @@
 
 import { GripVertical } from "lucide-react";
 import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { anteAfterBigBlindChange, defaultAnte, templateLevelsWithAntes } from "@/lib/timer/ante";
 import { blindPresets, type BlindPresetName } from "@/lib/timer/presets";
 import type {
   BlindLevel,
@@ -33,7 +34,7 @@ function makeLevelFromTemplate(
     levelOrder: index + 1,
     smallBlind: level.smallBlind,
     bigBlind: level.bigBlind,
-    ante: level.isBreak ? null : 0,
+    ante: level.isBreak ? null : (level.ante ?? 0),
     reentryCloses: level.isBreak ? false : Boolean(level.reentryCloses),
     doubleReentryAvailable: Boolean(level.doubleReentryAvailable),
     durationSeconds: level.durationSeconds,
@@ -54,7 +55,7 @@ function makeBlindLevel(levelOrder: number, prev?: BlindLevel): BlindLevel {
     levelOrder,
     smallBlind,
     bigBlind,
-    ante: 0,
+    ante: defaultAnte({ bigBlind, isBreak: false }),
     reentryCloses: false,
     doubleReentryAvailable: false,
     durationSeconds: prev?.durationSeconds ?? 1200,
@@ -82,6 +83,13 @@ function parsePositiveOrNull(value: string) {
   if (value.trim() === "") return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+/** An ante of 0 is a level played without one, so the field takes it. */
+function parseAnte(value: string) {
+  if (value.trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
 function renumberRows(rows: BlindLevel[]) {
@@ -215,7 +223,7 @@ export function BlindsEditor({
   function applyTemplate(templateId: string) {
     const template = blindTemplates.find((item) => item.id === templateId);
     if (!template) return;
-    setRows(template.levels.map(makeLevelFromTemplate));
+    setRows(templateLevelsWithAntes(template).map(makeLevelFromTemplate));
   }
 
   function promptAndSaveTemplate() {
@@ -302,6 +310,7 @@ export function BlindsEditor({
           <span></span>
           <span>SB</span>
           <span>BB</span>
+          <span>Анте</span>
           {reentryEnabled ? <span>Конец ре-энтри</span> : null}
           {reentryEnabled ? <span>Двойной ре-энтри</span> : null}
           <span>Время</span>
@@ -408,9 +417,23 @@ export function BlindsEditor({
                       pattern="[0-9]*"
                       type="number"
                       value={row.bigBlind ?? ""}
-                      onChange={(e) =>
-                        updateRow(index, { bigBlind: parsePositiveOrNull(e.target.value) })
-                      }
+                      onChange={(e) => {
+                        const bigBlind = parsePositiveOrNull(e.target.value);
+                        updateRow(index, { bigBlind, ante: anteAfterBigBlindChange(row, bigBlind) });
+                      }}
+                    />
+                  </label>
+                  <label className="be2-field be2-field--ante">
+                    <span className="be2-mobile-label">Анте</span>
+                    <input
+                      aria-label="Анте"
+                      className="be2-input"
+                      inputMode="numeric"
+                      min={0}
+                      pattern="[0-9]*"
+                      type="number"
+                      value={row.ante ?? ""}
+                      onChange={(e) => updateRow(index, { ante: parseAnte(e.target.value) })}
                     />
                   </label>
                   {reentryEnabled ? (

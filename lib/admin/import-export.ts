@@ -65,6 +65,7 @@ const blindTemplateSchema = z.object({
   id: z.string(),
   name: z.string().trim().min(1).max(80),
   levels: z.array(blindTemplateLevelSchema).min(1).max(80),
+  ownAntes: z.boolean().optional(),
 });
 
 const settingsSchema = z.object({
