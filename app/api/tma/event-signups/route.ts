@@ -5,6 +5,7 @@ import {
   listEventWaitlist,
   listEvents,
 } from "@/lib/events/store";
+import { canRegisterForEvent } from "@/lib/events/late-entry-store";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import {
   isEventOpenForSeating,
@@ -34,14 +35,13 @@ export async function GET(request: Request) {
 
   const now = new Date();
   const published = await listEvents(auth.supabase, { publishedOnly: true });
-  // Not "still open for sign-ups": the desk works the whole day of the game, seating
-  // everyone who asked in time — including whoever walks in hours after the start.
+  // Keep the evening on the desk's list after registration closes.
   const open = published.filter((item) => isEventOpenForSeating(item, now));
   const asked = new URL(request.url).searchParams.get("eventId");
   const event = open.find((item) => item.id === asked) ?? open[0] ?? null;
-  const seatingOpen = event ? isEventPlayingToday(event, now) : false;
+  const isToday = event ? isEventPlayingToday(event, now) : false;
 
-  const [extras, signups, waitlist, counts] = await Promise.all([
+  const [extras, signups, waitlist, counts, registrationClosed] = await Promise.all([
     loadTournamentExtras(t.id, auth.supabase),
     event ? listEventSignups(auth.supabase, event.id) : [],
     // The queue is read alongside the sign-ups: when somebody does not turn up, the
@@ -52,17 +52,19 @@ export async function GET(request: Request) {
       auth.supabase,
       open.map((item) => item.id),
     ),
+    isToday && event?.lateEntryStage ? canRegisterForEvent(auth.supabase, event, now).then((open) => !open) : false,
   ]);
+  const seatingOpen = isToday && !registrationClosed;
 
   // The roster is tonight's and says nothing about Thursday: without this, a player at
   // the table now would show as seated on every evening they are signed up for.
   const seatedTelegramIds = new Set(
-    seatingOpen ? extras.players.map((player) => Number(player.telegramId)).filter(Boolean) : [],
+    isToday ? extras.players.map((player) => Number(player.telegramId)).filter(Boolean) : [],
   );
   // A player who joined through the web is at the table under their account and no
   // Telegram id at all, so that is what the roster is matched on.
   const seatedAccountIds = new Set(
-    seatingOpen
+    isToday
       ? extras.players.map((player) => player.accountId).filter((id): id is string => Boolean(id))
       : [],
   );
@@ -71,7 +73,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     event: event
-      ? { id: event.id, seatingOpen, startsAt: event.startsAt, title: event.title }
+      ? { id: event.id, registrationClosed, seatingOpen, startsAt: event.startsAt, title: event.title }
       : null,
     // Every evening the desk may be asked about, nearest first.
     events: open.map((item) => ({

@@ -3,6 +3,7 @@ import { notifyClientUser } from "@/lib/client-bot/notify";
 import { findClientBotUserByNickname } from "@/lib/client-bot/nickname-match";
 import { getEvent, getUserSignupsWithEvents } from "@/lib/events/store";
 import { offerFreedSeats } from "@/lib/events/waitlist-offers";
+import { readLateEntryWindows } from "@/lib/events/late-entry-store";
 import { isUpcomingEvent } from "@/lib/events/types";
 import {
   buildSignupBanMessage,
@@ -64,7 +65,8 @@ async function releaseUpcomingSignups(
   now: Date,
 ): Promise<number> {
   const mine = await getUserSignupsWithEvents(supabase, userId);
-  const ahead = mine.filter((item) => isUpcomingEvent(item.event, now));
+  const lateEntryWindows = await readLateEntryWindows(supabase, mine.map(({ event }) => event));
+  const ahead = mine.filter(({ event }) => isUpcomingEvent(event, now, lateEntryWindows[event.id] ?? null));
   let freed = 0;
 
   for (const item of ahead) {

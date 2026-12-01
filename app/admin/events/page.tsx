@@ -1,3 +1,4 @@
+import { listLateEntryStageOptions } from "@/lib/events/late-entry-store";
 import { EventsManager } from "@/components/admin/events-manager";
 import { hasPublicEnv } from "@/lib/env";
 import { countActiveSignups, listEventSignups, listEvents } from "@/lib/events/store";
@@ -36,7 +37,10 @@ export default async function EventsPage({
   }
 
   const supabase = await createSupabaseServerClient();
-  const events = await listEvents(supabase);
+  const [events, lateEntryOptions] = await Promise.all([
+    listEvents(supabase),
+    listLateEntryStageOptions(supabase),
+  ]);
   const { data: tournament } = await supabase.from("tournaments").select("id").limit(1).single();
   const extras = await loadTournamentExtras(tournament?.id as string | undefined, supabase);
   const signupCounts = await countActiveSignups(
@@ -62,6 +66,7 @@ export default async function EventsPage({
   return (
     <EventsManager
       events={events}
+      lateEntryOptions={lateEntryOptions}
       notice={notice}
       publishTimes={Object.fromEntries(publishTimes)}
       reservations={reservations}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { describeLateEntry, type LateEntryWindow } from "@/lib/events/late-entry";
 import { CalendarDays, ChevronRight, Clock, Crown, Plane, Users } from "lucide-react";
 import { Eyebrow, Pill, PrimaryLink, ProgressBar } from "./ui";
 import { PosterImage } from "./poster-image";
@@ -21,6 +22,7 @@ export type EventCardData = TournamentEvent & {
   /** What the club is waiting on this player to answer, if anything. */
   awaiting?: "duo" | "reserved" | null;
   firstGame?: boolean;
+  lateEntryWindow?: LateEntryWindow | null;
   signedUp: boolean;
   signupsCount: number;
   /** What the regular ticket costs this player by their status; null for the price list. */
@@ -50,7 +52,7 @@ function lowestBuyIn(event: EventCardData) {
  * both wait on the player, and both go unanswered if the card looks like any other.
  */
 function EventStatus({ event }: { event: EventCardData }) {
-  if (event.awaiting) {
+  if (event.awaiting && event.lateEntryWindow?.open !== false) {
     return (
       <Pill className="client-breathe relative" tone="gold">
         {event.awaiting === "reserved" ? "Билет отложен · подтвердите" : "Зовут в пару · подтвердите"}
@@ -153,6 +155,12 @@ function FeaturedEventCard({ event }: { event: EventCardData }) {
           <EventStatus event={event} />
         </div>
 
+        {event.lateEntryStage && event.lateEntryWindow?.open ? (
+          <p className="text-[13px] text-club-muted">
+            Поздний вход {describeLateEntry(event.lateEntryStage, event.lateEntryWindow).toLowerCase()}
+          </p>
+        ) : null}
+
         {seats ? (
           <div className="flex flex-col gap-2">
             <div className="flex justify-between text-[13px]">
@@ -163,11 +171,11 @@ function FeaturedEventCard({ event }: { event: EventCardData }) {
           </div>
         ) : null}
 
-        {event.waitlistOffered ? <OfferBanner href={href} /> : null}
+        {event.waitlistOffered && event.lateEntryWindow?.open !== false ? <OfferBanner href={href} /> : null}
 
         <div className="flex items-center gap-2.5 md:mt-auto md:gap-3.5">
           <PrimaryLink className="flex-1" href={href}>
-            {event.signedUp ? "Открыть" : opensLater(event) ? "Подробнее" : "Записаться"}
+            {event.signedUp ? "Открыть" : opensLater(event) || event.lateEntryWindow?.open === false ? "Подробнее" : "Записаться"}
           </PrimaryLink>
           {price !== null ? (
             <div className="flex flex-col items-end gap-0.5 px-1">
@@ -271,7 +279,7 @@ function EventRow({ event }: { event: EventCardData }) {
     </Link>
   );
 
-  if (!event.waitlistOffered) {
+  if (!event.waitlistOffered || event.lateEntryWindow?.open === false) {
     return (
       <article className="overflow-hidden rounded-[20px] border border-club-line bg-club-surface md:flex md:h-full md:flex-col md:rounded-[22px]">
         {row}

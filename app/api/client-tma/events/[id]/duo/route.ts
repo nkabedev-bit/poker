@@ -1,3 +1,4 @@
+import { canRegisterForEvent } from "@/lib/events/late-entry-store";
 import { after, NextResponse } from "next/server";
 import { requireClientTmaAuth } from "@/lib/client-tma/require-auth";
 import { notifyClientUser } from "@/lib/client-bot/notify";
@@ -8,7 +9,8 @@ import {
   duoCancelledMessage,
   findDuoInvitation,
 } from "@/lib/events/duo";
-import { holdsTicket, isUpcomingEvent } from "@/lib/events/types";
+import { isEventRegistrationClosed } from "@/lib/events/claim-signup";
+import { holdsTicket } from "@/lib/events/types";
 import { buildSeasonTopMessage } from "@/lib/events/signup-gates";
 import { readSeasonTopPlace } from "@/lib/events/season-top";
 
@@ -41,7 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "not_found", message: "Турнир не найден." }, { status: 404 });
   }
 
-  if (!isUpcomingEvent(event, new Date())) {
+  if (!(await canRegisterForEvent(auth.supabase, event))) {
     return NextResponse.json(
       { error: "closed", message: "Запись на этот турнир уже закрыта." },
       { status: 409 },
@@ -91,10 +93,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const droppedOwnPartner = releasedTicket === "duo" ? mine?.duoPartnerUserId ?? null : null;
 
   if (accepted) {
-    if (releasedTicket === "duo") {
-      await cancelDuoPlusOne(auth.supabase, { eventId: id, hostUserId: auth.user.id });
-    }
-
     // The +1 takes nothing from the poster's allotments: their seat was sold with the
     // ticket the host already holds, so there is no room left to check here.
     const { error } = await auth.supabase.from("event_signups").upsert(
@@ -116,7 +114,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       { onConflict: "event_id,user_id" },
     );
 
+    if (isEventRegistrationClosed(error)) {
+      return NextResponse.json(
+        { error: "closed", message: "Запись на этот турнир уже закрыта." },
+        { status: 409 },
+      );
+    }
     if (error) throw error;
+
+    if (releasedTicket === "duo") {
+      await cancelDuoPlusOne(auth.supabase, { eventId: id, hostUserId: auth.user.id });
+    }
   }
 
   const { error: hostError } = await auth.supabase

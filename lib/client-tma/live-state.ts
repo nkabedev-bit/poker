@@ -61,6 +61,9 @@ function mapState(row: Record<string, unknown>): ClientLiveState {
       ? levels.map((level) => mapLevel(level as Record<string, unknown>))
       : null,
     currentLevelIndex: Math.max(0, Number(row.currentLevelIndex) || 0),
+    eventId: optionalText(row.eventId),
+    lateEntryStage: optionalText(row.lateEntryStage),
+    lateEntryWindow: (row.lateEntryWindow as ClientLiveState["lateEntryWindow"]) ?? null,
     levelStartedAt: optionalText(row.levelStartedAt),
     levelsVersion: String(row.levelsVersion ?? ""),
     pausedRemainingSeconds: optionalNumber(row.pausedRemainingSeconds),

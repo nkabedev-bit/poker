@@ -1,3 +1,5 @@
+import type { LateEntryWindow } from "@/lib/events/late-entry";
+
 const MOSCOW_TIME_ZONE = "Europe/Moscow";
 
 export type TournamentEvent = {
@@ -14,6 +16,7 @@ export type TournamentEvent = {
   freePassExcluded: boolean;
   id: string;
   isPublished: boolean;
+  lateEntryStage?: string | null;
   lateEntryUntil: string | null;
   /** How many "1+1" tickets the club sells tonight; null means it sells none. */
   maxDuoTickets: number | null;
@@ -229,6 +232,7 @@ export function mapEventRow(row: Record<string, unknown>): TournamentEvent {
     freePassExcluded: row.free_pass_excluded === true,
     id: String(row.id),
     isPublished: Boolean(row.is_published),
+    lateEntryStage: optionalText(row.late_entry_stage),
     lateEntryUntil: optionalText(row.late_entry_until),
     // Zero is a real answer: the poster keeps the price but sells no pair tonight.
     maxDuoTickets: optionalSeatCount(row.max_duo_tickets),
@@ -274,6 +278,7 @@ export function toEventRow(event: Omit<TournamentEvent, "id">) {
     free_entry_for_women: event.freeEntryForWomen,
     free_pass_excluded: event.freePassExcluded,
     is_published: event.isPublished,
+    late_entry_stage: event.lateEntryStage ?? null,
     late_entry_until: event.lateEntryUntil,
     max_duo_tickets: event.maxDuoTickets,
     max_players: event.maxPlayers,
@@ -426,7 +431,8 @@ export function isEventOpenForSeating(event: TournamentEvent, now: Date) {
   return isUpcomingEvent(event, now) || isEventPlayingToday(event, now);
 }
 
-export function isUpcomingEvent(event: TournamentEvent, now: Date) {
+export function isUpcomingEvent(event: TournamentEvent, now: Date, lateEntryWindow?: LateEntryWindow | null) {
+  if (event.lateEntryStage && lateEntryWindow !== undefined) return lateEntryWindow?.open === true;
   const deadline = new Date(event.lateEntryUntil ?? event.startsAt);
   return deadline.getTime() >= now.getTime();
 }

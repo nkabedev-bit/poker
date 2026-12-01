@@ -19,6 +19,7 @@ export type EventTemplate = {
   id: string;
   /** How long after the start late registration stays open, in minutes. */
   lateEntryMinutes: number | null;
+  lateEntryStage?: string | null;
   maxDuoTickets: number | null;
   maxPlayers: number | null;
   name: string;
@@ -58,6 +59,7 @@ export function makeEventTemplate(
     featuresText: event.featuresText,
     id,
     lateEntryMinutes: toLateEntryMinutes(event),
+    lateEntryStage: event.lateEntryStage ?? null,
     maxDuoTickets: event.maxDuoTickets,
     maxPlayers: event.maxPlayers,
     name: normalizeTemplateName(name),
@@ -89,7 +91,7 @@ export function applyEventTemplate(
   template: EventTemplate,
   { startsAt }: { startsAt: string },
 ): EventDraft {
-  const lateEntryUntil = template.lateEntryMinutes
+  const lateEntryUntil = !template.lateEntryStage && template.lateEntryMinutes
     ? new Date(new Date(startsAt).getTime() + template.lateEntryMinutes * 60000).toISOString()
     : null;
 
@@ -103,6 +105,7 @@ export function applyEventTemplate(
     // A template is the club's ordinary evening, where a pass is welcome.
     freePassExcluded: false,
     isPublished: false,
+    lateEntryStage: template.lateEntryStage ?? null,
     lateEntryUntil,
     maxDuoTickets: template.maxDuoTickets ?? null,
     maxPlayers: template.maxPlayers,

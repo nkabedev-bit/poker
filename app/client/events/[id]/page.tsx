@@ -78,6 +78,7 @@ import { LiveTournamentCard } from "../../_components/live-tournament-card";
 import { useLiveTournament } from "../../_components/use-live-tournament";
 import type { LiveRoom } from "@/lib/tables/live-tables";
 import type { SignupListEntry } from "@/lib/events/signup-list";
+import { describeLateEntry, isLateEntryWindowOpen, type LateEntryWindow } from "@/lib/events/late-entry";
 import type { ClientLiveState } from "@/lib/client-tma/live-state-shared";
 
 type FreePassChoice = "none" | "regular";
@@ -92,6 +93,7 @@ type DuoInviteLinks = { telegram: string | null; web: string | null };
 type EventDetails = TournamentEvent & {
   /** The desk has sat them down (they may be out already): the ticket is no longer theirs to give back. */
   cancellationClosed: boolean;
+  lateEntryWindow?: LateEntryWindow | null;
   firstGame?: boolean;
   /** The two ways to open the "1+1" invitation, while nobody has taken it up. */
   inviteLinks?: DuoInviteLinks;
@@ -334,8 +336,21 @@ export default function ClientEventPage() {
   const playingToday = event ? isEventEveningOpen(event, new Date()) : false;
   // Whether this evening is still ahead of the club: a poster whose game has been
   // played is history, and "кто идёт" reads as a lie under it.
-  const stillAhead = event ? isUpcomingEvent(event, new Date()) : false;
-  const { live } = useLiveTournament({ enabled: playingToday, initData, initial: servedLive });
+  const { live: currentGame } = useLiveTournament({ enabled: playingToday, initData, initial: servedLive });
+  const live = event && (currentGame?.eventId ? currentGame.eventId === event.id : !event.lateEntryStage)
+    ? currentGame
+    : null;
+  const lateEntryWindow = live?.lateEntryWindow ?? event?.lateEntryWindow;
+  const stillAhead = event?.lateEntryStage
+    ? Boolean(lateEntryWindow && (live ? isLateEntryWindowOpen(lateEntryWindow) : lateEntryWindow.open))
+    : event ? isUpcomingEvent(event, new Date()) : false;
+
+  // Refresh the poster when polling sees this game start or finish.
+  useEffect(() => {
+    if (!event?.lateEntryStage || (live?.eventId ?? null) === (servedLive?.eventId ?? null)) return;
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
+  }, [event?.lateEntryStage, live?.eventId, load, servedLive?.eventId]);
   const activePlayers = live?.activePlayers ?? null;
 
   const loadTables = useCallback(async () => {
@@ -696,7 +711,8 @@ export default function ClientEventPage() {
   // The poster is up, but the club has not started taking sign-ups for it yet.
   const signupNotOpen = !isSignupOpen(event, new Date(clock));
   // Nothing to sign up with: the screen says why instead of offering a choice of tickets.
-  const signupGated = Boolean(seasonTopBlock) || signupNotOpen;
+  const signupClosed = Boolean(event.lateEntryStage) && !stillAhead;
+  const signupGated = Boolean(seasonTopBlock) || signupNotOpen || signupClosed;
   const featureLines = event.featuresText
     .split("\n")
     .map((line) => line.trim())
@@ -843,7 +859,7 @@ export default function ClientEventPage() {
 
         <div className="client-stagger contents desk:flex desk:flex-col desk:gap-6 desk:rounded-[26px] desk:border desk:border-club-line desk:bg-club-surface/60 desk:p-[22px]">
           <Eyebrow className="hidden desk:block">Запись на турнир</Eyebrow>
-          {invite ? (
+          {invite && !signupClosed ? (
             // Waits on the player's answer, so it breathes in gold like a held ticket.
             <div className="client-breathe relative order-1 flex flex-col gap-3 rounded-[20px] border border-club-gold/35 bg-club-gold/[0.08] p-4">
               <p className="text-[15px] font-extrabold">{invite.hostName} зовёт вас по билету 1+1</p>
@@ -863,6 +879,12 @@ export default function ClientEventPage() {
           ) : null}
 
           <section className="order-4 flex flex-col gap-2.5">
+            {event.lateEntryStage && lateEntryWindow && !live && !signupClosed ? (
+              <InfoNote>
+                <strong className="block text-club-text">Поздняя регистрация</strong>
+                {describeLateEntry(event.lateEntryStage, lateEntryWindow)}
+              </InfoNote>
+            ) : null}
             {/* The global reset zeroes a paragraph's margin, so the line sits under the
                 heading by the gap of a wrapper of its own. */}
             <div className="flex flex-col">
@@ -1186,7 +1208,7 @@ export default function ClientEventPage() {
           ) : null}
 
           <div className="order-7 flex flex-col gap-3">
-            {needsPartner ? (
+            {needsPartner && !signupClosed ? (
               <PrimaryButton
                 disabled={partnerMissing}
                 loading={submitting}
@@ -1244,6 +1266,15 @@ export default function ClientEventPage() {
                     </p>
                   </>
                 )}
+              </>
+            ) : signupClosed ? (
+              <>
+                <InfoNote>Поздняя регистрация закрыта.</InfoNote>
+                {event.reservedTicket || event.waitlisted ? (
+                  <GhostButton disabled={submitting} onClick={() => void toggleSignup(false)}>
+                    {event.reservedTicket ? "Не смогу прийти" : "Выйти из листа ожидания"}
+                  </GhostButton>
+                ) : null}
               </>
             ) : event.reservedTicket ? (
               // The club promised this seat to somebody who asked ahead; all that is left is

@@ -97,6 +97,20 @@ describe("the live card", () => {
     ...overrides,
   });
 
+  it("shows the second-break forecast until the break ends and drops the hour during a pause", () => {
+    const estimatedAt = "2026-12-02T18:15:00Z";
+    const running = live({ isBreak: true, lateEntryStage: "break:2", lateEntryWindow: { estimatedAt, open: true } });
+    const { rerender } = render(<LiveTournamentCard live={running} now={new Date("2026-12-02T18:14:59Z")} />);
+    expect(screen.getByText("До конца 2-го перерыва · около 21:15")).toBeTruthy();
+
+    rerender(<LiveTournamentCard live={running} now={new Date(estimatedAt)} />);
+    expect(screen.getByText("закрыта")).toBeTruthy();
+
+    const paused = { ...running, isPaused: true, lateEntryWindow: { estimatedAt: null, open: true } };
+    rerender(<LiveTournamentCard live={paused} now={new Date(estimatedAt)} />);
+    expect(screen.getByText("До конца 2-го перерыва")).toBeTruthy();
+  });
+
   it("runs a bar down with the level", () => {
     const { container } = render(<LiveTournamentCard live={live()} />);
 

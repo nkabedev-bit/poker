@@ -10,6 +10,7 @@ import {
 } from "@/lib/events/types";
 import { findDuoInvitationEventIds } from "@/lib/events/duo";
 import { announcePublishedEvents, publishDueEvents } from "@/lib/events/scheduled-publication";
+import { readLateEntryWindows } from "@/lib/events/late-entry-store";
 import { readClientLiveState } from "@/lib/client-tma/live-state";
 import { readFavoriteHand } from "@/lib/players/favorite-hand";
 import { listShownHomeAnnouncements } from "@/lib/client/home-announcements-store";
@@ -63,8 +64,15 @@ export async function GET(request: Request) {
   // played. A game that has begun stays up only as long as it is actually being played:
   // the clock says when it is over, and once the desk finishes it the evening belongs
   // to the results rather than to a board still offering seats at it.
-  const upcoming = published.filter(
-    (event) => isUpcomingEvent(event, now) || (live !== null && isEventEveningOpen(event, now)),
+  const isLivePoster = (event: (typeof published)[number]) => live?.eventId
+    ? event.id === live.eventId
+    : live !== null && !event.lateEntryStage && isEventEveningOpen(event, now);
+  const candidates = published.filter((event) =>
+    isUpcomingEvent(event, now) || isEventEveningOpen(event, now) || isLivePoster(event),
+  );
+  const lateEntryWindows = await readLateEntryWindows(auth.supabase, candidates);
+  const upcoming = candidates.filter((event) =>
+    isUpcomingEvent(event, now, lateEntryWindows[event.id] ?? null) || isLivePoster(event),
   );
 
   const signupCounts = await countActiveSignups(
@@ -87,9 +95,11 @@ export async function GET(request: Request) {
     events: upcoming.map((event) => {
       const mine = mineByEvent.get(event.id);
       const status = mine?.status;
+      const lateEntryWindow = lateEntryWindows[event.id] ?? null;
 
       return {
         ...event,
+        lateEntryWindow,
         // What the club is waiting on this player to answer, if anything.
         // A partner who has already answered is not in the invitation query at all.
         awaiting:
@@ -109,7 +119,7 @@ export async function GET(request: Request) {
         // the app: without this the card would look like any other evening they are
         // waiting on, and the half hour would run out on the wrong screen.
         waitlistOffered:
-          status === "waitlist" && waitlistOfferIsLive(mine?.waitlistOfferExpiresAt ?? null, now),
+          lateEntryWindow?.open !== false && status === "waitlist" && waitlistOfferIsLive(mine?.waitlistOfferExpiresAt ?? null, now),
       };
     }),
     player: {

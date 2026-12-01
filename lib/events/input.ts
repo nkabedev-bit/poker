@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { moscowLocalToUtcISO } from "@/lib/client-bot/schedule-time";
+import { LATE_ENTRY_STAGE_PATTERN } from "@/lib/events/late-entry";
 import type { TournamentEvent } from "@/lib/events/types";
 
 // Datetime-local values arrive as Moscow wall time ("2026-09-01T19:00") from both the
@@ -22,6 +23,10 @@ export const eventInputSchema = z.object({
   // A side event at a set price: no free pass is taken for it.
   freePassExcluded: z.boolean().optional().default(false),
   isPublished: z.boolean().optional().default(false),
+  lateEntryStage: z.string().refine(
+    (stage) => stage === "" || stage === "legacy" || LATE_ENTRY_STAGE_PATTERN.test(stage),
+    "Выберите уровень или перерыв",
+  ).optional().default(""),
   lateEntryUntil: z.string().trim().optional().default(""),
   // Zero means the club sells no pair tonight, so it has to survive the form.
   maxDuoTickets: z.coerce.number().int().min(0).nullable().optional().default(null),
@@ -53,7 +58,8 @@ export class EventInputError extends Error {}
 
 export function toEventDraft(input: EventInput): Omit<TournamentEvent, "id"> {
   const startsAt = moscowLocalToUtcISO(input.startsAt);
-  const lateEntryUntil = input.lateEntryUntil ? moscowLocalToUtcISO(input.lateEntryUntil) : null;
+  const lateEntryStage = input.lateEntryStage && input.lateEntryStage !== "legacy" ? input.lateEntryStage : null;
+  const lateEntryUntil = !lateEntryStage && input.lateEntryUntil ? moscowLocalToUtcISO(input.lateEntryUntil) : null;
 
   if (Number.isNaN(new Date(startsAt).getTime())) {
     throw new EventInputError("Не удалось разобрать дату начала");
@@ -77,6 +83,7 @@ export function toEventDraft(input: EventInput): Omit<TournamentEvent, "id"> {
     freeEntryForWomen: input.freeEntryForWomen,
     freePassExcluded: input.freePassExcluded,
     isPublished: input.isPublished,
+    lateEntryStage,
     lateEntryUntil,
     maxDuoTickets: input.maxDuoTickets ?? null,
     maxPlayers: input.maxPlayers ?? null,

@@ -15,7 +15,9 @@ import {
 import { SubmitButton } from "@/components/admin/submit-button";
 import type { EventSignupWithPlayer } from "@/lib/events/store";
 import { utcISOToMoscowLocal } from "@/lib/client-bot/schedule-time";
-import { addMinutesToMoscowLocal, type EventTemplate } from "@/lib/events/templates";
+import type { EventTemplate } from "@/lib/events/templates";
+import { DEFAULT_LATE_ENTRY_STAGE, type LateEntryStageOption } from "@/lib/events/late-entry";
+import { LateEntryField } from "@/components/admin/late-entry-field";
 import {
   formatEventDayLabel,
   formatEventTimeLabel,
@@ -38,6 +40,7 @@ const EMPTY_DRAFT = {
   freePassExcluded: false,
   id: "",
   isPublished: false,
+  lateEntryStage: DEFAULT_LATE_ENTRY_STAGE,
   lateEntryUntil: "",
   maxDuoTickets: "",
   maxPlayers: "",
@@ -65,6 +68,7 @@ function toDraft(event: TournamentEvent, publishAt?: string): Draft {
     freePassExcluded: event.freePassExcluded,
     id: event.id,
     isPublished: event.isPublished,
+    lateEntryStage: event.lateEntryStage ?? (event.lateEntryUntil ? "legacy" : ""),
     lateEntryUntil: event.lateEntryUntil ? utcISOToMoscowLocal(event.lateEntryUntil) : "",
     maxDuoTickets: event.maxDuoTickets ? String(event.maxDuoTickets) : "",
     maxPlayers: event.maxPlayers ? String(event.maxPlayers) : "",
@@ -84,6 +88,7 @@ export type EventsNotice = { kind: "error" | "saved"; text: string };
 
 export function EventsManager({
   events,
+  lateEntryOptions = [],
   notice = null,
   publishTimes = {},
   reservations = {},
@@ -93,6 +98,7 @@ export function EventsManager({
   templates = [],
 }: {
   events: TournamentEvent[];
+  lateEntryOptions?: LateEntryStageOption[];
   /** What the last save had to say, if anything. */
   notice?: EventsNotice | null;
   /** When the scheduled drafts go up by themselves, by poster. */
@@ -123,10 +129,8 @@ export function EventsManager({
       buyIn: template.buyIn ? String(template.buyIn) : "",
       duoBuyIn: template.duoBuyIn ? String(template.duoBuyIn) : "",
       featuresText: template.featuresText,
-      lateEntryUntil:
-        template.lateEntryMinutes && current.startsAt
-          ? addMinutesToMoscowLocal(current.startsAt, template.lateEntryMinutes)
-          : current.lateEntryUntil,
+      lateEntryStage: template.lateEntryStage ?? (template.lateEntryMinutes ? DEFAULT_LATE_ENTRY_STAGE : ""),
+      lateEntryUntil: "",
       maxDuoTickets: template.maxDuoTickets ? String(template.maxDuoTickets) : "",
       maxPlayers: template.maxPlayers ? String(template.maxPlayers) : "",
       posterUrl: template.posterUrl ?? "",
@@ -243,12 +247,13 @@ export function EventsManager({
             />
           </label>
           <label>
-            Вход до (МСК)
-            <input
-              name="lateEntryUntil"
-              type="datetime-local"
-              value={draft.lateEntryUntil}
-              onChange={(event) => update({ lateEntryUntil: event.target.value })}
+            Поздняя регистрация
+            <LateEntryField
+              legacyUntil={draft.lateEntryUntil}
+              onChange={(lateEntryStage) => update({ lateEntryStage })}
+              options={lateEntryOptions}
+              stage={draft.lateEntryStage}
+              startsAt={draft.startsAt}
             />
           </label>
         </div>

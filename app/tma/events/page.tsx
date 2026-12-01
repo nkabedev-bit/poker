@@ -17,7 +17,9 @@ import { getTelegramWebApp, useTMA } from "../layout";
 import { MoreTabs } from "../more-tabs";
 import { ScreenHeader, SectionLabel, ToggleRow } from "../ui";
 import { utcISOToMoscowLocal } from "@/lib/client-bot/schedule-time";
-import { addMinutesToMoscowLocal, type EventTemplate } from "@/lib/events/templates";
+import type { EventTemplate } from "@/lib/events/templates";
+import { DEFAULT_LATE_ENTRY_STAGE, type LateEntryStageOption } from "@/lib/events/late-entry";
+import { LateEntryField } from "@/components/admin/late-entry-field";
 import {
   formatEventDayLabel,
   formatEventTimeLabel,
@@ -61,6 +63,7 @@ const EMPTY_DRAFT = {
   freePassExcluded: false,
   id: "",
   isPublished: false,
+  lateEntryStage: DEFAULT_LATE_ENTRY_STAGE,
   lateEntryUntil: "",
   maxDuoTickets: "",
   maxPlayers: "",
@@ -89,6 +92,7 @@ function toDraft(event: EventRow): Draft {
     freePassExcluded: event.freePassExcluded,
     id: event.id,
     isPublished: event.isPublished,
+    lateEntryStage: event.lateEntryStage ?? (event.lateEntryUntil ? "legacy" : ""),
     lateEntryUntil: event.lateEntryUntil ? utcISOToMoscowLocal(event.lateEntryUntil) : "",
     maxDuoTickets: event.maxDuoTickets ? String(event.maxDuoTickets) : "",
     maxPlayers: event.maxPlayers ? String(event.maxPlayers) : "",
@@ -107,6 +111,7 @@ function toDraft(event: EventRow): Draft {
 
 export default function TMAEventsPage() {
   const { initData } = useTMA();
+  const [lateEntryOptions, setLateEntryOptions] = useState<LateEntryStageOption[]>([]);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -128,6 +133,7 @@ export default function TMAEventsPage() {
       if (eventsRes.ok) {
         const data = await eventsRes.json();
         setEvents(data.events ?? []);
+        setLateEntryOptions(data.lateEntryOptions ?? []);
       }
 
       if (templatesRes.ok) {
@@ -195,10 +201,8 @@ export default function TMAEventsPage() {
             badge: template.badge ?? "",
             buyIn: template.buyIn ? String(template.buyIn) : "",
             featuresText: template.featuresText,
-            lateEntryUntil:
-              template.lateEntryMinutes && current.startsAt
-                ? addMinutesToMoscowLocal(current.startsAt, template.lateEntryMinutes)
-                : current.lateEntryUntil,
+            lateEntryStage: template.lateEntryStage ?? (template.lateEntryMinutes ? DEFAULT_LATE_ENTRY_STAGE : ""),
+            lateEntryUntil: "",
             maxPlayers: template.maxPlayers ? String(template.maxPlayers) : "",
             posterDataUrl: "",
             posterUrl: template.posterUrl ?? "",
@@ -241,7 +245,8 @@ export default function TMAEventsPage() {
           buyIn: draft.buyIn || 0,
           duoBuyIn: draft.duoBuyIn ? Number(draft.duoBuyIn) : null,
           featuresText: draft.featuresText,
-          lateEntryUntil: draft.lateEntryUntil,
+          lateEntryStage: draft.lateEntryStage,
+          lateEntryUntil: draft.lateEntryStage === "legacy" ? draft.lateEntryUntil : "",
           maxDuoTickets: draft.maxDuoTickets ? Number(draft.maxDuoTickets) : null,
           maxPlayers: draft.maxPlayers ? Number(draft.maxPlayers) : null,
           name: draft.title,
@@ -306,7 +311,8 @@ export default function TMAEventsPage() {
         freeEntryForWomen: draft.freeEntryForWomen,
         freePassExcluded: draft.freePassExcluded,
         isPublished: draft.isPublished,
-        lateEntryUntil: draft.lateEntryUntil,
+        lateEntryStage: draft.lateEntryStage,
+        lateEntryUntil: draft.lateEntryStage === "legacy" ? draft.lateEntryUntil : "",
         maxDuoTickets: draft.maxDuoTickets ? Number(draft.maxDuoTickets) : null,
         maxPlayers: draft.maxPlayers ? Number(draft.maxPlayers) : null,
         posterDataUrl: draft.posterDataUrl || undefined,
@@ -430,11 +436,13 @@ export default function TMAEventsPage() {
                 onChange={(event) => update({ startsAt: event.target.value })}
               />
             </Field>
-            <Field title="Вход до (МСК)">
-              <input
-                type="datetime-local"
-                value={draft.lateEntryUntil}
-                onChange={(event) => update({ lateEntryUntil: event.target.value })}
+            <Field title="Поздняя регистрация">
+              <LateEntryField
+                legacyUntil={draft.lateEntryUntil}
+                onChange={(lateEntryStage) => update({ lateEntryStage })}
+                options={lateEntryOptions}
+                stage={draft.lateEntryStage}
+                startsAt={draft.startsAt}
               />
             </Field>
           </div>

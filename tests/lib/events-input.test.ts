@@ -22,6 +22,12 @@ describe("event input", () => {
     expect(draft.lateEntryUntil).toBe("2026-09-01T19:10:00.000Z");
   });
 
+  it.each(["break:2", "level:8"])("stores cutoff %s without a fixed time", (lateEntryStage) => {
+    expect(toEventDraft(parse({ lateEntryStage, lateEntryUntil: "2026-09-01T22:10" })))
+      .toMatchObject({ lateEntryStage, lateEntryUntil: null });
+    expect(eventInputSchema.safeParse({ ...parse(), lateEntryStage: "break:0" }).success).toBe(false);
+  });
+
   it("keeps optional counts empty instead of forcing zeros", () => {
     const draft = toEventDraft(parse());
 

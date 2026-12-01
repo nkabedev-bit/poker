@@ -1,3 +1,4 @@
+import type { LateEntryWindow } from "@/lib/events/late-entry";
 import type { TimerLevel, TimerState, TimerStatus } from "@/lib/timer/types";
 
 /**
@@ -17,6 +18,9 @@ export type ClientLiveState = {
   /** Sent on the first load only; a phone keeps the grid and re-reads it by version. */
   blindLevels: LiveBlindLevel[] | null;
   currentLevelIndex: number;
+  eventId?: string | null;
+  lateEntryStage?: string | null;
+  lateEntryWindow?: LateEntryWindow | null;
   levelStartedAt: string | null;
   /** Moves when the levels are edited, which is the phone's cue to fetch them again. */
   levelsVersion: string;

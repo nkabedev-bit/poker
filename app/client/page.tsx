@@ -33,6 +33,7 @@ import { useLiveTournament } from "./_components/use-live-tournament";
 import { pickPlayerPhoto } from "@/lib/players/photo";
 import type { ClientLiveState } from "@/lib/client-tma/live-state-shared";
 import type { HomeAnnouncement } from "@/lib/client/home-announcements";
+import { isLateEntryWindowOpen } from "@/lib/events/late-entry";
 import { isEventEveningOpen } from "@/lib/events/types";
 import { TIER_TITLES } from "@/lib/players/tier";
 import { getPlayerHonor } from "@/lib/players/player-honor";
@@ -97,11 +98,27 @@ export default function ClientHomePage() {
     initial: data?.live ?? null,
   });
 
+  const servedEventId = data?.live?.eventId ?? null;
+  const liveEventId = live?.eventId ?? null;
+  useEffect(() => {
+    if (servedEventId === liveEventId) return;
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
+  }, [liveEventId, load, servedEventId]);
+
   if (loading) return <LoadingScreen shape="home" />;
 
-  const [nextEvent, ...laterEvents] = events;
+  const [nextEvent, ...laterEvents] = events.map((event) => {
+    if (live?.eventId !== event.id || !live.lateEntryWindow) return event;
+    return {
+      ...event,
+      lateEntryWindow: { ...live.lateEntryWindow, open: isLateEntryWindowOpen(live.lateEntryWindow) },
+    };
+  });
   // Which poster the game under way belongs to, so tapping the card opens its tables.
-  const playingEvent = events.find((event) => isEventEveningOpen(event, new Date()));
+  const playingEventId = live?.eventId ?? events.find((event) =>
+    !event.lateEntryStage && isEventEveningOpen(event, new Date()),
+  )?.id;
   const playerName = data?.player.displayName?.trim() || telegramUser?.first_name || "Гость";
   const address = events.find((event) => event.venueAddress)?.venueAddress ?? "";
   const photoUrl = pickPlayerPhoto({
@@ -220,7 +237,7 @@ export default function ClientHomePage() {
           {live ? (
             <div className="order-1">
               <LiveTournamentCard
-                href={playingEvent ? `/client/events/${playingEvent.id}` : undefined}
+                href={playingEventId ? `/client/events/${playingEventId}` : undefined}
                 live={live}
               />
             </div>

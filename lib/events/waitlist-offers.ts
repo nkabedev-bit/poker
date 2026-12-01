@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifyClientUser } from "@/lib/client-bot/notify";
 import { countActiveSignups, listEventWaitlist } from "@/lib/events/store";
+import { canRegisterForEvent } from "@/lib/events/late-entry-store";
 import { countFreeSeats } from "@/lib/events/seats";
 import {
   pickWaitlistOffers,
@@ -50,7 +51,11 @@ export async function offerFreedSeats(
   const holdMinutes = findRescheduleNotice(event.id)
     ? RESCHEDULE_ANSWER_MINUTES
     : WAITLIST_OFFER_MINUTES;
-  const deadline = waitlistOfferDeadline(event, now, holdMinutes);
+  // A forecast does not shorten a hold if the clock is later paused. The player
+  // can claim it only while registration is open.
+  const deadline = event.lateEntryStage
+    ? (await canRegisterForEvent(supabase, event, now) ? new Date(now.getTime() + holdMinutes * 60_000) : null)
+    : waitlistOfferDeadline(event, now, holdMinutes);
   if (!deadline) return [];
 
   const [waitlist, counts] = await Promise.all([

@@ -34,6 +34,9 @@ const LIVE_REQUEST_TIMEOUT_MS = 8_000;
 
 export type LiveTournament = {
   activePlayers: number;
+  eventId?: ClientLiveState["eventId"];
+  lateEntryStage?: ClientLiveState["lateEntryStage"];
+  lateEntryWindow?: ClientLiveState["lateEntryWindow"];
   /** The level being played, counting breaks the way the room does. */
   currentLevel: LiveBlindLevel | null;
   isBreak: boolean;
@@ -68,6 +71,9 @@ export function readLiveTournament(
 
   return {
     activePlayers: state.activePlayers,
+    eventId: state.eventId,
+    lateEntryStage: state.lateEntryStage,
+    lateEntryWindow: state.lateEntryWindow,
     currentLevel,
     isBreak: Boolean(currentLevel?.isBreak),
     isPaused: state.status === "paused",

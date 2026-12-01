@@ -1,3 +1,4 @@
+import { canRegisterForEvent } from "@/lib/events/late-entry-store";
 import { after, NextResponse } from "next/server";
 import { requireClientTmaAuth } from "@/lib/client-tma/require-auth";
 import { notifyClientUser } from "@/lib/client-bot/notify";
@@ -13,14 +14,13 @@ import {
   readPartnerName,
   resolveDuoPartner,
 } from "@/lib/events/duo";
-import { claimEventSignup, SIGNUP_PASS_HELD, SIGNUP_WITHOUT_PASS } from "@/lib/events/claim-signup";
+import { claimEventSignup, isEventRegistrationClosed, SIGNUP_CLOSED, SIGNUP_PASS_HELD, SIGNUP_WITHOUT_PASS } from "@/lib/events/claim-signup";
 import {
   formatEventDayLabel,
   holdsTicket,
   isCancellationClosed,
   isEventTicketType,
   isEventEntryWaived,
-  isUpcomingEvent,
   waitlistOfferIsLive,
 } from "@/lib/events/types";
 import { buildDuoInviteLinks } from "@/lib/events/duo-invite-links";
@@ -51,6 +51,13 @@ const PARTNER_ERRORS = {
   not_found: "Не нашли такого игрока. Впишите напарника как гостя.",
   self: "Нельзя привести самого себя — выберите напарника.",
 } as const;
+
+function registrationClosedResponse() {
+  return NextResponse.json(
+    { error: "closed", message: "Запись на этот турнир уже закрыта." },
+    { status: 409 },
+  );
+}
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireClientTmaAuth(request);
@@ -103,12 +110,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "signup_debt", message: debtMessage }, { status: 403 });
   }
 
-  if (!isUpcomingEvent(event, new Date())) {
-    return NextResponse.json(
-      { error: "closed", message: "Запись на этот турнир уже закрыта." },
-      { status: 409 },
-    );
-  }
+  if (!(await canRegisterForEvent(auth.supabase, event))) return registrationClosedResponse();
 
   const ticketType = requestedTicket === "duo" && offersDuoTicket(event) ? "duo" : "regular";
 
@@ -229,6 +231,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       { onConflict: "event_id,user_id" },
     );
 
+    if (isEventRegistrationClosed(waitError)) return registrationClosedResponse();
     if (waitError) throw waitError;
 
     return NextResponse.json({ signedUp: false, ticketType, waitlisted: true });
@@ -309,10 +312,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       ? mine.duoConfirmedAt ?? null
       : null;
 
-  if (partnerChanged && mine) {
-    await cancelDuoPlusOne(auth.supabase, { eventId: event.id, hostUserId: auth.user.id });
-  }
-
   // A link already sent out keeps working: the buyer opening their own ticket again
   // must not quietly break the one their friend is holding.
   const inviteToken =
@@ -341,6 +340,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     userId: auth.user.id,
   });
 
+  if (claim === SIGNUP_CLOSED) return registrationClosedResponse();
+
   if (claim === "full") {
     return NextResponse.json(
       {
@@ -364,6 +365,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       },
       { status: 409 },
     );
+  }
+
+  if (partnerChanged && mine) {
+    await cancelDuoPlusOne(auth.supabase, { eventId: event.id, hostUserId: auth.user.id });
   }
 
   // A partner who has already said yes is not asked again — there is nothing left for

@@ -1,10 +1,12 @@
 import "server-only";
 
+import { canRegisterForEvent } from "@/lib/events/late-entry-store";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { InlineKeyboardMarkup } from "grammy/types";
 import { getClientBot, sendToChats } from "@/lib/client-bot/broadcast";
 import { getEvent, getUserSignups } from "@/lib/events/store";
-import { isUpcomingEvent, type TournamentEvent } from "@/lib/events/types";
+import { type TournamentEvent } from "@/lib/events/types";
 import { announceWaitlistOffer, offerFreedSeats } from "@/lib/events/waitlist-offers";
 
 /**
@@ -232,7 +234,7 @@ export async function answerPassRefusalNotice(
   const signup = signups.find((row) => row.eventId === answer.eventId);
 
   if (!event || !signup) return { kind: "no_signup" };
-  if (!isUpcomingEvent(event, now)) return { kind: "closed" };
+  if (!(await canRegisterForEvent(supabase, event, now))) return { kind: "closed" };
   // Only a regular ticket ever carried a pass. A seat already sat down at, given away or
   // cancelled has nothing left to keep or give back.
   if (signup.status !== "signed_up" || signup.ticketType !== "regular") {

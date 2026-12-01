@@ -14,6 +14,7 @@ import {
   publishDueEvents,
   savePublishAt,
 } from "@/lib/events/scheduled-publication";
+import { listLateEntryStageOptions } from "@/lib/events/late-entry-store";
 import { keepLatestPastEvent } from "@/lib/events/types";
 
 export const dynamic = "force-dynamic";
@@ -33,12 +34,14 @@ export async function GET(request: Request) {
   // Of the games already played only the last one stays on the desk's list.
   const events = keepLatestPastEvent(await listEvents(auth.supabase), now);
   const eventIds = events.map((event) => event.id);
-  const [signupCounts, publishTimes] = await Promise.all([
+  const [signupCounts, publishTimes, lateEntryOptions] = await Promise.all([
     countActiveSignups(auth.supabase, eventIds),
     loadPublishTimes(auth.supabase, eventIds),
+    listLateEntryStageOptions(auth.supabase),
   ]);
 
   return NextResponse.json({
+    lateEntryOptions,
     events: events.map((event) => ({
       ...event,
       publishAt: publishTimes.get(event.id) ?? null,

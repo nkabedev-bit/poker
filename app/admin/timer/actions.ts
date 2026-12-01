@@ -10,7 +10,7 @@ import { saveTournamentResults } from "@/lib/results/store";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadDemoPublicState, saveDemoExtras, saveDemoTimerState, saveDemoTournamentSettings } from "@/lib/demo-overrides";
-import { getEffectiveTimerState, isTournamentUnderway } from "@/lib/timer/calculate";
+import { getEffectiveTimerState, getLevelDuration, isTournamentUnderway } from "@/lib/timer/calculate";
 import { getFinishTournamentExtrasPatch } from "@/lib/timer/lifecycle";
 import { loadTournamentExtras, saveTournamentExtras } from "@/lib/tournament-extras";
 import type { BlindLevel, TimerState } from "@/lib/timer/types";
@@ -186,7 +186,7 @@ export async function resumeTimer() {
 
   const context = await loadTimerContext();
   const current = context.blindLevels[context.timerState.currentLevelIndex] ?? null;
-  const duration = current?.durationSeconds ?? 0;
+  const duration = getLevelDuration(current);
   const remaining = context.timerState.pausedRemainingSeconds ?? duration;
   const startedAt = new Date(Date.now() - (duration - remaining) * 1000);
 

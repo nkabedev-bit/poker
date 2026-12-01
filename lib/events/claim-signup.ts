@@ -18,6 +18,12 @@ export type SignupClaim = {
 
 /** The poster was full by the time the write reached the room. */
 export const SIGNUP_FULL = "full" as const;
+export const SIGNUP_CLOSED = "closed" as const;
+
+export function isEventRegistrationClosed(error: unknown) {
+  return typeof error === "object" && error !== null &&
+    (error as { message?: unknown }).message === "Event registration is closed";
+}
 
 /** The pass the player chose went to another of their games by the time the write landed. */
 export const SIGNUP_PASS_HELD = "pass_held" as const;
@@ -62,7 +68,7 @@ function isPassHeld(error: unknown) {
 export async function claimEventSignup(
   supabase: SupabaseClient,
   claim: SignupClaim,
-): Promise<typeof SIGNUP_FULL | typeof SIGNUP_PASS_HELD | typeof SIGNUP_WITHOUT_PASS | null> {
+): Promise<typeof SIGNUP_FULL | typeof SIGNUP_PASS_HELD | typeof SIGNUP_WITHOUT_PASS | typeof SIGNUP_CLOSED | null> {
   const { data, error } = await supabase.rpc("claim_event_signup", {
     p_duo_confirmed_at: claim.duoConfirmedAt,
     p_duo_invite_token: claim.duoInviteToken,
@@ -79,6 +85,7 @@ export async function claimEventSignup(
   if (!error) {
     return claim.usePass === "regular" && data?.use_pass === "none" ? SIGNUP_WITHOUT_PASS : null;
   }
+  if (isEventRegistrationClosed(error)) return SIGNUP_CLOSED;
   if (isEventFull(error)) return SIGNUP_FULL;
   if (isPassHeld(error)) return SIGNUP_PASS_HELD;
   // The function is applied by hand, so a deploy can land before it exists. Until then
@@ -106,6 +113,7 @@ async function writeWithoutCounting(supabase: SupabaseClient, claim: SignupClaim
     { onConflict: "event_id,user_id" },
   );
 
+  if (isEventRegistrationClosed(error)) return SIGNUP_CLOSED;
   if (error) throw error;
 
   return null;

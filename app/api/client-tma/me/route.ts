@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireClientTmaAuth } from "@/lib/client-tma/require-auth";
 import { loadCurrentTournamentContext } from "@/lib/client-bot/server";
+import { readLateEntryWindows } from "@/lib/events/late-entry-store";
 import { getUserSignupsWithEvents } from "@/lib/events/store";
 import { isUpcomingEvent } from "@/lib/events/types";
 import { countFreePasses, loadPassHolds } from "@/lib/free-entries/holds";
@@ -121,9 +122,10 @@ export async function GET(request: Request) {
     getUserSignupsWithEvents(auth.supabase, auth.user.id),
     loadPassHolds(auth.supabase, auth.user, now),
   ]);
+  const lateEntryWindows = await readLateEntryWindows(auth.supabase, history.map(({ event }) => event));
   const [active, past] = history.reduce<[typeof history, typeof history]>(
     (split, item) => {
-      split[isUpcomingEvent(item.event, now) ? 0 : 1].push(item);
+      split[isUpcomingEvent(item.event, now, lateEntryWindows[item.event.id] ?? null) ? 0 : 1].push(item);
       return split;
     },
     [[], []],

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { canRegisterForEvent } from "@/lib/events/late-entry-store";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getClientBot, sendToChats } from "@/lib/client-bot/broadcast";
 import { notifyClientUser } from "@/lib/client-bot/notify";
@@ -9,7 +11,7 @@ import {
   readSignupBan,
 } from "@/lib/client-bot/signup-ban";
 import { readSignupDebt } from "@/lib/debts/store";
-import { claimEventSignup, SIGNUP_FULL } from "@/lib/events/claim-signup";
+import { claimEventSignup, SIGNUP_CLOSED, SIGNUP_FULL } from "@/lib/events/claim-signup";
 import { cancelDuoPlusOne, duoAnswerMessage, duoCancelledMessage } from "@/lib/events/duo";
 import {
   buildRescheduleKeyboard,
@@ -19,7 +21,7 @@ import {
   type RescheduleOutcome,
 } from "@/lib/events/reschedule-notice";
 import { getEvent, getUserSignups } from "@/lib/events/store";
-import { isUpcomingEvent, type EventSignup, type TournamentEvent } from "@/lib/events/types";
+import { type EventSignup, type TournamentEvent } from "@/lib/events/types";
 import { announceWaitlistOffer, offerFreedSeats } from "@/lib/events/waitlist-offers";
 
 /** The tickets a moved game asks about: everyone holding a seat who is not yet sat down. */
@@ -257,6 +259,7 @@ async function answerFromQueue(
     userId: player.id,
   });
 
+  if (refused === SIGNUP_CLOSED) return { kind: "closed" };
   if (refused === SIGNUP_FULL) return { kind: "seat_gone" };
   if (refused) return { kind: "blocked", message: "Не получилось записать вас. Попробуйте в приложении." };
 
@@ -295,7 +298,7 @@ export async function answerRescheduleNotice(
   const signup = signups.find((row) => row.eventId === answer.eventId);
 
   if (!event || !signup) return { kind: "no_signup" };
-  if (!isUpcomingEvent(event, now)) return { kind: "closed" };
+  if (!(await canRegisterForEvent(supabase, event, now))) return { kind: "closed" };
 
   const player = { id: account.id, name: account.display_name ?? "Игрок клуба" };
 

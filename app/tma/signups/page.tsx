@@ -71,7 +71,7 @@ const TICKET_LABELS = {
 type EventOption = { id: string; signupsCount: number; startsAt: string; title: string };
 
 type SignupsResponse = {
-  event: { id: string; seatingOpen: boolean; startsAt: string; title: string } | null;
+  event: { id: string; registrationClosed?: boolean; seatingOpen: boolean; startsAt: string; title: string } | null;
   /** Tonight's game and every poster still ahead of it, nearest first. */
   events: EventOption[];
   /** Chairs per table tonight, from a server that predates the table formats. */
@@ -278,10 +278,13 @@ export default function TMASignupsPage() {
   // join a tournament nobody put them in.
   const canSeat = data?.event?.seatingOpen ?? false;
 
-  const notTonight = (
+  const seatingUnavailableMessage = data?.event?.registrationClosed
+    ? "Поздняя регистрация закрыта. Для ручной посадки нажмите «+» во вкладке «Игроки»."
+    : "Игра не сегодня — посадить за стол можно будет в день турнира.";
+  const seatingUnavailable = (
     <div className="tma-note tma-note--amber">
       <CalendarClock size={18} />
-      <span>Игра не сегодня — посадить за стол можно будет в день турнира.</span>
+      <span>{seatingUnavailableMessage}</span>
     </div>
   );
 
@@ -326,7 +329,7 @@ export default function TMASignupsPage() {
   // Somebody from the queue: their questionnaire first, then — once the desk sits them
   // down — the ticket and the chair.
   if (queueEntry) {
-    if (!queueSeatingOpen) {
+    if (!queueSeatingOpen || !canSeat) {
       return (
         <div className="tma-screen">
           <ScreenHeader back={{ label: "Заявки", onClick: closeQueueEntry }} title="Лист ожидания" />
@@ -368,7 +371,7 @@ export default function TMASignupsPage() {
               </button>
             </div>
           ) : (
-            notTonight
+            seatingUnavailable
           )}
         </div>
       );
@@ -402,7 +405,7 @@ export default function TMASignupsPage() {
   // One sign-up, opened: the questionnaire first, the seating plan when the admin is
   // ready to sit them down.
   if (opened) {
-    if (seatingOpen) {
+    if (seatingOpen && canSeat) {
       return (
         <div className="tma-screen">
           <ScreenHeader back={{ label: "К анкете", onClick: () => setSeatingOpen(false) }} title="Куда сажаем" />
@@ -474,7 +477,7 @@ export default function TMASignupsPage() {
             </button>
           </div>
         ) : (
-          notTonight
+          seatingUnavailable
         )}
       </div>
     );
@@ -520,7 +523,7 @@ export default function TMASignupsPage() {
           </span>
           {canSeat ? null : (
             <span className="text-sm text-[var(--tma-amber)]">
-              Игра не сегодня — список смотрим, за стол сажаем в день турнира.
+              {seatingUnavailableMessage}
             </span>
           )}
         </div>

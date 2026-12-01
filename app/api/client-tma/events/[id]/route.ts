@@ -14,6 +14,7 @@ import {
 import { buildDuoInviteLinks } from "@/lib/events/duo-invite-links";
 import { countFreePasses, loadPassHolds } from "@/lib/free-entries/holds";
 import { buildSignupBanMessage, isSignupBanned, readSignupBan } from "@/lib/client-bot/signup-ban";
+import { readLateEntryWindows } from "@/lib/events/late-entry-store";
 import { readClientLiveState } from "@/lib/client-tma/live-state";
 import { readSignupDebt } from "@/lib/debts/store";
 import { buildSeasonTopMessage } from "@/lib/events/signup-gates";
@@ -35,7 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   const now = new Date();
-  const [signupCounts, mySignups, invitation, passHolds, bannedUntil, debtMessage, live, pricing] = await Promise.all([
+  const [signupCounts, mySignups, invitation, passHolds, bannedUntil, debtMessage, live, lateEntryWindows, pricing] = await Promise.all([
     countActiveSignups(auth.supabase, [event.id]),
     getUserSignups(auth.supabase, auth.user.id),
     // Somebody may be waiting on this player to say they are coming as their +1.
@@ -56,6 +57,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           return null;
         })
       : null,
+    readLateEntryWindows(auth.supabase, [event]),
     readPlayerPricing(auth.supabase, {
       nickname: auth.user.display_name ?? "",
       telegramId: auth.user.telegram_id,
@@ -66,6 +68,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }),
   ]);
 
+  const lateEntryWindow = lateEntryWindows[event.id] ?? null;
   const mySignup = mySignups.find((signup) => signup.eventId === event.id) ?? null;
   const taken = signupCounts.get(event.id);
   // A game closed to the top of the rating says so to a player in it before they tap,
@@ -87,6 +90,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   return NextResponse.json({
     event: {
       ...event,
+      lateEntryWindow,
       // What the player already asked for, so the page can say it back to them —
       // including the partner on a "1+1" and whether they have answered yet.
       partnerConfirmed: Boolean(mySignup?.duoConfirmedAt),
@@ -115,7 +119,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       // the screen says so — the room reads full to everyone else, including the count
       // right beside it.
       waitlistOfferExpiresAt:
-        mySignup?.status === "waitlist" &&
+        lateEntryWindow?.open !== false && mySignup?.status === "waitlist" &&
         waitlistOfferIsLive(mySignup.waitlistOfferExpiresAt, now)
           ? mySignup.waitlistOfferExpiresAt
           : null,
@@ -154,6 +158,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     freeEntries: countFreePasses(auth.user, passHolds, event.id),
     profileSubmitted: Boolean(auth.user.profile_submitted_at),
     // The game being played tonight, or null when this poster has none to follow.
-    live,
+    live: live?.eventId && live.eventId !== event.id ? null : live,
   });
 }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ChevronRight, Pause } from "lucide-react";
+import { describeLateEntry, isLateEntryWindowOpen } from "@/lib/events/late-entry";
 import { formatClock, getLevelDuration } from "@/lib/timer/calculate";
 import type { LiveTournament } from "./use-live-tournament";
 
@@ -43,7 +44,11 @@ export function LiveTournamentCard({
   now?: Date;
   href?: string;
 }) {
-  const registrationLeft = formatRegistrationLeft(live.registrationClosesAt, now);
+  const registrationLeft = live.lateEntryStage
+    ? live.lateEntryWindow && isLateEntryWindowOpen(live.lateEntryWindow, now)
+      ? describeLateEntry(live.lateEntryStage, live.lateEntryWindow)
+      : null
+    : formatRegistrationLeft(live.registrationClosesAt, now);
   // Which level is on, so a new one turns the blinds over and sends light across the card.
   const levelKey = `${live.roundNumber}:${live.isBreak ? "break" : "play"}`;
   const levelSeconds = getLevelDuration(live.currentLevel);
@@ -130,7 +135,7 @@ export function LiveTournamentCard({
         <div className="flex flex-col gap-1 bg-club-surface px-4 py-3">
           {registrationLeft ? (
             <>
-              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-club-faint">Запись ещё</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-club-faint">{live.lateEntryStage ? "Поздний вход" : "Запись ещё"}</p>
               <p className="font-display text-[17px] font-semibold tabular-nums">{registrationLeft}</p>
             </>
           ) : (

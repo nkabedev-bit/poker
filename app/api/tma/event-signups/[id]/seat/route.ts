@@ -3,6 +3,7 @@ import { adjustFreeEntries } from "@/lib/free-entries/adjust";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { buildCardSession, normalizeCardCode } from "@/lib/cards/card-code";
 import { getFinancePrices } from "@/lib/finance/player-charge";
+import { readLateEntryWindows } from "@/lib/events/late-entry-store";
 import { isEventEntryWaived } from "@/lib/events/types";
 import { loadTournamentExtras } from "@/lib/tournament-extras";
 import {
@@ -43,7 +44,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: signup, error: signupError } = await auth.supabase
     .from("event_signups")
     .select(
-      "id, event_id, user_id, telegram_id, status, use_pass, ticket_type, client_bot_users!user_id(display_name, free_entries, gender), tournament_events(buy_in, free_entry_for_women)",
+      "id, event_id, user_id, telegram_id, status, use_pass, ticket_type, client_bot_users!user_id(display_name, free_entries, gender), tournament_events(buy_in, free_entry_for_women, late_entry_stage)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -82,7 +83,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const name = player?.display_name?.trim();
   const linkedEvent = (signup as Record<string, unknown>).tournament_events;
   const event = (Array.isArray(linkedEvent) ? linkedEvent[0] : linkedEvent) as
-    | { buy_in?: number; free_entry_for_women?: boolean }
+    | { buy_in?: number; free_entry_for_women?: boolean; late_entry_stage?: string | null }
     | undefined;
   // Queue seats are regular tickets. A pair that already holds its ticket keeps its own price.
   const signupTicket =
@@ -111,6 +112,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       })
       .eq("id", id);
     return NextResponse.json({ alreadySeated: true, player: alreadySeated });
+  }
+
+  if (event?.late_entry_stage) {
+    const eventId = String(signup.event_id);
+    const windows = await readLateEntryWindows(auth.supabase, [{ id: eventId, lateEntryStage: event.late_entry_stage }]);
+    if (!windows[eventId]?.open) {
+      return NextResponse.json({
+        error: "Поздняя регистрация закрыта. Чтобы посадить игрока, добавьте его через «+» во вкладке «Игроки».",
+      }, { status: 409 });
+    }
   }
 
   // Two people cannot be given one chair: the admin seats players one at a time, and

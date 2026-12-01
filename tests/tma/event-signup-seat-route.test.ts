@@ -132,6 +132,20 @@ describe("seating a player from the waitlist", () => {
     expect(mocks.adjustFreeEntries).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])("follows the stage window for a queue seat (open = %s)", async (open) => {
+    const { supabase } = supabaseSpy({ ...QUEUED, tournament_events: { late_entry_stage: "break:2" } });
+    supabase.rpc.mockResolvedValue({ data: { [QUEUED.event_id]: { estimatedAt: null, open } }, error: null });
+    mocks.requireTmaAuth.mockResolvedValue({ supabase });
+
+    const response = await seat({ seat: 3, table: 1 });
+
+    expect(response.status).toBe(open ? 200 : 409);
+    if (!open) {
+      expect((await response.json()).error).toContain("через «+»");
+      expect(mocks.appendTournamentPlayerWithRegistrationNumber).not.toHaveBeenCalled();
+    }
+  });
+
   // People come late, and the desk cannot tell who of those signed up is still coming.
   it("seats them on a regular ticket, in nobody's stead", async () => {
     const { supabase, writes } = supabaseSpy({ ...QUEUED, ticket_type: "duo" });
