@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import type { CSSProperties } from "react";
+import { formatBlindAmount } from "@/lib/timer/format-blind";
 import type { BlindLevel } from "@/lib/timer/types";
 
 type BlindsTableProps = {
@@ -17,14 +18,20 @@ export function BlindsTable({
 }: BlindsTableProps) {
   // Показываем колонку анте только если хотя бы у одного не-перерыв уровня анте > 0
   const hasAnte = levels.some((l) => !l.isBreak && (l.ante ?? 0) > 0);
-  // The type is sized so the longest number tonight fits its column: a structure that
-  // runs to 1000000 needs smaller figures than one that stops at 50000.
+  const rows = levels.map((level) => ({
+    ...level,
+    smallBlind: level.smallBlind == null ? "" : formatBlindAmount(level.smallBlind),
+    bigBlind: level.bigBlind == null ? "" : formatBlindAmount(level.bigBlind),
+    ante: level.ante ? formatBlindAmount(level.ante) : "-",
+  }));
+  // Size the table using the amounts players will see after formatting.
   const longestNumber = Math.max(
     1,
-    ...levels
+    ...rows
       .filter((level) => !level.isBreak)
-      .flatMap((level) => [level.smallBlind, level.bigBlind, hasAnte ? level.ante : null])
-      .map((value) => String(value ?? "").length),
+      .map(({ smallBlind, bigBlind, ante }) =>
+        Math.max(smallBlind.length, bigBlind.length, hasAnte ? ante.length : 0),
+      ),
   );
 
   return (
@@ -44,7 +51,7 @@ export function BlindsTable({
         {hasAnte && <span>Анте</span>}
       </div>
       <div className="public-level-list">
-        {levels.map((level, index) => (
+        {rows.map((level, index) => (
           <div
             className={clsx(
               "public-level-grid",
@@ -63,7 +70,7 @@ export function BlindsTable({
               <>
                 <span>{level.smallBlind}</span>
                 <span>{level.bigBlind}</span>
-                {hasAnte && <span>{level.ante || "-"}</span>}
+                {hasAnte && <span>{level.ante}</span>}
               </>
             )}
           </div>

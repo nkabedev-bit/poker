@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { TIMER_FONT_CLASSES } from "@/components/public/timer-fonts";
 import { formatClock, getLevelDuration } from "@/lib/timer/calculate";
+import { formatBlindAmount } from "@/lib/timer/format-blind";
 import type { BlindLevel, TimerState, TimerStatus } from "@/lib/timer/types";
 
 type TimerDisplayProps = {
@@ -22,8 +23,14 @@ const STATUS_LABELS: Record<TimerStatus, string> = {
   running: "Идёт",
 };
 
-function formatNumber(value: number | null | undefined) {
-  return value == null ? "—" : value.toLocaleString("ru-RU");
+function BlindAmount({ amount }: { amount: string }) {
+  if (!amount.endsWith("к")) return amount;
+
+  return (
+    <>
+      {amount.slice(0, -1)}<span className="tc__blind-unit">к</span>
+    </>
+  );
 }
 
 function formatBreakClock(totalSeconds: number | null) {
@@ -40,13 +47,16 @@ const BLIND_SIZES = [380, 380, 380, 340, 260, 210];
 function blindSize(values: string[]) {
   const digits = Math.max(...values.map((value) => value.replace(/\D/g, "").length));
   const preferredSize = BLIND_SIZES[digits] ?? 180;
-  const characters = values.reduce((total, value) => total + value.length, 0);
   const slashes = values.length - 1;
+  const textWidthInEm = values.reduce(
+    (width, value) => width + value.length * 0.46 - (value.endsWith("к") ? 0.1 : 0),
+    slashes * 0.25,
+  );
 
-  // The board leaves 1076 units inside the card and two 36-unit gaps per slash.
-  const availableWidth = 1076 - 72 * slashes;
-  const textWidthInEm = 0.46 * characters + 0.25 * slashes;
-  return Math.min(preferredSize, Math.floor(availableWidth / textWidthInEm));
+  // Use the full centre column, accounting for the board and card padding and the two gaps per slash.
+  const paddingAndGaps = 136 + 56 * slashes;
+  const availableWidth = `(var(--tc-width) - var(--u) * ${paddingAndGaps} - 2 * var(--tc-border))`;
+  return `min(calc(var(--u) * ${preferredSize}), calc(${availableWidth} / ${textWidthInEm.toFixed(2)}))`;
 }
 
 /**
@@ -70,9 +80,9 @@ export function TimerDisplay({
   const breakClock = formatBreakClock(secondsToBreak);
   const isBreak = Boolean(current?.isBreak);
   const isTicking = timerState.status === "running" || timerState.status === "break";
-  const smallBlind = formatNumber(current?.smallBlind);
-  const bigBlind = formatNumber(current?.bigBlind);
-  const ante = (current?.ante ?? 0) > 0 ? formatNumber(current?.ante) : null;
+  const smallBlind = formatBlindAmount(current?.smallBlind);
+  const bigBlind = formatBlindAmount(current?.bigBlind);
+  const ante = (current?.ante ?? 0) > 0 ? formatBlindAmount(current?.ante) : null;
   const blindValues = ante ? [smallBlind, bigBlind, ante] : [smallBlind, bigBlind];
 
   return (
@@ -117,19 +127,19 @@ export function TimerDisplay({
             <div className="tc__blinds-title">Блайнды</div>
             <div className="tc__blinds-row" style={{ "--blind-size": blindSize(blindValues) } as CSSProperties}>
               <div className="tc__blind">
-                <strong>{smallBlind}</strong>
+                <strong><BlindAmount amount={smallBlind} /></strong>
                 <span>Малый</span>
               </div>
               <span className="tc__slash">/</span>
               <div className="tc__blind">
-                <strong>{bigBlind}</strong>
+                <strong><BlindAmount amount={bigBlind} /></strong>
                 <span>Большой</span>
               </div>
               {ante ? (
                 <>
                   <span className="tc__slash">/</span>
                   <div className="tc__blind">
-                    <strong>{ante}</strong>
+                    <strong><BlindAmount amount={ante} /></strong>
                     <span>Анте</span>
                   </div>
                 </>
@@ -151,10 +161,12 @@ export function TimerDisplay({
         ) : (
           <>
             <strong className="tc__next-value">
-              {formatNumber(next.smallBlind)} / {formatNumber(next.bigBlind)}
+              <BlindAmount amount={formatBlindAmount(next.smallBlind)} />
+              {" / "}
+              <BlindAmount amount={formatBlindAmount(next.bigBlind)} />
             </strong>
             {(next.ante ?? 0) > 0 ? (
-              <span className="tc__next-ante">Анте {formatNumber(next.ante)}</span>
+              <span className="tc__next-ante">Анте <BlindAmount amount={formatBlindAmount(next.ante)} /></span>
             ) : null}
           </>
         )}

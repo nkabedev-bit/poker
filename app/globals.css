@@ -1664,7 +1664,7 @@ p {
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: clamp(160px, 15vw, 240px) minmax(0, 1fr) clamp(200px, 22vw, 460px);
+  grid-template-columns: clamp(124px, 10.5vw, 200px) minmax(0, 1fr) clamp(200px, 22vw, 460px);
   overflow: hidden;
 }
 
@@ -1683,6 +1683,7 @@ p {
   padding: 0 6px 4px;
   color: #e5e7eb;
   font-size: clamp(20px, 2vw, 32px);
+  font-size: clamp(16px, 14cqi, 32px);
   font-weight: 900;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1709,7 +1710,7 @@ p {
 
 .public-level-grid {
   display: grid;
-  /* The ante is as long as the big blind, so the three numbers share the row equally. */
+  /* The three amounts share the row equally. */
   grid-template-columns: 30px repeat(3, minmax(0, 1fr));
   gap: 3px;
   align-items: center;
@@ -1721,7 +1722,7 @@ p {
   color: #f3f4f6;
   /* A narrow panel shrinks the type until the longest number fits a third of the row. */
   font-size: 13px;
-  font-size: clamp(7px, calc((100cqi - 44px) / (var(--blind-digits, 6) * 2.15)), 13px);
+  font-size: clamp(5px, calc((100cqi - 44px) / (var(--blind-digits, 6) * 2.15)), 13px);
   font-weight: 800;
   text-align: center;
 }
@@ -1730,6 +1731,7 @@ p {
 .public-level-grid--no-ante {
   grid-template-columns: 42px 1fr 1fr;
   font-size: clamp(13px, 1.4vw, 17px);
+  font-size: clamp(5px, calc((100cqi - 48px) / (var(--blind-digits, 6) * 1.45)), clamp(13px, 1.4vw, 17px));
 }
 
 .public-level-header {
@@ -2612,14 +2614,14 @@ p {
 
   .public-tv-body {
     grid-template-columns:
-      clamp(130px, 15vw, 200px)
+      clamp(110px, 10.5vw, 160px)
       minmax(0, 1fr)
       clamp(190px, 23vw, 360px);
   }
 
   .public-blinds-panel h2 {
     padding-bottom: 2px;
-    font-size: clamp(16px, 1.8vw, 24px);
+    font-size: clamp(16px, 14cqi, 24px);
   }
 
   .public-level-stats {
@@ -2637,12 +2639,13 @@ p {
     min-height: clamp(18px, 3.1vh, 23px);
     margin-bottom: 1px;
     font-size: 12px;
-    font-size: clamp(7px, calc((100cqi - 44px) / (var(--blind-digits, 6) * 2.15)), 12px);
+    font-size: clamp(5px, calc((100cqi - 44px) / (var(--blind-digits, 6) * 2.15)), 12px);
   }
 
   .public-level-grid--no-ante {
     grid-template-columns: clamp(26px, 3.2vw, 36px) 1fr 1fr;
     font-size: clamp(11px, 1.35vw, 15px);
+    font-size: clamp(5px, calc((100cqi - 42px) / (var(--blind-digits, 6) * 1.45)), clamp(11px, 1.35vw, 15px));
   }
 
   .public-level-header {
@@ -4996,6 +4999,7 @@ p {
 
 .tc {
   --u: min(calc(100cqw / 1220), calc(100cqh / 992));
+  --tc-width: 100cqw;
   --tc-gold: #e3b04b;
   --tc-muted: #a89c8b;
   --tc-line: #2a1f17;
@@ -5021,6 +5025,7 @@ p {
 @supports not (width: 1cqw) {
   .tc {
     --u: min(calc(62vw / 1220), calc(88vh / 992));
+    --tc-width: calc(var(--u) * 1220);
   }
 }
 
@@ -5115,7 +5120,7 @@ p {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--u) * 36);
+  gap: calc(var(--u) * 28);
 }
 
 .tc__blind {
@@ -5127,14 +5132,14 @@ p {
 .tc__blind strong {
   color: #fff;
   font-family: var(--font-timer-digits), sans-serif;
-  font-size: calc(var(--u) * var(--blind-size));
+  font-size: var(--blind-size);
   font-variant-numeric: tabular-nums;
   font-weight: 400;
   line-height: 0.9;
   white-space: nowrap;
 }
 
-.tc__blind span {
+.tc__blind > span {
   color: var(--tc-muted);
   font-size: calc(var(--u) * 20);
   font-weight: 700;
@@ -5142,11 +5147,18 @@ p {
   text-transform: uppercase;
 }
 
+.tc__blind-unit {
+  font-family: var(--font-timer-text), sans-serif;
+  font-size: 0.55em;
+  font-weight: 800;
+  text-transform: none;
+}
+
 .tc__slash {
   padding-bottom: calc(var(--u) * 28);
   color: var(--tc-gold);
   font-family: var(--font-timer-digits), sans-serif;
-  font-size: calc(var(--u) * var(--blind-size) * 0.6);
+  font-size: calc(var(--blind-size) * 0.6);
   line-height: 0.9;
 }
 
@@ -5257,4 +5269,8 @@ p {
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+}
+
+.tc__next-ante .tc__blind-unit {
+  font-size: 1em;
 }
