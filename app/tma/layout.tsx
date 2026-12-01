@@ -83,7 +83,7 @@ const FRAME_COLORS = { background: "#0e0f11", bar: "#1b1c1f" } as const;
  * the broadcast from "Ещё" — keeps its tab lit, so the admin always knows where they are.
  */
 const TABS = [
-  { href: "/tma/players", icon: <Users size={22} />, label: "Зал", match: ["/players", "/signups"] },
+  { href: "/tma/players", icon: <Users size={22} />, label: "Зал", match: ["/players", "/signups", "/chips"] },
   { href: "/tma/eliminations", icon: <Skull size={22} />, label: "Вылеты", match: ["/eliminations"] },
   { href: "/tma/cards", icon: <CreditCard size={22} />, label: "Касса", match: ["/cards"] },
   { href: "/tma/control", icon: <Clock size={22} />, label: "Турнир", match: ["/control"] },
@@ -94,7 +94,7 @@ const TABS = [
  * The screens worked during play carry the clock on top. The tournament screen shows it
  * large itself, and the posters and the bot have nothing to do with the running game.
  */
-const CLOCK_SCREENS = ["/players", "/signups", "/eliminations", "/cards"];
+const CLOCK_SCREENS = ["/players", "/signups", "/eliminations", "/cards", "/chips"];
 
 /** Long enough to read the seat, short enough that a silent client is not a dead end. */
 const SEATED_ALERT_TIMEOUT_MS = 10_000;
