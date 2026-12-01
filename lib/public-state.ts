@@ -191,7 +191,11 @@ export async function loadPublicState(
   // The board shows what each player has earned by turning up, so the count of their
   // past evenings travels with them. Read here rather than stored on the roster: a
   // corrected game should change the badge the same night.
-  let players = merged.players;
+  let players = merged.players.map((player) => {
+    const publicPlayer = { ...player };
+    delete publicPlayer.entryWaived;
+    return publicPlayer;
+  });
   if (players.length > 0) {
     try {
       const games = await countGamesByNickname(

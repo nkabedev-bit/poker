@@ -54,6 +54,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     const event = await saveEvent(auth.supabase, {
       ...toEventDraft({ ...parsed.data, posterUrl }),
+      freeEntryForWomen: body.freeEntryForWomen === undefined
+        ? existing.freeEntryForWomen
+        : parsed.data.freeEntryForWomen,
       id,
     });
 

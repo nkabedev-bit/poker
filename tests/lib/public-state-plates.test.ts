@@ -36,6 +36,7 @@ vi.mock("@/lib/players/plate-store", () => {
 
 const PLAYERS = ["Chura", "Newbie", "Seller", "Vera"].map((name, index) => ({
   bountyCount: 0,
+  ...(name === "Vera" ? { entryWaived: true } : {}),
   id: `p${index}`,
   name,
   rebuys: 0,
@@ -100,5 +101,6 @@ describe("loadPublicState — the plates players picked", () => {
       Seller: { color: null, form: "apc" },
       Vera: null,
     });
+    expect(state?.extras.players.find((player) => player.name === "Vera")).not.toHaveProperty("entryWaived");
   });
 });
