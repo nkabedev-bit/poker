@@ -44,10 +44,10 @@ describe("getBreakNumber", () => {
 });
 
 describe("getBreakChipRemovalNotice", () => {
-  it("announces the chips that leave the tables on each break", () => {
-    expect(getBreakChipRemovalNotice(levels, 2)).toBe("ВЫВОД ФИШЕК НОМИНАЛОМ 5");
-    expect(getBreakChipRemovalNotice(levels, 4)).toBe("ВЫВОД ФИШЕК НОМИНАЛОМ 25 И 50");
-    expect(getBreakChipRemovalNotice(levels, 6)).toBe("ВЫВОД ФИШЕК НОМИНАЛОМ 100");
+  it("announces the chip exchange without denominations on the first three breaks", () => {
+    expect(getBreakChipRemovalNotice(levels, 2)).toBe("Обмен фишек");
+    expect(getBreakChipRemovalNotice(levels, 4)).toBe("Обмен фишек");
+    expect(getBreakChipRemovalNotice(levels, 6)).toBe("Обмен фишек");
   });
 
   it("stays quiet on a fourth break, when nothing is left to take off", () => {

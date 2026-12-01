@@ -116,10 +116,13 @@ async function updateTimerState(values: Record<string, unknown>) {
 }
 
 async function saveSheetsSessionStart(startedAt: Date) {
-  if (!hasPublicEnv()) return;
+  if (!hasPublicEnv()) {
+    await saveDemoExtras({ chipCount: null });
+    return;
+  }
 
   await saveTournamentExtras(
-    { settings: { sheetsSessionStartedAt: startedAt.toISOString() } },
+    { chipCount: null, settings: { sheetsSessionStartedAt: startedAt.toISOString() } },
     "/admin/timer",
   );
 }

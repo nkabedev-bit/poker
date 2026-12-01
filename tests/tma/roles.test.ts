@@ -22,6 +22,7 @@ describe("readRole", () => {
 describe("canOpenScreen", () => {
   it("opens the room, the sign-ups and the knockouts to a dealer", () => {
     expect(canOpenScreen("dealer", "/tma/players")).toBe(true);
+    expect(canOpenScreen("dealer", "/tma/chips")).toBe(true);
     expect(canOpenScreen("dealer", "/tma/signups")).toBe(true);
     expect(canOpenScreen("dealer", "/tma/eliminations")).toBe(true);
   });

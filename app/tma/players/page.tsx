@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { ChipCountBanner } from "../chips/chip-count-banner";
 import { getTelegramWebApp, useTMA } from "../layout";
 import { useVisiblePolling } from "../use-visible-polling";
 import {
@@ -933,6 +934,8 @@ export default function TMAPlayersPage() {
         }
         title="Зал"
       />
+
+      <ChipCountBanner />
 
       <div className="tma-stats">
         <div className="tma-stat tma-stat--tile">

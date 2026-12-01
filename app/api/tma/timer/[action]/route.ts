@@ -203,6 +203,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
             auth.supabase,
             context,
             {
+              chipCount: null,
               settings: { sheetsSessionStartedAt: now.toISOString(), statsCountedAt: null },
               tableMerge: null,
             },

@@ -1262,3 +1262,141 @@
   background: var(--tma-accent, #2472c8);
   box-shadow: inset 0 0 0 2px var(--tma-accent-soft, #9ccbff);
 }
+
+/* ——— Chip count on a break (app/tma/chips) ——— */
+
+/* Over the room while a break is on: how far the count has got, and the way in. */
+.tma-chipcount-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(36, 114, 200, 0.22), rgba(36, 114, 200, 0.08));
+  box-shadow: inset 0 0 0 1px rgba(108, 178, 255, 0.4);
+}
+
+.tma-chipcount-banner__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tma-chipcount-banner__icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--tma-accent);
+  color: #ffffff;
+}
+
+.tma-chipcount-banner__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tma-chipcount-banner__title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.tma-chipcount-banner__sub {
+  font-size: 13px;
+  color: var(--tma-accent-soft);
+}
+
+.tma-chipcount-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.tma-chipcount-progress__fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--tma-green);
+}
+
+.tma-chipcount-tables {
+  display: flex;
+  gap: 6px;
+}
+
+.tma-chipcount-pill {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 9px;
+  background: var(--tma-surface-2);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tma-chipcount-pill--done {
+  background: rgba(62, 207, 106, 0.16);
+  color: var(--tma-green);
+}
+
+.tma-chipcount-check {
+  margin-left: 4px;
+  color: var(--tma-green);
+}
+
+/* Nicknames whole, on two lines if they must: the dealer finds the player by name. */
+.tma-chipcount-name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.tma-chipcount-warn {
+  color: var(--tma-amber);
+}
+
+.tma-app .tma-chipcount-input {
+  width: 124px;
+  flex-shrink: 0;
+  border-color: transparent;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tma-app .tma-chipcount-input--warn {
+  border-color: var(--tma-amber);
+}
+
+.tma-chipcount-done {
+  color: var(--tma-green);
+}
+
+.tma-chipcount-figure {
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+.tma-chipcount-lead--done {
+  background: rgba(62, 207, 106, 0.16);
+  color: var(--tma-green);
+}
+
+.tma-chipcount-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+}

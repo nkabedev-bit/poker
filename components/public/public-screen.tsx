@@ -25,6 +25,7 @@ import {
 import { getProgressiveHeadPoints, isSideBountyPoints } from "@/lib/pts-rating";
 import type { BlindAlertSound, PublicTournamentState, TournamentFormat, TournamentPlayer } from "@/lib/timer/types";
 import { getBreakChipRemovalNotice } from "@/lib/timer/break-chip-removal";
+import { getPublicChipBankTotal } from "@/lib/timer/chip-bank";
 import { buildChipCountBoard, findNextPlayLevel } from "@/lib/timer/chip-count";
 import { buildModeRules, shouldShowModeRules } from "@/lib/timer/mode-rules";
 import { getFinalTableSize, readTableFormats } from "@/lib/tables/seating";
@@ -329,35 +330,7 @@ export function getPublicListedPlayers(players: TournamentPlayer[], tableNumber:
     );
 }
 
-export function getPublicChipBankTotal(state: PublicTournamentState) {
-  const totalReentries = state.extras.players.reduce((sum, player) => sum + (player.rebuys || 0), 0);
-  // Each "double" re-entry adds one extra starting stack on top of the stack
-  // already counted via rebuys (a double still counts as a single re-entry event).
-  const totalDoubleReentries = state.extras.players.reduce(
-    (sum, player) => sum + (player.doubleRebuys || 0),
-    0,
-  );
-  const totalAddonChips = state.extras.players.reduce(
-    (sum, player) =>
-      sum + (player.addonChipsTotal ?? (player.addons || 0) * state.extras.settings.addonChips),
-    0,
-  );
-  const totalBountyChips = state.extras.players.reduce(
-    (sum, player) => sum + (player.bountyChipsTotal || 0),
-    0,
-  );
-  const totalEarlySeatingBonusChips = state.extras.players.reduce(
-    (sum, player) => sum + (player.earlySeatingBonusChips ?? 0),
-    0,
-  );
-
-  return state.extras.players.length > 0
-    ? (state.extras.players.length + totalReentries + totalDoubleReentries) * state.tournament.startingStack
-      + totalAddonChips
-      + totalBountyChips
-      + totalEarlySeatingBonusChips
-    : state.tournament.startingStack;
-}
+export { getPublicChipBankTotal };
 
 /**
  * The average stack in play: every chip on the tables shared between the players still
@@ -802,8 +775,6 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
     () => state.blindLevels.filter((level) => !level.isBreak).length,
     [state.blindLevels],
   );
-  // On a break the whole board turns into one announcement: the dealers have to see
-  // which chips leave the tables from anywhere in the room.
   const breakChipNotice = useMemo(
     () => getBreakChipRemovalNotice(state.blindLevels, currentLevelIndex),
     [state.blindLevels, currentLevelIndex],

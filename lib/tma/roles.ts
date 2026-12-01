@@ -33,8 +33,8 @@ export function parseRoleWord(word: string | undefined): TmaRole | null {
 
 export const ROLE_LABELS: Record<TmaRole, string> = { dealer: "дилер", floor: "флор" };
 
-/** The room with its sign-ups, and the knockouts: all a dealer's evening needs. */
-const DEALER_SCREENS = ["/tma/players", "/tma/signups", "/tma/eliminations"];
+/** Screens a dealer uses to work the tables. */
+const DEALER_SCREENS = ["/tma/players", "/tma/signups", "/tma/eliminations", "/tma/chips"];
 
 export function canOpenScreen(role: TmaRole, pathname: string) {
   if (role === "floor") return true;
