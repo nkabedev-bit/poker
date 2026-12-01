@@ -40,7 +40,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     getUserSignups(auth.supabase, auth.user.id),
     // Somebody may be waiting on this player to say they are coming as their +1.
     findDuoInvitation(auth.supabase, { eventId: event.id, userId: auth.user.id }),
-    loadPassHolds(auth.supabase, auth.user.id),
+    loadPassHolds(auth.supabase, auth.user, now),
     // Said on the screen rather than only in answer to a tap: a player barred from
     // signing up should read why before they try, not after.
     readSignupBan(auth.supabase, auth.user.id),

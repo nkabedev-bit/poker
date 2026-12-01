@@ -13,14 +13,14 @@ import {
   readPartnerName,
   resolveDuoPartner,
 } from "@/lib/events/duo";
-import { claimEventSignup, SIGNUP_PASS_HELD } from "@/lib/events/claim-signup";
+import { claimEventSignup, SIGNUP_PASS_HELD, SIGNUP_WITHOUT_PASS } from "@/lib/events/claim-signup";
 import {
   formatEventDayLabel,
   holdsTicket,
   isCancellationClosed,
   isEventTicketType,
+  isEventEntryWaived,
   isUpcomingEvent,
-  isWomenEntryWaived,
   waitlistOfferIsLive,
 } from "@/lib/events/types";
 import { buildDuoInviteLinks } from "@/lib/events/duo-invite-links";
@@ -160,7 +160,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // own price. Whether the player still has one to give is asked below, once the room is
   // known to have a seat for them.
   const usePass =
-    ticketType === "regular" && !isWomenEntryWaived(event, auth.user.gender) ? requestedPass : "none";
+    ticketType === "regular" && !isEventEntryWaived(event, auth.user.gender) ? requestedPass : "none";
 
   const [counts, mySignups] = await Promise.all([
     countActiveSignups(auth.supabase, [event.id]),
@@ -272,7 +272,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const passes = countFreePasses(
       auth.user,
-      await loadPassHolds(auth.supabase, auth.user.id),
+      await loadPassHolds(auth.supabase, auth.user),
       event.id,
     );
 
@@ -392,7 +392,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     partnerName: partner.partner?.name ?? null,
     signedUp: true,
     ticketType,
-    usePass,
+    usePass: claim === SIGNUP_WITHOUT_PASS ? "none" : usePass,
   });
 }
 

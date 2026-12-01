@@ -26,7 +26,7 @@ import {
 const NOW = new Date("2026-11-03T12:00:00.000Z");
 
 function eventRow(id: string, startsAt: string, title: string, extra: Record<string, unknown> = {}) {
-  return { id, is_published: true, late_entry_until: null, starts_at: startsAt, title, ...extra };
+  return { buy_in: 1500, id, is_published: true, late_entry_until: null, starts_at: startsAt, title, ...extra };
 }
 
 /** Answers the account read and the sign-ups read with what is given. */
@@ -139,6 +139,21 @@ describe("offerPassForNextSignup", () => {
     const supabase = supabaseWith({
       signups: [
         eventRow("event-side", "2026-11-04T16:00:00.000Z", "Сайд", { free_pass_excluded: true }),
+        eventRow("event-sat", "2026-11-07T16:00:00.000Z", "Суббота"),
+      ],
+    });
+
+    await offerPassForNextSignup(supabase, { accountId: "user-1" }, NOW);
+
+    expect(mocks.sendMessage.mock.calls[0][1]).toContain("«Суббота»");
+  });
+
+  it("offers a pass for the next paid entry after a freeroll and a free entry for women", async () => {
+    const supabase = supabaseWith({
+      account: { chat_id: 777, free_entries: 1, gender: "female", id: "user-1" },
+      signups: [
+        eventRow("event-free", "2026-11-04T16:00:00.000Z", "Фриролл", { buy_in: 0 }),
+        eventRow("event-thu", "2026-11-05T16:00:00.000Z", "Четверг", { free_entry_for_women: true }),
         eventRow("event-sat", "2026-11-07T16:00:00.000Z", "Суббота"),
       ],
     });

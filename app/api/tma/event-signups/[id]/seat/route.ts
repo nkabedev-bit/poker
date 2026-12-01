@@ -3,7 +3,7 @@ import { adjustFreeEntries } from "@/lib/free-entries/adjust";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { buildCardSession, normalizeCardCode } from "@/lib/cards/card-code";
 import { getFinancePrices } from "@/lib/finance/player-charge";
-import { isWomenEntryWaived } from "@/lib/events/types";
+import { isEventEntryWaived } from "@/lib/events/types";
 import { loadTournamentExtras } from "@/lib/tournament-extras";
 import {
   appendTournamentPlayerWithRegistrationNumber,
@@ -43,7 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: signup, error: signupError } = await auth.supabase
     .from("event_signups")
     .select(
-      "id, event_id, user_id, telegram_id, status, use_pass, ticket_type, client_bot_users!user_id(display_name, free_entries, gender), tournament_events(free_entry_for_women)",
+      "id, event_id, user_id, telegram_id, status, use_pass, ticket_type, client_bot_users!user_id(display_name, free_entries, gender), tournament_events(buy_in, free_entry_for_women)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -82,10 +82,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const name = player?.display_name?.trim();
   const linkedEvent = (signup as Record<string, unknown>).tournament_events;
   const event = (Array.isArray(linkedEvent) ? linkedEvent[0] : linkedEvent) as
-    | { free_entry_for_women?: boolean }
+    | { buy_in?: number; free_entry_for_women?: boolean }
     | undefined;
-  const entryWaived = isWomenEntryWaived(
-    { freeEntryForWomen: event?.free_entry_for_women === true },
+  // Queue seats are regular tickets. A pair that already holds its ticket keeps its own price.
+  const signupTicket =
+    signupStatus === "waitlist" ? "regular" : (signup as { ticket_type?: unknown }).ticket_type;
+  const duoTicket = signupTicket === "duo" || signupTicket === "duo_plus_one";
+  const entryWaived = isEventEntryWaived(
+    { buyIn: duoTicket ? undefined : event?.buy_in, freeEntryForWomen: event?.free_entry_for_women === true },
     player?.gender,
   );
 
@@ -103,7 +107,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .from("event_signups")
       .update({
         status: "seated",
-        ...(alreadySeated.entryWaived || alreadySeated.statusGames === 0 ? { use_pass: "none" } : {}),
+        ...(entryWaived || alreadySeated.entryWaived || alreadySeated.statusGames === 0 ? { use_pass: "none" } : {}),
       })
       .eq("id", id);
     return NextResponse.json({ alreadySeated: true, player: alreadySeated });
@@ -129,16 +133,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // only if they still hold one.
   const requestedPass = (signup as { use_pass?: unknown }).use_pass;
   const reservedPass =
-    !entryWaived && requestedPass === "regular" && Number(player?.free_entries ?? 0) > 0
+    !duoTicket && !entryWaived && requestedPass === "regular" && Number(player?.free_entries ?? 0) > 0
       ? ("regular" as const)
       : null;
-  // Half a "1+1" is charged half its price, and only the sign-up may say so — the desk
-  // cannot hand out the discount on screen. A queue entry says what the player hoped for,
-  // not what they got: from the queue they are seated on a regular ticket, since nobody
-  // is coming in with them.
-  const signupTicket =
-    signupStatus === "waitlist" ? "regular" : (signup as { ticket_type?: unknown }).ticket_type;
-  const duoTicket = signupTicket === "duo" || signupTicket === "duo_plus_one";
 
   const playerDraft: TournamentPlayer = {
     accountId,

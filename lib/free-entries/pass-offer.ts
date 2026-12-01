@@ -7,7 +7,7 @@ import {
   formatEventDayLabel,
   formatEventTimeLabel,
   isEventOpenForSeating,
-  isWomenEntryWaived,
+  isEventEntryWaived,
   mapEventRow,
   type TournamentEvent,
 } from "@/lib/events/types";
@@ -72,7 +72,7 @@ async function findNextPaidSignup(
 ): Promise<TournamentEvent | null> {
   const { data, error } = await supabase
     .from("event_signups")
-    .select("tournament_events(id, title, starts_at, late_entry_until, is_published, free_pass_excluded, free_entry_for_women)")
+    .select("tournament_events(id, title, starts_at, late_entry_until, is_published, buy_in, free_pass_excluded, free_entry_for_women)")
     .eq("user_id", account.id)
     .eq("status", "signed_up")
     .eq("ticket_type", "regular")
@@ -91,7 +91,7 @@ async function findNextPaidSignup(
     const event = mapEventRow(eventRow);
     // A side event at a set price takes no pass, so offering one there would only be refused.
     return event.isPublished && !event.freePassExcluded &&
-      !isWomenEntryWaived(event, account.gender) && isEventOpenForSeating(event, now)
+      !isEventEntryWaived(event, account.gender) && isEventOpenForSeating(event, now)
       ? [event]
       : [];
   });
@@ -140,7 +140,7 @@ export async function offerPassForNextSignup(
     const chatId = Number(row?.chat_id);
     if (!row?.id || !Number.isFinite(chatId) || chatId === 0) return false;
 
-    const passes = countFreePasses(row, await loadPassHolds(supabase, row.id, now));
+    const passes = countFreePasses(row, await loadPassHolds(supabase, row, now));
     if (passes.regular <= 0) return false;
 
     const event = await findNextPaidSignup(supabase, row, now);

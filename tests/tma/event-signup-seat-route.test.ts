@@ -107,12 +107,15 @@ describe("seating a player from the waitlist", () => {
     );
   });
 
-  it("waives the entry at the desk and leaves any previously reserved pass unspent", async () => {
+  it.each([
+    { buy_in: 1250, free_entry_for_women: true, gender: "female" },
+    { buy_in: 0, free_entry_for_women: false, gender: "male" },
+  ])("seats a player with free entry and releases their pass (%j)", async ({ gender, ...event }) => {
     const { supabase, writes } = supabaseSpy({
       ...QUEUED,
-      client_bot_users: { display_name: "Agate", free_entries: 2, gender: "female" },
+      client_bot_users: { display_name: "Agate", free_entries: 2, gender },
       status: "signed_up",
-      tournament_events: { free_entry_for_women: true },
+      tournament_events: event,
       use_pass: "regular",
     });
     mocks.requireTmaAuth.mockResolvedValue({ supabase });

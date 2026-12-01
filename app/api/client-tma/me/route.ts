@@ -119,7 +119,7 @@ export async function GET(request: Request) {
 
   const [history, passHolds] = await Promise.all([
     getUserSignupsWithEvents(auth.supabase, auth.user.id),
-    loadPassHolds(auth.supabase, auth.user.id, now),
+    loadPassHolds(auth.supabase, auth.user, now),
   ]);
   const [active, past] = history.reduce<[typeof history, typeof history]>(
     (split, item) => {

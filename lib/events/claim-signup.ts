@@ -22,6 +22,9 @@ export const SIGNUP_FULL = "full" as const;
 /** The pass the player chose went to another of their games by the time the write landed. */
 export const SIGNUP_PASS_HELD = "pass_held" as const;
 
+/** The entry was already free by the time the write landed. */
+export const SIGNUP_WITHOUT_PASS = "without_pass" as const;
+
 function isMissingRpc(error: unknown) {
   if (!error || typeof error !== "object") return false;
 
@@ -53,14 +56,14 @@ function isPassHeld(error: unknown) {
  * The pass is counted there as well, under the player's row lock: two sign-ups sent
  * together with a single pass would otherwise both read it as free.
  *
- * Returns "full" when the room ran out, "pass_held" when the pass did, or null when the
- * write went through.
+ * Returns "full" or "pass_held" on refusal, "without_pass" when the write saved an
+ * already-free entry without the requested pass, and null when saved as requested.
  */
 export async function claimEventSignup(
   supabase: SupabaseClient,
   claim: SignupClaim,
-): Promise<typeof SIGNUP_FULL | typeof SIGNUP_PASS_HELD | null> {
-  const { error } = await supabase.rpc("claim_event_signup", {
+): Promise<typeof SIGNUP_FULL | typeof SIGNUP_PASS_HELD | typeof SIGNUP_WITHOUT_PASS | null> {
+  const { data, error } = await supabase.rpc("claim_event_signup", {
     p_duo_confirmed_at: claim.duoConfirmedAt,
     p_duo_invite_token: claim.duoInviteToken,
     p_duo_partner_name: claim.duoPartnerName,
@@ -73,7 +76,9 @@ export async function claimEventSignup(
     p_user_id: claim.userId,
   });
 
-  if (!error) return null;
+  if (!error) {
+    return claim.usePass === "regular" && data?.use_pass === "none" ? SIGNUP_WITHOUT_PASS : null;
+  }
   if (isEventFull(error)) return SIGNUP_FULL;
   if (isPassHeld(error)) return SIGNUP_PASS_HELD;
   // The function is applied by hand, so a deploy can land before it exists. Until then

@@ -241,6 +241,20 @@ describe("switchSignupPass", () => {
     expect(outcome).toMatchObject({ error: "pass_held", ok: false });
   });
 
+  it("refuses to attach a pass to an existing freeroll signup", async () => {
+    mocks.getEvent.mockResolvedValue({ ...THURSDAY, buyIn: 0 });
+
+    const outcome = await switchSignupPass(supabaseSpy().supabase, {
+      account: ACCOUNT,
+      eventId: "event-thu",
+      now: NOW,
+      usePass: "regular",
+    });
+
+    expect(outcome).toMatchObject({ error: "entry_waived", ok: false });
+    expect(mocks.claimEventSignup).not.toHaveBeenCalled();
+  });
+
   it("changes nothing when the ticket is already paid the way asked", async () => {
     mocks.getUserSignups.mockResolvedValue([signup({ usePass: "regular" })]);
     const { supabase, update } = supabaseSpy();

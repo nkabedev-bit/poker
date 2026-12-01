@@ -1,12 +1,12 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { claimEventSignup, SIGNUP_FULL, SIGNUP_PASS_HELD } from "@/lib/events/claim-signup";
+import { claimEventSignup, SIGNUP_FULL, SIGNUP_PASS_HELD, SIGNUP_WITHOUT_PASS } from "@/lib/events/claim-signup";
 import { getEvent, getUserSignups } from "@/lib/events/store";
 import {
   formatEventDayLabel,
   isEventOpenForSeating,
-  isWomenEntryWaived,
+  isEventEntryWaived,
   type FreePassChoice,
   type TournamentEvent,
 } from "@/lib/events/types";
@@ -76,7 +76,7 @@ export async function switchSignupPass(
     return refuse("closed", `«${event.title}» уже прошёл.`);
   }
 
-  if (usePass === "regular" && isWomenEntryWaived(event, account.gender)) {
+  if (usePass === "regular" && isEventEntryWaived(event, account.gender)) {
     return refuse("entry_waived", "Вход для вас бесплатный. Проходка не нужна.");
   }
 
@@ -101,7 +101,7 @@ export async function switchSignupPass(
     return refuse("pass_excluded", buildFreePassExcludedMessage(event.buyIn));
   }
 
-  const passes = countFreePasses(account, await loadPassHolds(supabase, account.id, now), eventId);
+  const passes = countFreePasses(account, await loadPassHolds(supabase, account, now), eventId);
 
   if (passes.regular <= 0) {
     const promised = passes.heldFor[0];
@@ -129,6 +129,10 @@ export async function switchSignupPass(
     usePass: "regular",
     userId: account.id,
   });
+
+  if (claim === SIGNUP_WITHOUT_PASS) {
+    return refuse("entry_waived", "Вход для вас бесплатный. Проходка не нужна.");
+  }
 
   if (claim === SIGNUP_PASS_HELD) {
     return refuse("pass_held", "Проходка уже закреплена за другой вашей записью.");

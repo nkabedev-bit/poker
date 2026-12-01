@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isEventOpenForSeating, mapEventRow } from "@/lib/events/types";
+import { isEventEntryWaived, isEventOpenForSeating, mapEventRow } from "@/lib/events/types";
 
 /** A pass written down against a game the player has not played yet. */
 export type PassHold = { eventId: string; startsAt: string; title: string };
@@ -24,13 +24,13 @@ const PASS_HOLDING_STATUSES = ["signed_up", "reserved"] as const;
  */
 export async function loadPassHolds(
   supabase: SupabaseClient,
-  userId: string,
+  account: { id: string; gender?: unknown },
   now: Date = new Date(),
 ): Promise<PassHold[]> {
   const { data, error } = await supabase
     .from("event_signups")
-    .select("use_pass, tournament_events(id, title, starts_at, late_entry_until)")
-    .eq("user_id", userId)
+    .select("use_pass, tournament_events(id, title, starts_at, late_entry_until, buy_in, free_entry_for_women)")
+    .eq("user_id", account.id)
     .in("status", PASS_HOLDING_STATUSES)
     .eq("use_pass", "regular");
 
@@ -47,7 +47,7 @@ export async function loadPassHolds(
       if (!eventRow) return [];
 
       const event = mapEventRow(eventRow);
-      if (!isEventOpenForSeating(event, now)) return [];
+      if (isEventEntryWaived(event, account.gender) || !isEventOpenForSeating(event, now)) return [];
 
       const hold: PassHold = {
         eventId: event.id,

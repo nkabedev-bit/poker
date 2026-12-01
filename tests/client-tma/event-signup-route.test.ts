@@ -190,10 +190,12 @@ function upsertSpy({
 
 function authWith({
   freeEntries = 0,
+  gender = null,
   profileSubmitted = true,
   supabase = upsertSpy().supabase,
 }: {
   freeEntries?: number;
+  gender?: "female" | "male" | null;
   profileSubmitted?: boolean;
   supabase?: unknown;
 } = {}) {
@@ -202,6 +204,7 @@ function authWith({
     user: {
       display_name: "Ace High",
       free_entries: freeEntries,
+      gender,
       id: "account-host",
       profile_submitted_at: profileSubmitted ? "2026-08-01T00:00:00.000Z" : null,
       telegram_id: 555,
@@ -369,6 +372,26 @@ describe("client sign-up route", () => {
     expect(await response.json()).toMatchObject({ usePass: "regular" });
     expect(upsert).toHaveBeenCalledWith(
       expect.objectContaining({ use_pass: "regular" }),
+      { onConflict: "event_id,user_id" },
+    );
+  });
+
+  it.each([
+    { buyIn: 0, freeEntryForWomen: false, gender: "male" },
+    { buyIn: 1500, freeEntryForWomen: true, gender: "female" },
+  ] as const)("saves a free signup without attaching a requested pass (%j)", async ({
+    buyIn, freeEntryForWomen, gender,
+  }) => {
+    const { supabase, upsert } = upsertSpy();
+    mocks.getEvent.mockResolvedValue({ ...FUTURE_EVENT, buyIn, freeEntryForWomen });
+    mocks.requireClientTmaAuth.mockResolvedValue(authWith({ freeEntries: 2, gender, supabase }));
+
+    const response = await postSignup({ usePass: "regular" });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ signedUp: true, usePass: "none" });
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ use_pass: "none" }),
       { onConflict: "event_id,user_id" },
     );
   });

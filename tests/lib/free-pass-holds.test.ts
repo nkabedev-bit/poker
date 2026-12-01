@@ -27,7 +27,7 @@ function supabaseReturning(rows: Array<Record<string, unknown>>) {
 }
 
 function signupFor(event: Record<string, unknown>, pass = "regular") {
-  return { tournament_events: { late_entry_until: null, ...event }, use_pass: pass };
+  return { tournament_events: { buy_in: 1500, late_entry_until: null, ...event }, use_pass: pass };
 }
 
 describe("countFreePasses", () => {
@@ -66,7 +66,7 @@ describe("loadPassHolds", () => {
       signupFor({ id: "event-phoenix", starts_at: "2026-09-15T16:00:00.000Z", title: "Phoenix" }),
     ]);
 
-    const holds = await loadPassHolds(supabase, "account-1", NOW);
+    const holds = await loadPassHolds(supabase, { id: "account-1" }, NOW);
 
     expect(holds.map((item) => item.title)).toEqual(["Phoenix", "Mystery Bounty"]);
     expect(holds[1]).toEqual({
@@ -76,13 +76,26 @@ describe("loadPassHolds", () => {
     });
   });
 
+  it("ignores passes marked on entries that became free", async () => {
+    const starts_at = "2026-09-15T16:00:00.000Z";
+    const supabase = supabaseReturning([
+      signupFor({ id: "event-free", starts_at, title: "Freeroll", buy_in: 0 }),
+      signupFor({ id: "event-promo", starts_at, title: "Promo", free_entry_for_women: true }),
+      signupFor({ id: "event-paid", starts_at, title: "Paid" }),
+    ]);
+
+    const holds = await loadPassHolds(supabase, { id: "account-1", gender: "female" }, NOW);
+
+    expect(holds.map((item) => item.title)).toEqual(["Paid"]);
+  });
+
   // The night ending without the player gives the pass back, with nobody returning it.
   it("lets go of a pass once its evening is over", async () => {
     const supabase = supabaseReturning([
       signupFor({ id: "event-freeroll", starts_at: "2026-09-13T16:00:00.000Z", title: "Freeroll" }),
     ]);
 
-    const holds = await loadPassHolds(supabase, "account-1", NOW);
+    const holds = await loadPassHolds(supabase, { id: "account-1" }, NOW);
 
     expect(holds).toEqual([]);
   });
@@ -98,7 +111,7 @@ describe("loadPassHolds", () => {
       }),
     ]);
 
-    const holds = await loadPassHolds(supabase, "account-1", NOW);
+    const holds = await loadPassHolds(supabase, { id: "account-1" }, NOW);
 
     expect(holds).toHaveLength(1);
   });

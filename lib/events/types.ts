@@ -41,6 +41,14 @@ export function isWomenEntryWaived(event: Pick<TournamentEvent, "freeEntryForWom
   return event.freeEntryForWomen === true && gender === "female";
 }
 
+/** Whether the regular entry is already free at this event. */
+export function isEventEntryWaived(
+  event: Pick<TournamentEvent, "freeEntryForWomen"> & { buyIn?: number },
+  gender: unknown,
+) {
+  return event.buyIn === 0 || isWomenEntryWaived(event, gender);
+}
+
 export type EventSignupStatus =
   | "signed_up"
   | "cancelled"
