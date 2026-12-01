@@ -164,7 +164,7 @@ beforeEach(() => {
 });
 
 describe("syncFreeEntryBalanceSheet", () => {
-  it("writes positive balances and clears the old rows after a balance reaches zero", async () => {
+  it("sorts positive balances descending and clears the old rows after a balance reaches zero", async () => {
     process.env.GOOGLE_FINANCE_SHEET_ID = "finance-id";
     const balanceTab = { properties: {
       title: "Баланс проходок", sheetId: 123, gridProperties: { rowCount: 1000 },
@@ -177,6 +177,7 @@ describe("syncFreeEntryBalanceSheet", () => {
       { display_name: "Маяк", free_entries: 2 },
       { display_name: "Айс", free_entries: 1 },
       { display_name: "Вега", free_entries: 0 },
+      { display_name: "Кит", free_entries: 2 },
     ];
     const range = async () => ({ data: players.filter((player) => player.free_entries > 0) });
     const gt = vi.fn(() => ({ order: () => ({ range }) }));
@@ -194,8 +195,8 @@ describe("syncFreeEntryBalanceSheet", () => {
         cell.userEnteredValue?.stringValue ?? cell.userEnteredValue?.numberValue,
       ));
     expect(gt).toHaveBeenCalledWith("free_entries", 0);
-    expect(cellValues(updates[0])).toEqual([["Ник", "Кол-во проходок"], ["Айс", 1], ["Маяк", 2]]);
-    expect(cellValues(updates[1])).toEqual([["Ник", "Кол-во проходок"], ["Маяк", 2]]);
+    expect(cellValues(updates[0])).toEqual([["Ник", "Кол-во проходок"], ["Кит", 2], ["Маяк", 2], ["Айс", 1]]);
+    expect(cellValues(updates[1])).toEqual([["Ник", "Кол-во проходок"], ["Кит", 2], ["Маяк", 2]]);
     expect(updates[1]).toMatchObject({
       fields: "userEnteredValue",
       range: { sheetId: 123, endRowIndex: 1000, endColumnIndex: 2 },

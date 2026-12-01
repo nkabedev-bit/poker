@@ -1308,7 +1308,9 @@ export async function syncFreeEntryBalanceSheet(supabase: SupabaseClient) {
 
     if (data.length < pageSize) break;
   }
-  balances.sort(([left], [right]) => left.localeCompare(right, "ru"));
+  balances.sort(([leftName, leftBalance], [rightName, rightBalance]) =>
+    rightBalance - leftBalance || leftName.localeCompare(rightName, "ru"),
+  );
 
   const auth = await getAuth();
   const sheets = google.sheets({ version: "v4", auth });
