@@ -5134,8 +5134,7 @@ p {
   white-space: nowrap;
 }
 
-.tc__blind span,
-.tc__ante span {
+.tc__blind span {
   color: var(--tc-muted);
   font-size: calc(var(--u) * 20);
   font-weight: 700;
@@ -5149,21 +5148,6 @@ p {
   font-family: var(--font-timer-digits), sans-serif;
   font-size: calc(var(--u) * var(--blind-size) * 0.6);
   line-height: 0.9;
-}
-
-.tc__ante {
-  display: flex;
-  align-items: baseline;
-  gap: calc(var(--u) * 14);
-  margin-top: calc(var(--u) * 10);
-}
-
-.tc__ante strong {
-  color: var(--tc-gold);
-  font-family: var(--font-timer-digits), sans-serif;
-  font-size: calc(var(--u) * 64);
-  font-weight: 400;
-  line-height: 1;
 }
 
 .tc__break-title {

@@ -35,25 +35,18 @@ function formatBreakClock(totalSeconds: number | null) {
   return hours > 0 ? `${hours}:${minutes}:${seconds}` : `${minutes}:${seconds}`;
 }
 
-/** The blinds give up this much height when the ante shares their card. */
-const ANTE_ROOM = 0.88;
+const BLIND_SIZES = [380, 380, 380, 340, 260, 210];
 
-function countDigits(text: string) {
-  return text.replace(/\D/g, "").length;
-}
+function blindSize(values: string[]) {
+  const digits = Math.max(...values.map((value) => value.replace(/\D/g, "").length));
+  const preferredSize = BLIND_SIZES[digits] ?? 180;
+  const characters = values.reduce((total, value) => total + value.length, 0);
+  const slashes = values.length - 1;
 
-/**
- * How tall the blinds stand, in the board's units. The longer number of the pair decides:
- * both have to fit side by side across the card, five digits apiece included.
- */
-function blindSize(smallBlind: string, bigBlind: string) {
-  const digits = Math.max(countDigits(smallBlind), countDigits(bigBlind));
-  if (digits <= 2) return 380;
-  if (digits === 3) return 340;
-  // Thousands carry a space the drawing did not have, hence a step below it from here.
-  if (digits === 4) return 260;
-  if (digits === 5) return 210;
-  return 180;
+  // The board leaves 1076 units inside the card and two 36-unit gaps per slash.
+  const availableWidth = 1076 - 72 * slashes;
+  const textWidthInEm = 0.46 * characters + 0.25 * slashes;
+  return Math.min(preferredSize, Math.floor(availableWidth / textWidthInEm));
 }
 
 /**
@@ -80,6 +73,7 @@ export function TimerDisplay({
   const smallBlind = formatNumber(current?.smallBlind);
   const bigBlind = formatNumber(current?.bigBlind);
   const ante = (current?.ante ?? 0) > 0 ? formatNumber(current?.ante) : null;
+  const blindValues = ante ? [smallBlind, bigBlind, ante] : [smallBlind, bigBlind];
 
   return (
     <section className={`tc ${TIMER_FONT_CLASSES}`}>
@@ -121,7 +115,7 @@ export function TimerDisplay({
         ) : (
           <>
             <div className="tc__blinds-title">Блайнды</div>
-            <div className="tc__blinds-row" style={{ "--blind-size": blindSize(smallBlind, bigBlind) * (ante ? ANTE_ROOM : 1) } as CSSProperties}>
+            <div className="tc__blinds-row" style={{ "--blind-size": blindSize(blindValues) } as CSSProperties}>
               <div className="tc__blind">
                 <strong>{smallBlind}</strong>
                 <span>Малый</span>
@@ -131,13 +125,16 @@ export function TimerDisplay({
                 <strong>{bigBlind}</strong>
                 <span>Большой</span>
               </div>
+              {ante ? (
+                <>
+                  <span className="tc__slash">/</span>
+                  <div className="tc__blind">
+                    <strong>{ante}</strong>
+                    <span>Анте</span>
+                  </div>
+                </>
+              ) : null}
             </div>
-            {ante ? (
-              <div className="tc__ante">
-                <span>Анте</span>
-                <strong>{ante}</strong>
-              </div>
-            ) : null}
           </>
         )}
       </div>
