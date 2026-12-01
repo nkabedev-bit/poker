@@ -114,6 +114,17 @@ describe("filling in the questionnaire", () => {
     ]);
   });
 
+  it("saves the selected gender with the player account and the questionnaire", async () => {
+    const { supabase, writes } = supabaseSpy();
+    mocks.requireClientTmaAuth.mockResolvedValue({ supabase, user: NEWCOMER });
+
+    expect((await submit({ ...FORM, gender: "female" })).status).toBe(200);
+    expect(writes[0]).toMatchObject({
+      gender: "female",
+      pending_profile_answers: { gender: "female" },
+    });
+  });
+
   // A member who already has an account and answers "нет, я впервые" out of habit would
   // otherwise end up with two profiles under one name.
   it("refuses a nickname another account already holds", async () => {

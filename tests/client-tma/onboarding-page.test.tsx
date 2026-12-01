@@ -51,6 +51,7 @@ function fillRequiredFields() {
   fireEvent.change(screen.getByPlaceholderText("Ваш игровой ник"), { target: { value: "Ace High" } });
   fireEvent.change(screen.getByPlaceholderText("+7 900 000-00-00"), { target: { value: "89990000000" } });
   fireEvent.change(screen.getByPlaceholderText("ДД.ММ.ГГГГ"), { target: { value: "01011990" } });
+  fireEvent.change(screen.getByRole("combobox", { name: /пол/i }), { target: { value: "female" } });
   fireEvent.change(screen.getByPlaceholderText("Друзья, соцсети, реклама…"), {
     target: { value: "Друг" },
   });
@@ -94,7 +95,7 @@ describe("client mini-app: анкета новичка", () => {
     fireEvent.click(screen.getByRole("button", { name: "Сохранить анкету" }));
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/client"));
-    expect(sentProfile(fetchMock)).toMatchObject({ invitedBy: "" });
+    expect(sentProfile(fetchMock)).toMatchObject({ gender: "female", invitedBy: "" });
   });
 
   it("offers the club's members as the newcomer types and sends the one picked", async () => {

@@ -25,6 +25,16 @@ function event(overrides: Partial<EventCardData> = {}): EventCardData {
 }
 
 describe("EventCard", () => {
+  it("shows a personalized zero price on the featured poster and calendar rows", () => {
+    const poster = event({ buyIn: 1250, womenEntryWaived: true });
+    const { rerender } = render(<EventCard event={poster} featured />);
+
+    expect(screen.getByText("0 ₽")).toBeTruthy();
+
+    rerender(<EventCard event={poster} />);
+    expect(screen.getByText("Вход для вас · 0 ₽")).toBeTruthy();
+  });
+
   // Scrolling the afisha, a player decides by how full the evening already is — the size
   // of the room on its own tells them nothing.
   it("shows the seats taken out of the seats announced", () => {

@@ -113,6 +113,7 @@ describe("client bot", () => {
       "Согласие на уведомления",
       "Пользовательское соглашение",
       "Пригласил",
+      "Пол",
     ]);
 
     expect(
@@ -122,6 +123,7 @@ describe("client bot", () => {
           birthDate: "01.01.1990",
           discoverySource: "Друг",
           fullName: "Иван Петров",
+          gender: "male",
           nickname: "Ace High",
           notificationsConsent: false,
           phone: "+79990000000",
@@ -145,6 +147,7 @@ describe("client bot", () => {
       "Нет",
       "Согласен",
       "",
+      "Мужской",
     ]);
   });
 

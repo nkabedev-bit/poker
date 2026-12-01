@@ -107,6 +107,28 @@ describe("seating a player from the waitlist", () => {
     );
   });
 
+  it("waives the entry at the desk and leaves any previously reserved pass unspent", async () => {
+    const { supabase, writes } = supabaseSpy({
+      ...QUEUED,
+      client_bot_users: { display_name: "Agate", free_entries: 2, gender: "female" },
+      status: "signed_up",
+      tournament_events: { free_entry_for_women: true },
+      use_pass: "regular",
+    });
+    mocks.requireTmaAuth.mockResolvedValue({ supabase });
+
+    const response = await seat({ table: 1, seat: 1 });
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).player).toMatchObject({ entryWaived: true, freePass: null });
+    expect(writes).toContainEqual({
+      id: QUEUED.id,
+      table: "event_signups",
+      values: { status: "seated", use_pass: "none" },
+    });
+    expect(mocks.adjustFreeEntries).not.toHaveBeenCalled();
+  });
+
   // People come late, and the desk cannot tell who of those signed up is still coming.
   it("seats them on a regular ticket, in nobody's stead", async () => {
     const { supabase, writes } = supabaseSpy({ ...QUEUED, ticket_type: "duo" });

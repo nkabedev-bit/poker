@@ -11,6 +11,7 @@ const event = {
   buyIn: 1250,
   duoBuyIn: 2000,
   featuresText: "Ре-энтри до 6 уровня",
+  freeEntryForWomen: false,
   freePassExcluded: false,
   isPublished: true,
   lateEntryUntil: "2026-09-10T19:00:00.000Z",

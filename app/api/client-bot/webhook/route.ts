@@ -171,11 +171,11 @@ async function answerPassOffer(ctx: Context, answer: PassOfferAnswer) {
   const supabase = getAdminSupabase();
   const { data: account } = await supabase
     .from("client_bot_users")
-    .select("id, free_entries")
+    .select("id, free_entries, gender")
     .eq("telegram_id", telegramId)
     .maybeSingle();
 
-  const holder = account as { free_entries: number | null; id: string } | null;
+  const holder = account;
   let outcome = null;
   try {
     outcome = holder

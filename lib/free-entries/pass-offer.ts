@@ -7,12 +7,13 @@ import {
   formatEventDayLabel,
   formatEventTimeLabel,
   isEventOpenForSeating,
+  isWomenEntryWaived,
   mapEventRow,
   type TournamentEvent,
 } from "@/lib/events/types";
 import type { FreeEntryHolder } from "@/lib/free-entries/adjust";
 import { countFreePasses, loadPassHolds } from "@/lib/free-entries/holds";
-import type { PassSwitchOutcome } from "@/lib/free-entries/switch-pass";
+import type { PassSwitchAccount, PassSwitchOutcome } from "@/lib/free-entries/switch-pass";
 
 /** What the two buttons under the question send back: pass_offer:yes:<event id>. */
 const PASS_OFFER_PREFIX = "pass_offer";
@@ -66,13 +67,13 @@ export function passOfferAnswerText(answer: PassOfferAnswer, outcome: PassSwitch
  */
 async function findNextPaidSignup(
   supabase: SupabaseClient,
-  userId: string,
+  account: PassSwitchAccount,
   now: Date,
 ): Promise<TournamentEvent | null> {
   const { data, error } = await supabase
     .from("event_signups")
-    .select("tournament_events(id, title, starts_at, late_entry_until, is_published, free_pass_excluded)")
-    .eq("user_id", userId)
+    .select("tournament_events(id, title, starts_at, late_entry_until, is_published, free_pass_excluded, free_entry_for_women)")
+    .eq("user_id", account.id)
     .eq("status", "signed_up")
     .eq("ticket_type", "regular")
     .eq("use_pass", "none");
@@ -89,7 +90,8 @@ async function findNextPaidSignup(
 
     const event = mapEventRow(eventRow);
     // A side event at a set price takes no pass, so offering one there would only be refused.
-    return event.isPublished && !event.freePassExcluded && isEventOpenForSeating(event, now)
+    return event.isPublished && !event.freePassExcluded &&
+      !isWomenEntryWaived(event, account.gender) && isEventOpenForSeating(event, now)
       ? [event]
       : [];
   });
@@ -128,20 +130,20 @@ export async function offerPassForNextSignup(
 
     const { data: account, error } = await supabase
       .from("client_bot_users")
-      .select("id, chat_id, free_entries")
+      .select("id, chat_id, free_entries, gender")
       .eq(by.column, by.value)
       .maybeSingle();
 
     if (error) throw error;
 
-    const row = account as { chat_id?: unknown; free_entries?: number | null; id?: string } | null;
+    const row = account as (PassSwitchAccount & { chat_id?: unknown }) | null;
     const chatId = Number(row?.chat_id);
     if (!row?.id || !Number.isFinite(chatId) || chatId === 0) return false;
 
     const passes = countFreePasses(row, await loadPassHolds(supabase, row.id, now));
     if (passes.regular <= 0) return false;
 
-    const event = await findNextPaidSignup(supabase, row.id, now);
+    const event = await findNextPaidSignup(supabase, row, now);
     if (!event) return false;
 
     await bot.api.sendMessage(chatId, passOfferMessage(event), {

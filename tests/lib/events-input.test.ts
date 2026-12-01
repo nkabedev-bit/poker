@@ -69,6 +69,11 @@ describe("event input", () => {
     expect(toEventDraft(parse({ freePassExcluded: true })).freePassExcluded).toBe(true);
   });
 
+  it("only enables free entry for women when the poster checkbox is set", () => {
+    expect(toEventDraft(parse()).freeEntryForWomen).toBe(false);
+    expect(toEventDraft(parse({ freeEntryForWomen: true })).freeEntryForWomen).toBe(true);
+  });
+
   // Saving the poster again after its sign-ups opened must not be refused.
   it("keeps an opening hour that has already passed", () => {
     const draft = toEventDraft(
