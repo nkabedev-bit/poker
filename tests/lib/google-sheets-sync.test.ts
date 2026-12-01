@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { sheets_v4 } from "googleapis";
 import type { TournamentPlayer } from "@/lib/timer/types";
 
 type SheetsCall = { method: string; range?: string; ranges?: string[]; values?: unknown[][] };
@@ -53,11 +54,11 @@ const valuesApi = {
 };
 
 const spreadsheetsApi = {
-  batchUpdate: vi.fn(async () => {
+  batchUpdate: vi.fn(async (_params: sheets_v4.Params$Resource$Spreadsheets$Batchupdate) => {
     calls.push({ method: "spreadsheets.batchUpdate" });
     return { data: {} };
   }),
-  get: vi.fn(async () => {
+  get: vi.fn(async (): Promise<{ data: sheets_v4.Schema$Spreadsheet }> => {
     calls.push({ method: "spreadsheets.get" });
     return { data: { sheets: [{ properties: { title: SHEET } }] } };
   }),
@@ -76,6 +77,7 @@ const {
   buildFreeEntryGrantRow,
   getEliminationSheetName,
   syncFinanceSheetForTournament,
+  syncFreeEntryBalanceSheet,
   syncTournamentToSheets,
 } = await import("@/lib/google-sheets");
 
@@ -159,6 +161,46 @@ beforeEach(() => {
   process.env.GOOGLE_SHEET_ID = "sheet-id";
   delete process.env.GOOGLE_FINANCE_SHEET_ID;
   process.env.GOOGLE_SERVICE_ACCOUNT_KEY = JSON.stringify({ client_email: "a@b.c", private_key: "k" });
+});
+
+describe("syncFreeEntryBalanceSheet", () => {
+  it("writes positive balances and clears the old rows after a balance reaches zero", async () => {
+    process.env.GOOGLE_FINANCE_SHEET_ID = "finance-id";
+    const balanceTab = { properties: {
+      title: "Баланс проходок", sheetId: 123, gridProperties: { rowCount: 1000 },
+    } };
+    spreadsheetsApi.get
+      .mockResolvedValueOnce({ data: { sheets: [balanceTab] } })
+      .mockResolvedValueOnce({ data: { sheets: [balanceTab] } });
+
+    const players = [
+      { display_name: "Маяк", free_entries: 2 },
+      { display_name: "Айс", free_entries: 1 },
+      { display_name: "Вега", free_entries: 0 },
+    ];
+    const range = async () => ({ data: players.filter((player) => player.free_entries > 0) });
+    const gt = vi.fn(() => ({ order: () => ({ range }) }));
+    const supabase = { from: () => ({ select: () => ({ gt }) }) } as unknown as SupabaseClient;
+
+    await syncFreeEntryBalanceSheet(supabase);
+    players[1].free_entries = 0;
+    await syncFreeEntryBalanceSheet(supabase);
+
+    const updates = spreadsheetsApi.batchUpdate.mock.calls.map(([params]) =>
+      params.requestBody?.requests?.[0]?.updateCells,
+    );
+    const cellValues = (update: (typeof updates)[number]) =>
+      update?.rows?.map((row) => row.values?.map((cell) =>
+        cell.userEnteredValue?.stringValue ?? cell.userEnteredValue?.numberValue,
+      ));
+    expect(gt).toHaveBeenCalledWith("free_entries", 0);
+    expect(cellValues(updates[0])).toEqual([["Ник", "Кол-во проходок"], ["Айс", 1], ["Маяк", 2]]);
+    expect(cellValues(updates[1])).toEqual([["Ник", "Кол-во проходок"], ["Маяк", 2]]);
+    expect(updates[1]).toMatchObject({
+      fields: "userEnteredValue",
+      range: { sheetId: 123, endRowIndex: 1000, endColumnIndex: 2 },
+    });
+  });
 });
 
 describe("syncTournamentToSheets write budget", () => {

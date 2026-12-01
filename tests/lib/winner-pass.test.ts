@@ -6,11 +6,15 @@ const mocks = vi.hoisted(() => ({
   adjustFreeEntries: vi.fn(),
   appendFreeEntryGrant: vi.fn(),
   notifyClientUser: vi.fn(),
+  syncFreeEntryBalanceSheet: vi.fn(),
 }));
 
 vi.mock("@/lib/free-entries/adjust", () => ({ adjustFreeEntries: mocks.adjustFreeEntries }));
 vi.mock("@/lib/client-bot/notify", () => ({ notifyClientUser: mocks.notifyClientUser }));
-vi.mock("@/lib/google-sheets", () => ({ appendFreeEntryGrant: mocks.appendFreeEntryGrant }));
+vi.mock("@/lib/google-sheets", () => ({
+  appendFreeEntryGrant: mocks.appendFreeEntryGrant,
+  syncFreeEntryBalanceSheet: mocks.syncFreeEntryBalanceSheet,
+}));
 
 function player(id: string, overrides: Partial<TournamentPlayer> = {}): TournamentPlayer {
   return {
@@ -95,5 +99,30 @@ describe("grantWinnerPass", () => {
     await grantWinnerPass(supabase, [player("a", { accountId: "acc-1", finishPlace: 1 })]);
 
     expect(mocks.notifyClientUser).not.toHaveBeenCalled();
+  });
+});
+
+describe("finalizeTournamentPasses", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("refreshes balances after crediting the winner", async () => {
+    mocks.adjustFreeEntries.mockResolvedValue({ after: 1, before: 0 });
+    const { finalizeTournamentPasses } = await import("@/lib/free-entries/winner-pass");
+
+    await finalizeTournamentPasses(supabase, [player("a", { accountId: "acc-1", finishPlace: 1 })]);
+
+    expect(mocks.syncFreeEntryBalanceSheet).toHaveBeenCalledWith(supabase);
+    expect(mocks.syncFreeEntryBalanceSheet).toHaveBeenCalledAfter(mocks.adjustFreeEntries);
+  });
+
+  it("refreshes balances when the tournament ends without a winner", async () => {
+    const { finalizeTournamentPasses } = await import("@/lib/free-entries/winner-pass");
+
+    await finalizeTournamentPasses(supabase, [player("a")]);
+
+    expect(mocks.adjustFreeEntries).not.toHaveBeenCalled();
+    expect(mocks.syncFreeEntryBalanceSheet).toHaveBeenCalledWith(supabase);
   });
 });

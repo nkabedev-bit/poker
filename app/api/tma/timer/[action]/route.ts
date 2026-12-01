@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { grantWinnerPass } from "@/lib/free-entries/winner-pass";
+import { finalizeTournamentPasses } from "@/lib/free-entries/winner-pass";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
 import { getEffectiveTimerState, getLevelDuration } from "@/lib/timer/calculate";
@@ -307,7 +307,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
         // demand if this write never lands.
         if (stateData.status !== "finished") {
           const players = context.extras.players;
-          after(() => grantWinnerPass(auth.supabase, players));
+          after(() => finalizeTournamentPasses(auth.supabase, players));
 
           // After the response and swallowed on failure: a slow or rate-limited
           // spreadsheet must not hold up — or undo — the finish itself.

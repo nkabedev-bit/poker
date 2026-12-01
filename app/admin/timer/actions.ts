@@ -2,8 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { hasPublicEnv } from "@/lib/env";
+import { syncFreeEntryBalanceSheet } from "@/lib/google-sheets";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadDemoPublicState, saveDemoExtras, saveDemoTimerState, saveDemoTournamentSettings } from "@/lib/demo-overrides";
 import { getEffectiveTimerState } from "@/lib/timer/calculate";
@@ -279,5 +282,12 @@ export async function finishTournament() {
   const finished = await loadTournamentExtras(context.tournament.id);
 
   await saveTournamentExtras(getFinishTournamentExtrasPatch(finished.players), "/admin/timer");
+  after(async () => {
+    try {
+      await syncFreeEntryBalanceSheet(createSupabaseAdminClient());
+    } catch (error) {
+      console.error("Non-critical pass balance sheet sync error:", error);
+    }
+  });
   revalidatePath("/admin/players");
 }

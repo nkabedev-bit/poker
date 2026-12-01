@@ -22,7 +22,7 @@ vi.mock("@/lib/google-sheets", () => ({
 }));
 
 vi.mock("@/lib/free-entries/winner-pass", () => ({
-  grantWinnerPass: mocks.grantWinnerPass,
+  finalizeTournamentPasses: mocks.grantWinnerPass,
 }));
 
 vi.mock("@/lib/realtime/broadcast", () => ({

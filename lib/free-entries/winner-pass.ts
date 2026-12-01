@@ -56,3 +56,16 @@ export async function grantWinnerPass(supabase: SupabaseClient, players: Tournam
     telegramId: winner.telegramId ?? null,
   });
 }
+
+export async function finalizeTournamentPasses(supabase: SupabaseClient, players: TournamentPlayer[]) {
+  try {
+    await grantWinnerPass(supabase, players);
+  } finally {
+    try {
+      const { syncFreeEntryBalanceSheet } = await import("@/lib/google-sheets");
+      await syncFreeEntryBalanceSheet(supabase);
+    } catch (error) {
+      console.error("Non-critical pass balance sheet sync error:", error);
+    }
+  }
+}

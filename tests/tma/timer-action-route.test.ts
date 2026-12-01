@@ -23,7 +23,7 @@ vi.mock("@/lib/client-bot/server", () => ({
 }));
 
 vi.mock("@/lib/free-entries/winner-pass", () => ({
-  grantWinnerPass: mocks.grantWinnerPass,
+  finalizeTournamentPasses: mocks.grantWinnerPass,
 }));
 
 vi.mock("next/server", () => ({

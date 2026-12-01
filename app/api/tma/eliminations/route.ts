@@ -25,7 +25,7 @@ import { resolveReentryEligibility } from "@/lib/tma/reentry-eligibility";
 import { loadTimerContext } from "@/lib/tma/timer-context";
 import { adjustFreeEntries } from "@/lib/free-entries/adjust";
 import { offerPassForNextSignup } from "@/lib/free-entries/pass-offer";
-import { grantWinnerPass } from "@/lib/free-entries/winner-pass";
+import { finalizeTournamentPasses } from "@/lib/free-entries/winner-pass";
 import { getFinishTournamentExtrasPatch } from "@/lib/timer/lifecycle";
 import { recordFinishedEveningDebts } from "@/lib/debts/store";
 import { saveTournamentResults } from "@/lib/results/store";
@@ -321,9 +321,9 @@ export async function POST(request: Request) {
         }
       });
 
-      // First place takes a free pass home; credited after the response so a slow bot or
-      // sheet does not hold up the last knockout.
-      after(() => grantWinnerPass(auth.supabase, updatedPlayers));
+      // The callback runs after the response, once the last mystery prize has been
+      // credited. It grants the winner's pass before refreshing the balance.
+      after(() => finalizeTournamentPasses(auth.supabase, updatedPlayers));
 
       // The roster goes, but the desk keeps a copy of it for the hour it takes the room
       // to settle up.

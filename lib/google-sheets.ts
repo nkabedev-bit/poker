@@ -1282,6 +1282,83 @@ export async function markFinancePayments(marks: FinancePaymentMark[]) {
 
 const FREE_ENTRY_SHEET_NAME = "Проходки";
 const FREE_ENTRY_SHEET_HEADERS = ["Дата", "Игрок", "За что", "Проходка", "Сколько"];
+const FREE_ENTRY_BALANCE_SHEET_NAME = "Баланс проходок";
+const FREE_ENTRY_BALANCE_HEADERS = ["Ник", "Кол-во проходок"];
+
+/** Replaces the balance snapshot with the current unspent passes from player profiles. */
+export async function syncFreeEntryBalanceSheet(supabase: SupabaseClient) {
+  const spreadsheetId = process.env.GOOGLE_FINANCE_SHEET_ID;
+  if (!spreadsheetId || !process.env.GOOGLE_SERVICE_ACCOUNT_KEY) return;
+
+  const balances: [string, number][] = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from("client_bot_users")
+      .select("display_name, free_entries")
+      .gt("free_entries", 0)
+      .order("id")
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+
+    for (const account of data) {
+      const nickname = account.display_name?.trim();
+      if (nickname) balances.push([nickname, account.free_entries]);
+    }
+
+    if (data.length < pageSize) break;
+  }
+  balances.sort(([left], [right]) => left.localeCompare(right, "ru"));
+
+  const auth = await getAuth();
+  const sheets = google.sheets({ version: "v4", auth });
+  const findBalanceTab = async () => {
+    const meta = await sheets.spreadsheets.get({
+      spreadsheetId,
+      fields: "sheets(properties(sheetId,title,gridProperties(rowCount)))",
+    });
+    return meta.data.sheets?.find((sheet) => sheet.properties?.title === FREE_ENTRY_BALANCE_SHEET_NAME)
+      ?.properties;
+  };
+  let tab = await findBalanceTab();
+  if (!tab) {
+    await ensureSheetExists(sheets, spreadsheetId, FREE_ENTRY_BALANCE_SHEET_NAME);
+    tab = await findBalanceTab();
+  }
+  const sheetId = tab?.sheetId;
+  const currentRowCount = tab?.gridProperties?.rowCount;
+  if (sheetId == null || currentRowCount == null) throw new Error("Missing pass balance tab");
+
+  const rows = [FREE_ENTRY_BALANCE_HEADERS, ...balances].map(([nickname, balance]) => ({
+    values: [
+      { userEnteredValue: { stringValue: nickname } },
+      {
+        userEnteredValue: typeof balance === "number"
+          ? { numberValue: balance }
+          : { stringValue: balance },
+      },
+    ],
+  }));
+  const rowCount = Math.max(currentRowCount, rows.length);
+  const requests: sheets_v4.Schema$Request[] = [];
+  if (rowCount > currentRowCount) {
+    requests.push({
+      updateSheetProperties: {
+        properties: { sheetId, gridProperties: { rowCount } },
+        fields: "gridProperties.rowCount",
+      },
+    });
+  }
+  // The portion of the range without row data is cleared by Sheets in the same write.
+  requests.push({
+    updateCells: {
+      range: { sheetId, startRowIndex: 0, endRowIndex: rowCount, startColumnIndex: 0, endColumnIndex: 2 },
+      rows,
+      fields: "userEnteredValue",
+    },
+  });
+  await withRateLimitRetry(() => sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests } }));
+}
 
 /** The ways a player wins a pass; passes the owner hands out by name are not events. */
 export type FreeEntrySource = "mystery" | "raffle" | "win";
