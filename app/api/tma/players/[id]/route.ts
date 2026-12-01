@@ -1,5 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { syncTournamentToSheets } from "@/lib/google-sheets";
+import { broadcastPublicState } from "@/lib/realtime/broadcast";
+import { readAddonChips } from "@/lib/timer/addons";
 import { isSeatAtTable, nameSeat, readTableFormats } from "@/lib/tables/seating";
 import {
   buildNumbersExhaustedMessage,
@@ -49,11 +51,6 @@ function getLoggedBountyChipAward(killers: unknown) {
   }, 0);
 }
 
-function getAddonChips(value: unknown) {
-  const chips = Number(value);
-  return Number.isInteger(chips) && chips > 0 ? chips : null;
-}
-
 function getTableNumber(value: unknown) {
   const tableNumber = Number(value);
   return Number.isInteger(tableNumber) && tableNumber > 0 ? tableNumber : null;
@@ -94,7 +91,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   const { data: t } = await auth.supabase
     .from("tournaments")
-    .select("id")
+    .select("id, public_token")
     .limit(1)
     .single();
 
@@ -468,6 +465,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     // The addon column on the game sheet and the money tab both drop with it: the
     // finance sheet is rebuilt from the roster on every sync.
     after(async () => {
+      await broadcastPublicState(t.public_token);
       try {
         await syncTournamentToSheets(auth.supabase, t.id);
       } catch (sheetError) {
@@ -482,13 +480,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   }
 
-  const chips = getAddonChips(body.chips);
-  if (!chips) {
-    return NextResponse.json({ error: "Chips must be positive integer" }, { status: 400 });
-  }
-
   if (!extras.settings.addonEnabled) {
     return NextResponse.json({ error: "Addons disabled" }, { status: 400 });
+  }
+
+  const chips = readAddonChips(extras.settings.addonChips);
+  if (!chips) {
+    return NextResponse.json({ error: "Addon chips not configured" }, { status: 400 });
+  }
+  if (body.expectedAddonChips !== undefined && body.expectedAddonChips !== chips) {
+    return NextResponse.json({ error: "Addon settings changed" }, { status: 409 });
   }
 
   const { data: updatedPlayer, error: rpcError } = await auth.supabase.rpc("add_tournament_player_addon", {
@@ -497,6 +498,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     p_chips: chips,
   });
 
+  if (rpcError?.code === "PT409") {
+    return NextResponse.json({ error: rpcError.message }, { status: 409 });
+  }
   if (rpcError) throw rpcError;
 
   if (!updatedPlayer) {
@@ -510,6 +514,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   // An addon changes both the sheet's addon column and the money owed, so the sheets are
   // refreshed here instead of waiting for the next elimination.
   after(async () => {
+    await broadcastPublicState(t.public_token);
     try {
       await syncTournamentToSheets(auth.supabase, t.id);
     } catch (sheetError) {

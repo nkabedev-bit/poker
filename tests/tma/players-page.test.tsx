@@ -324,12 +324,13 @@ describe("TMAPlayersPage", () => {
     );
   });
 
-  it("adds the fixed 6000-chip addon after a single confirmation without asking for the amount", async () => {
+  it("shows the configured addon amount and confirms it in the request", async () => {
     const showConfirm = vi.mocked(window.Telegram!.WebApp!.showConfirm);
     showConfirm.mockImplementation((_message, callback) => callback(true));
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === "/api/tma/players" && !init?.method) {
         return Response.json({
+          addonChips: 8500,
           addonEnabled: true,
           maxAddons: 1,
           tablesCount: 3,
@@ -354,7 +355,7 @@ describe("TMAPlayersPage", () => {
 
     expect(screen.queryByLabelText(/кол-во фишек/i)).toBeNull();
     expect(showConfirm).toHaveBeenCalledWith(
-      "Добавить игроку «Addon Player» 6 000 фишек?",
+      `Добавить игроку «Addon Player» ${(8500).toLocaleString("ru-RU")} фишек?`,
       expect.any(Function),
     );
     await waitFor(() => {
@@ -362,7 +363,7 @@ describe("TMAPlayersPage", () => {
         "/api/tma/players/player-1",
         expect.objectContaining({
           method: "PATCH",
-          body: JSON.stringify({ action: "add_addon", chips: 6000 }),
+          body: JSON.stringify({ action: "add_addon", expectedAddonChips: 8500 }),
         }),
       );
     });
@@ -374,6 +375,7 @@ describe("TMAPlayersPage", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === "/api/tma/players" && !init?.method) {
         return Response.json({
+          addonChips: 8500,
           addonEnabled: true,
           maxAddons: 1,
           tablesCount: 3,
@@ -482,14 +484,14 @@ describe("TMAPlayersPage", () => {
   it("takes an addon back after a confirmation naming the chips it removes", async () => {
     const showConfirm = vi.mocked(window.Telegram!.WebApp!.showConfirm);
     showConfirm.mockImplementation((_message, callback) => callback(true));
-    const fetchMock = stubAddonPlayerFetch();
+    const fetchMock = stubAddonPlayerFetch({ addons: 2, addonChipAmounts: [8500], addonChipsTotal: 14500 });
 
     render(<TMAPlayersPage />);
     fireEvent.click(await screen.findByRole("button", { name: /addon player/i }));
     fireEvent.click(await screen.findByRole("button", { name: /отменить аддон/i }));
 
     expect(showConfirm).toHaveBeenCalledWith(
-      `Отменить аддон игроку «Addon Player»? Снимем ${(6000).toLocaleString("ru-RU")} фишек со стека, аддон уйдёт из счёта.`,
+      `Отменить аддон игроку «Addon Player»? Снимем ${(8500).toLocaleString("ru-RU")} фишек со стека, аддон уйдёт из счёта.`,
       expect.any(Function),
     );
     await waitFor(() => {
@@ -497,7 +499,7 @@ describe("TMAPlayersPage", () => {
         "/api/tma/players/player-1",
         expect.objectContaining({
           method: "PATCH",
-          body: JSON.stringify({ action: "cancel_addon", expectedAddons: 1 }),
+          body: JSON.stringify({ action: "cancel_addon", expectedAddons: 2 }),
         }),
       );
     });
@@ -696,6 +698,7 @@ describe("TMAPlayersPage", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === "/api/tma/players" && !init?.method) {
         return Response.json({
+          addonChips: 8500,
           addonEnabled: true,
           maxAddons: 1,
           tablesCount: 3,
@@ -723,6 +726,7 @@ describe("TMAPlayersPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /добавить аддон 2 игрокам/i }));
 
     const confirmText = String(showConfirm.mock.calls[0]?.[0] ?? "");
+    expect(confirmText).toContain(`${(8500).toLocaleString("ru-RU")} фишек`);
     expect(confirmText).toContain("2 игрокам?");
     expect(confirmText).toContain("Первый, Второй");
     await waitFor(() => {
@@ -730,7 +734,7 @@ describe("TMAPlayersPage", () => {
         "/api/tma/players/addons",
         expect.objectContaining({
           method: "POST",
-          body: JSON.stringify({ playerIds: ["player-1", "player-2"] }),
+          body: JSON.stringify({ playerIds: ["player-1", "player-2"], expectedAddonChips: 8500 }),
         }),
       );
     });
@@ -741,6 +745,7 @@ describe("TMAPlayersPage", () => {
       "fetch",
       vi.fn(async () =>
         Response.json({
+          addonChips: 8500,
           addonEnabled: true,
           maxAddons: 1,
           tablesCount: 3,
@@ -771,6 +776,7 @@ describe("TMAPlayersPage", () => {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input) === "/api/tma/players" && !init?.method) {
           return Response.json({
+            addonChips: 8500,
             addonEnabled: true,
             maxAddons: 1,
             tablesCount: 3,

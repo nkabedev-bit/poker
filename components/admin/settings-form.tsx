@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { CopyPublicLinkButton } from "@/components/admin/copy-public-link-button";
 import { findPresetPtsTemplates } from "@/lib/pts-rating";
 import { TABLE_FORMATS } from "@/lib/tables/seating";
+import { MAX_ADDON_CHIPS } from "@/lib/timer/addons";
 import { blindAlertSounds } from "@/lib/timer/blind-alert";
 import { TOURNAMENT_PRESET_LABELS } from "@/lib/timer/tournament-presets";
 import type {
@@ -155,6 +156,7 @@ export function SettingsForm({
   // Backward compatible: a tournament saved before this setting existed had cards.
   const [cardsEnabled, setCardsEnabled] = useState(settings.cardsEnabled !== false);
   const [addonEnabled, setAddonEnabled] = useState(settings.addonEnabled);
+  const [addonChips, setAddonChips] = useState(String(settings.addonChips || ""));
   const [maxReentries, setMaxReentries] = useState(settings.maxReentries);
   const [tournamentFormat, setTournamentFormat] = useState<TournamentFormat>(
     settings.tournamentFormat ?? "regular",
@@ -241,7 +243,6 @@ export function SettingsForm({
 
   return (
     <form action={action} className="poker-panel settings-form">
-      <input name="addonChips" type="hidden" value={settings.addonChips} />
       <input name="addonMinutes" type="hidden" value={settings.addonMinutes} />
       <input name="registrationMinutes" type="hidden" value={tournament.registrationMinutes} />
       <div className="panel-heading">
@@ -410,19 +411,35 @@ export function SettingsForm({
           </select>
         </label>
         {addonEnabled ? (
-          <label>
-            Кол-во аддонов
-            <input
-              aria-label="Кол-во аддонов"
-              inputMode="numeric"
-              min={1}
-              name="maxAddons"
-              pattern="[0-9]*"
-              type="number"
-              value={maxAddons}
-              onChange={(event) => setMaxAddons(Number(event.target.value) || 1)}
-            />
-          </label>
+          <>
+            <label>
+              Кол-во аддонов
+              <input
+                aria-label="Кол-во аддонов"
+                inputMode="numeric"
+                min={1}
+                name="maxAddons"
+                pattern="[0-9]*"
+                type="number"
+                value={maxAddons}
+                onChange={(event) => setMaxAddons(Number(event.target.value) || 1)}
+              />
+            </label>
+            <label>
+              Фишек за аддон
+              <input
+                inputMode="numeric"
+                max={MAX_ADDON_CHIPS}
+                min={1}
+                name="addonChips"
+                required
+                step={1}
+                type="number"
+                value={addonChips}
+                onChange={(event) => setAddonChips(event.target.value)}
+              />
+            </label>
+          </>
         ) : null}
       </div>
       <div className="panel-heading">

@@ -28,16 +28,21 @@ import { ScreenHeader, SectionLabel, TableChips } from "../ui";
 // The room list's own filter, next to the tables: everyone who is out.
 const ELIMINATED_FILTER = "out";
 
-// Addon chip amount credited by the TMA admin app: fixed, no manual input — the
-// admin only confirms the "add N chips to player X?" dialog.
-const ADDON_CHIPS = 6000;
-
 // Why a bulk addon can be refused for a single player, in the admin's words.
 const BULK_FAILURE_LABELS: Record<string, string> = {
   eliminated: "выбыл",
   error: "ошибка сохранения",
   limit: "лимит аддонов",
   not_found: "не найден",
+  settings_changed: "настройки аддона изменились",
+};
+
+const ADD_ADDON_ERRORS: Record<string, string> = {
+  "Addon chips not configured": "Укажите число фишек за аддон в настройках турнира",
+  "Addon limit reached": "Лимит аддонов уже использован",
+  "Addon settings changed": "Настройки аддона изменились — проверьте число фишек",
+  "Addons disabled": "Аддоны выключены в настройках",
+  "Player is not active": "Игрок уже выбыл из турнира",
 };
 
 // Why an addon could not be taken back, in the admin's words.
@@ -53,6 +58,7 @@ const CONFIRM_NAMES_LIMIT = 10;
 
 type Player = {
   addons?: number;
+  addonChipAmounts?: number[];
   addonChipsTotal?: number;
   /** Knockouts this player made; a knockout split between killers counts as a share. */
   bountyCount?: number;
@@ -97,6 +103,7 @@ export default function TMAPlayersPage() {
   const [newTicket, setNewTicket] = useState<NewPlayerTicket>("regular");
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [addonEnabled, setAddonEnabled] = useState(false);
+  const [addonChips, setAddonChips] = useState(0);
   const [isBounty, setIsBounty] = useState(false);
   const [maxAddons, setMaxAddons] = useState(1);
   const [tablesCount, setTablesCount] = useState(1);
@@ -135,6 +142,7 @@ export default function TMAPlayersPage() {
         const data = await res.json();
         setPlayers(data.players || []);
         setAddonEnabled(Boolean(data.addonEnabled));
+        setAddonChips(data.addonChips ?? 0);
         setIsBounty(Boolean(data.isBounty));
         setMaxAddons(Math.max(1, Number(data.maxAddons ?? 1)));
         setTablesCount(Math.max(1, Number(data.tablesCount ?? 1)));
@@ -254,6 +262,7 @@ export default function TMAPlayersPage() {
     Boolean(selectedPlayer) &&
     selectedPlayer?.status === "active" &&
     addonEnabled &&
+    addonChips > 0 &&
     selectedPlayerAddons < maxAddons;
 
   const closePlayerDetails = () => {
@@ -278,9 +287,9 @@ export default function TMAPlayersPage() {
 
   const submitAddon = async () => {
     const tg = getTelegramWebApp();
-    if (!selectedPlayer) return;
+    if (!selectedPlayer || !selectedPlayerCanAddon) return;
 
-    const confirmText = `Добавить игроку «${selectedPlayer.name}» ${ADDON_CHIPS.toLocaleString("ru-RU")} фишек?`;
+    const confirmText = `Добавить игроку «${selectedPlayer.name}» ${addonChips.toLocaleString("ru-RU")} фишек?`;
     tg?.showConfirm(confirmText, async (confirmed: boolean) => {
       if (!confirmed) return;
 
@@ -290,7 +299,7 @@ export default function TMAPlayersPage() {
           "Content-Type": "application/json",
           "X-Telegram-Init-Data": initData,
         },
-        body: JSON.stringify({ action: "add_addon", chips: ADDON_CHIPS }),
+        body: JSON.stringify({ action: "add_addon", expectedAddonChips: addonChips }),
       });
 
       if (res.ok) {
@@ -301,7 +310,8 @@ export default function TMAPlayersPage() {
 
       const data = await res.json().catch(() => null);
       tg?.HapticFeedback.notificationOccurred("error");
-      tg?.showAlert(data?.error === "Addon limit reached" ? "Лимит аддонов уже использован" : "Ошибка сохранения");
+      tg?.showAlert(ADD_ADDON_ERRORS[data?.error] ?? "Ошибка сохранения");
+      await fetchPlayers();
     });
   };
 
@@ -311,7 +321,8 @@ export default function TMAPlayersPage() {
     const tg = getTelegramWebApp();
     if (!selectedPlayer || selectedPlayerAddons < 1) return;
 
-    const chipsPerAddon = Math.round(Number(selectedPlayer.addonChipsTotal ?? 0) / selectedPlayerAddons);
+    const chipsPerAddon = selectedPlayer.addonChipAmounts?.at(-1)
+      ?? Math.round(Number(selectedPlayer.addonChipsTotal ?? 0) / selectedPlayerAddons);
     const confirmText =
       `Отменить аддон игроку «${selectedPlayer.name}»? ` +
       `Снимем ${chipsPerAddon.toLocaleString("ru-RU")} фишек со стека, аддон уйдёт из счёта.` +
@@ -359,7 +370,7 @@ export default function TMAPlayersPage() {
   // the admin does not open a dozen profiles in a row.
   const submitBulkAddon = async () => {
     const tg = getTelegramWebApp();
-    if (addonSelection.length === 0 || isBulkAddonSaving) return;
+    if (!addonEnabled || addonChips <= 0 || addonSelection.length === 0 || isBulkAddonSaving) return;
 
     const names = addonSelection
       .map((id) => players.find((player) => player.id === id)?.name)
@@ -367,7 +378,7 @@ export default function TMAPlayersPage() {
     const shownNames = names.slice(0, CONFIRM_NAMES_LIMIT).join(", ");
     const restCount = names.length - Math.min(names.length, CONFIRM_NAMES_LIMIT);
     const confirmText =
-      `Добавить аддон (${ADDON_CHIPS.toLocaleString("ru-RU")} фишек) ${addonSelection.length} игрокам?\n` +
+      `Добавить аддон (${addonChips.toLocaleString("ru-RU")} фишек) ${addonSelection.length} игрокам?\n` +
       `${shownNames}${restCount > 0 ? ` и ещё ${restCount}` : ""}`;
 
     tg?.showConfirm(confirmText, async (confirmed: boolean) => {
@@ -381,13 +392,14 @@ export default function TMAPlayersPage() {
             "Content-Type": "application/json",
             "X-Telegram-Init-Data": initData,
           },
-          body: JSON.stringify({ playerIds: addonSelection }),
+          body: JSON.stringify({ playerIds: addonSelection, expectedAddonChips: addonChips }),
         });
         const data = await res.json().catch(() => null);
 
         if (!res.ok) {
           tg?.HapticFeedback.notificationOccurred("error");
-          tg?.showAlert(data?.error === "Addons disabled" ? "Аддоны выключены в настройках" : "Ошибка сохранения");
+          tg?.showAlert(ADD_ADDON_ERRORS[data?.error] ?? "Ошибка сохранения");
+          await fetchPlayers();
           return;
         }
 
@@ -584,7 +596,7 @@ export default function TMAPlayersPage() {
         <ScreenHeader back={{ label: "Зал", onClick: closeAddonSelection }} title="Аддон списком" />
 
         <p className="tma-hint tma-hint--pad">
-          По {ADDON_CHIPS.toLocaleString("ru-RU")} фишек каждому отмеченному. Серые — лимит
+          По {addonChips.toLocaleString("ru-RU")} фишек каждому отмеченному. Серые — лимит
           аддонов исчерпан.
         </p>
 
@@ -625,7 +637,7 @@ export default function TMAPlayersPage() {
         <div className="tma-cta-bar">
           <button
             className="tma-btn tma-btn--primary tma-btn--big"
-            disabled={selectedCount === 0 || isBulkAddonSaving}
+            disabled={!addonEnabled || addonChips <= 0 || selectedCount === 0 || isBulkAddonSaving}
             type="button"
             onClick={() => void submitBulkAddon()}
           >
@@ -898,7 +910,7 @@ export default function TMAPlayersPage() {
       <ScreenHeader
         actions={
           <>
-            {addonEnabled && (
+            {addonEnabled && addonChips > 0 && (
               <button
                 aria-label="Аддон списком"
                 className="tma-icon-btn"

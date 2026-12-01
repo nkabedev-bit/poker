@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/tma/require-auth", () => ({ requireTmaAuth: mocks.requireTmaAuth }));
 vi.mock("@/lib/google-sheets", () => ({ syncTournamentToSheets: mocks.syncTournamentToSheets }));
+vi.mock("@/lib/realtime/broadcast", () => ({ broadcastPublicState: vi.fn() }));
 vi.mock("@/lib/tournament-extras", () => ({ loadTournamentExtras: mocks.loadTournamentExtras }));
 vi.mock("next/server", () => ({
   NextResponse: {
@@ -78,25 +79,25 @@ describe("POST /api/tma/players/addons", () => {
     vi.clearAllMocks();
   });
 
-  it("adds a fixed addon to every selected player and syncs the sheet once", async () => {
+  it("adds the configured chips to every selected player and syncs the sheet once", async () => {
     const supabase = createSupabaseMock();
     mocks.requireTmaAuth.mockResolvedValue({ supabase: supabase.client, userId: 1 });
     mocks.loadTournamentExtras.mockResolvedValue(
       mergeTournamentExtras({
         players: [player("p1", "Иван"), player("p2", "Пётр"), player("p3", "Вася")],
-        settings: { addonEnabled: true, maxAddons: 1 },
+        settings: { addonChips: 8500, addonEnabled: true, maxAddons: 1 },
       }),
     );
 
-    const { BULK_ADDON_CHIPS, POST } = await loadRoute();
-    const response = await POST(request({ playerIds: ["p1", "p2", "p3"] }));
+    const { POST } = await loadRoute();
+    const response = await POST(request({ playerIds: ["p1", "p2", "p3"], expectedAddonChips: 8500 }));
     const body = await response.json();
 
     expect(response.status).toBe(200);
     expect(body.applied).toHaveLength(3);
     expect(body.failed).toEqual([]);
     expect(supabase.rpcCalls.map((call) => call.p_player_id)).toEqual(["p1", "p2", "p3"]);
-    expect(supabase.rpcCalls.every((call) => call.p_chips === BULK_ADDON_CHIPS)).toBe(true);
+    expect(supabase.rpcCalls.map((call) => call.p_chips)).toEqual([8500, 8500, 8500]);
     expect(mocks.syncTournamentToSheets).toHaveBeenCalledTimes(1);
   });
 

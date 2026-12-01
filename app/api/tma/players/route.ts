@@ -15,6 +15,7 @@ import {
 import { findClientBotUserByNickname } from "@/lib/client-bot/nickname-match";
 import { listEvents, markTonightSignupSeated } from "@/lib/events/store";
 import { findEventForWalkIn, isWomenEntryWaived } from "@/lib/events/types";
+import { readAddonChips } from "@/lib/timer/addons";
 import { getEffectiveTimerState, isReentryAvailable } from "@/lib/timer/calculate";
 import { isSeatAtTable, nameSeat, readTableFormats } from "@/lib/tables/seating";
 import type { BlindLevel, TimerState } from "@/lib/timer/types";
@@ -82,6 +83,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     isBounty: extras.settings.isBounty,
     bountyType: extras.settings.bountyType ?? "standard",
+    addonChips: readAddonChips(extras.settings.addonChips),
     addonEnabled: extras.settings.addonEnabled,
     maxAddons: extras.settings.maxAddons,
     maxReentries: extras.settings.maxReentries,

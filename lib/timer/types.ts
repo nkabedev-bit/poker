@@ -101,6 +101,8 @@ export type TournamentPlayer = {
   rebuys: number;
   doubleRebuys?: number;
   addons: number;
+  /** Amounts of recorded add-ons, in purchase order. Older add-ons may only have a total. */
+  addonChipAmounts?: number[];
   addonChipsTotal?: number;
   bountyChipsTotal?: number;
   bountyCount: number;

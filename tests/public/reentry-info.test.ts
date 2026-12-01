@@ -2,41 +2,43 @@ import { describe, expect, it } from "vitest";
 import { getReentryInfoRows } from "@/components/public/public-screen";
 
 describe("getReentryInfoRows", () => {
-  it("shows single re-entry, x2 entry and the 15BB addon in the regular format without bounty", () => {
-    const rows = getReentryInfoRows("regular", false);
+  it("shows the configured addon amount in the regular format", () => {
+    const rows = getReentryInfoRows({ tournamentFormat: "regular", addonEnabled: true, addonChips: 8500 });
 
     expect(rows.map((row) => row.label)).toEqual([
       "Повторный вход",
       "Вход ×2 стек",
-      "Аддон 15BB",
-    ]);
-  });
-
-  it("describes the addon as triple starting stack in bounty modes", () => {
-    const rows = getReentryInfoRows("regular", true);
-
-    expect(rows.map((row) => row.label)).toEqual([
-      "Повторный вход",
-      "Вход ×2 стек",
-      "Аддон ×3 стартового стека",
+      `Аддон ${(8500).toLocaleString("ru-RU")} фишек`,
     ]);
     expect(rows[2].note).toBe("пауза 9–10 ур.");
   });
 
+  it("hides the addon when it is off", () => {
+    const rows = getReentryInfoRows({ tournamentFormat: "regular", addonEnabled: false, addonChips: 8500 });
+
+    expect(rows.map((row) => row.label)).toEqual([
+      "Повторный вход",
+      "Вход ×2 стек",
+    ]);
+  });
+
   it("keeps only the single re-entry row in the PHOENIX format", () => {
-    const rows = getReentryInfoRows("phoenix", false);
+    const rows = getReentryInfoRows({ tournamentFormat: "phoenix", addonEnabled: false, addonChips: 8500 });
 
     expect(rows.map((row) => row.label)).toEqual(["Повторный вход"]);
   });
 
-  it("keeps only the single re-entry row in the DEEP STACK format even with bounty on", () => {
-    const rows = getReentryInfoRows("deepstack", true);
+  it("shows an explicitly enabled addon in DEEP STACK with the single re-entry row", () => {
+    const rows = getReentryInfoRows({ tournamentFormat: "deepstack", addonEnabled: true, addonChips: 12000 });
 
-    expect(rows.map((row) => row.label)).toEqual(["Повторный вход"]);
+    expect(rows.map((row) => row.label)).toEqual([
+      "Повторный вход",
+      `Аддон ${(12000).toLocaleString("ru-RU")} фишек`,
+    ]);
   });
 
   it("falls back to the regular rows when the format is missing in old tournaments", () => {
-    const rows = getReentryInfoRows(undefined, false);
+    const rows = getReentryInfoRows({ tournamentFormat: undefined, addonEnabled: true, addonChips: 8500 });
 
     expect(rows).toHaveLength(3);
   });

@@ -58,10 +58,10 @@ describe("the bank behind the average", () => {
     expect(chips).toBe(30000);
   });
 
-  it("counts the chips an add-on brought in", () => {
-    const chips = getPublicChipBankTotal(state([player({ addons: 1, addonChipsTotal: 15000 })]));
+  it("counts the chips an add-on brought in after the configured amount changes", () => {
+    const chips = getPublicChipBankTotal(state([player({ addons: 1, addonChipsTotal: 8500 })], { addonChips: 12000 }));
 
-    expect(chips).toBe(25000);
+    expect(chips).toBe(18500);
   });
 
   it("counts the big blinds paid out for a knockout", () => {

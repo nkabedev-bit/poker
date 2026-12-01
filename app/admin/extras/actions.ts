@@ -20,7 +20,8 @@ import { findEventForWalkIn, isWomenEntryWaived } from "@/lib/events/types";
 
 const playerSchema = z.object({
   addons: z.number().int().min(0),
-  addonChipsTotal: z.number().int().min(0).optional(),
+  addonChipAmounts: z.array(z.number().int().positive()).optional(),
+  addonChipsTotal: z.number().min(0).optional(),
   bountyChipsTotal: z.number().min(0).optional(),
   bountyCount: z.number().min(0),
   earlySeatingBonusChips: z.number().int().positive().optional(),

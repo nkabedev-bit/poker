@@ -11,7 +11,8 @@ import { hasPublicEnv } from "@/lib/env";
 import { findPresetPtsTemplates } from "@/lib/pts-rating";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { saveTournamentExtras } from "@/lib/tournament-extras";
+import { loadTournamentExtras } from "@/lib/tournament-extras";
+import { MAX_ADDON_CHIPS } from "@/lib/timer/addons";
 import { blindAlertSounds } from "@/lib/timer/blind-alert";
 import type { TournamentExtras, TournamentPresetName } from "@/lib/timer/types";
 import { extname } from "path";
@@ -32,8 +33,8 @@ const SOUND_MIME_TYPES = new Set([
 ]);
 
 const settingsSchema = z.object({
-  addonChips: z.coerce.number().int().min(0),
-  addonEnabled: z.enum(["yes", "no"]).default("no"),
+  addonChips: z.coerce.number().int().min(1).max(MAX_ADDON_CHIPS).optional(),
+  addonEnabled: z.boolean(),
   addonMinutes: z.coerce.number().int().min(0),
   addonPrice: z.coerce.number().int().min(0),
   buyIn: z.coerce.number().int().min(0),
@@ -60,7 +61,7 @@ const settingsSchema = z.object({
   registrationMinutes: z.coerce.number().int().min(0).max(1440),
   blindAlertSeconds: z.coerce.number().int().min(1).max(300).default(10),
   blindAlertSound: z.enum(blindAlertSounds).default("standard"),
-});
+}).refine((settings) => !settings.addonEnabled || settings.addonChips !== undefined);
 
 type SoundUpload = {
   bytes: Buffer;
@@ -137,9 +138,10 @@ async function getLogoUpload(formData: FormData): Promise<LogoUploadPayload | nu
 }
 
 export async function updateTournamentSettings(formData: FormData) {
+  const addonEnabled = formData.get("addonEnabled") === "yes";
   const parsed = settingsSchema.safeParse({
-    addonChips: formData.get("addonChips"),
-    addonEnabled: formData.get("addonEnabled") === "yes" ? "yes" : "no",
+    addonChips: addonEnabled ? formData.get("addonChips") : undefined,
+    addonEnabled,
     addonMinutes: formData.get("addonMinutes"),
     addonPrice: formData.get("addonPrice"),
     buyIn: formData.get("buyIn"),
@@ -167,6 +169,10 @@ export async function updateTournamentSettings(formData: FormData) {
   if (!parsed.success) {
     redirect("/admin/settings?error=invalid_settings");
   }
+  const addonSettings = {
+    addonEnabled,
+    ...(parsed.data.addonChips === undefined ? {} : { addonChips: parsed.data.addonChips }),
+  };
 
   if (!hasPublicEnv()) {
     let logoUrl = parsed.data.logoUrl || null;
@@ -209,8 +215,7 @@ export async function updateTournamentSettings(formData: FormData) {
 
     await saveDemoExtras({
       settings: {
-        addonChips: parsed.data.addonChips,
-        addonEnabled: parsed.data.addonEnabled === "yes",
+        ...addonSettings,
         addonMinutes: parsed.data.addonMinutes,
         addonPrice: parsed.data.addonPrice,
         buyIn: parsed.data.buyIn,
@@ -307,50 +312,45 @@ export async function updateTournamentSettings(formData: FormData) {
     })
     .eq("id", tournament.id);
 
-  const existingExtras = await import("@/lib/tournament-extras").then(m => m.loadTournamentExtras(tournament.id));
+  const existingExtras = await loadTournamentExtras(tournament.id, supabase);
   const finalSoundUrl = customSoundUrl || existingExtras.settings.blindAlertCustomSoundUrl;
   const finalSoundName = customSoundName || existingExtras.settings.blindAlertCustomSoundName;
 
-  await saveTournamentExtras(
-    {
-      settings: {
-        addonChips: parsed.data.addonChips,
-        addonEnabled: parsed.data.addonEnabled === "yes",
-        addonMinutes: parsed.data.addonMinutes,
-        addonPrice: parsed.data.addonPrice,
-        buyIn: parsed.data.buyIn,
-        duoBuyIn: parsed.data.duoBuyIn,
-        doubleRebuyPrice: parsed.data.doubleRebuyPrice,
-        bountyType: parsed.data.bountyMode === "off" ? "standard" : parsed.data.bountyMode,
-        isBounty: parsed.data.bountyMode !== "off",
-        maxAddons: parsed.data.maxAddons,
-        maxPlayersPerTable: parsed.data.maxPlayersPerTable,
-        maxReentries: parsed.data.maxReentries,
-        ...(parsed.data.pointsGuarantee === undefined ? {} : { pointsGuarantee: parsed.data.pointsGuarantee }),
-        rebuyPrice: parsed.data.rebuyPrice,
-        cardsEnabled: parsed.data.cardsEnabled === "yes",
-        reentryEnabled: parsed.data.reentryEnabled === "yes",
-        tablesCount: parsed.data.tablesCount,
-        tournamentFormat: parsed.data.tournamentFormat,
-        tournamentPreset: parsed.data.tournamentPreset,
-        blindAlertSeconds: parsed.data.blindAlertSeconds,
-        blindAlertSound: sound ? "custom" : parsed.data.blindAlertSound,
-        ...(sound || existingExtras.settings.blindAlertCustomSoundUrl ? {
-          blindAlertCustomSoundUrl: finalSoundUrl,
-          blindAlertCustomSoundName: finalSoundName,
-        } : {}),
-      },
-      ...readPresetBounty(formData, existingExtras, parsed.data.tournamentPreset, parsed.data.bountyMode),
-      // Tables the desk grew or shrank tonight follow a newly chosen format, not the old one.
-      ...(existingExtras.settings.maxPlayersPerTable !== parsed.data.maxPlayersPerTable
-        ? { tableFormats: [] }
-        : {}),
+  const { error: settingsError } = await supabase.rpc("patch_tournament_settings", {
+    p_tournament_id: tournament.id,
+    p_settings: {
+      ...addonSettings,
+      addonMinutes: parsed.data.addonMinutes,
+      addonPrice: parsed.data.addonPrice,
+      buyIn: parsed.data.buyIn,
+      duoBuyIn: parsed.data.duoBuyIn,
+      doubleRebuyPrice: parsed.data.doubleRebuyPrice,
+      bountyType: parsed.data.bountyMode === "off" ? "standard" : parsed.data.bountyMode,
+      isBounty: parsed.data.bountyMode !== "off",
+      maxAddons: parsed.data.maxAddons,
+      maxPlayersPerTable: parsed.data.maxPlayersPerTable,
+      maxReentries: parsed.data.maxReentries,
+      ...(parsed.data.pointsGuarantee === undefined ? {} : { pointsGuarantee: parsed.data.pointsGuarantee }),
+      rebuyPrice: parsed.data.rebuyPrice,
+      cardsEnabled: parsed.data.cardsEnabled === "yes",
+      reentryEnabled: parsed.data.reentryEnabled === "yes",
+      tablesCount: parsed.data.tablesCount,
+      tournamentFormat: parsed.data.tournamentFormat,
+      tournamentPreset: parsed.data.tournamentPreset,
+      blindAlertSeconds: parsed.data.blindAlertSeconds,
+      blindAlertSound: sound ? "custom" : parsed.data.blindAlertSound,
+      ...(sound || existingExtras.settings.blindAlertCustomSoundUrl ? {
+        blindAlertCustomSoundUrl: finalSoundUrl,
+        blindAlertCustomSoundName: finalSoundName,
+      } : {}),
     },
-    "/admin/settings",
-  );
+    p_pts: readPresetBounty(formData, existingExtras, parsed.data.tournamentPreset, parsed.data.bountyMode).pts ?? {},
+  });
+  if (settingsError) throw settingsError;
 
   await broadcastPublicState(tournament.public_token as string);
   revalidatePath("/admin/settings");
+  revalidatePath("/screen/[token]", "page");
   revalidatePath(`/screen/${tournament.public_token}`);
   redirect("/admin/settings");
 }

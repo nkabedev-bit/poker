@@ -1030,6 +1030,44 @@ describe("restoring a player twice at once", () => {
   });
 });
 
+describe("issuing a player addon", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ["uses the configured amount regardless of a legacy request amount", { chips: 6000 }, 8500, 200],
+    ["requires a fresh confirmation after settings change", { expectedAddonChips: 6000 }, 8500, 409],
+    ["refuses to issue an addon without a positive amount", {}, 0, 400],
+  ] as const)("%s", async (_label, payload, addonChips, expectedStatus) => {
+    const supabase = createSupabaseMock();
+    mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });
+    mocks.loadTournamentExtras.mockResolvedValue(
+      mergeTournamentExtras({ settings: { addonChips, addonEnabled: true } }),
+    );
+
+    const { PATCH } = await import("@/app/api/tma/players/[id]/route");
+    const response = await PATCH(
+      new Request("http://localhost/api/tma/players/player-1", {
+        method: "PATCH",
+        body: JSON.stringify({ action: "add_addon", ...payload }),
+      }),
+      { params: Promise.resolve({ id: "player-1" }) },
+    );
+
+    expect(response.status).toBe(expectedStatus);
+    if (expectedStatus === 200) {
+      expect(supabase.rpc).toHaveBeenCalledWith(
+        "add_tournament_player_addon",
+        expect.objectContaining({ p_player_id: "player-1", p_chips: 8500 }),
+      );
+      expect((await response.json()).player).toMatchObject({ addonChipsTotal: 8500, stack: 9500 });
+    } else {
+      expect(supabase.rpc).not.toHaveBeenCalled();
+    }
+  });
+});
+
 // An addon ticked on the wrong player is taken back from the player card; the money tab
 // is rebuilt from the roster, so the refund shows up there on the next sync.
 describe("taking back a mistaken addon", () => {

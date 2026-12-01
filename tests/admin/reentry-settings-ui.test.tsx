@@ -78,6 +78,31 @@ describe("re-entry settings UI", () => {
     expect(screen.getByLabelText<HTMLSelectElement>(/тип турнира/i).value).toBe("phoenix");
   });
 
+  it("shows and submits the editable chip amount only when addons are enabled", () => {
+    const { container } = render(
+      <SettingsForm
+        action={vi.fn()}
+        extras={mergeTournamentExtras({ settings: { addonChips: 8500 } })}
+        publicUrl="/screen/demo"
+        tournament={tournament}
+      />,
+    );
+    const form = container.querySelector("form")!;
+    const toggle = screen.getByLabelText("Добавить аддон");
+
+    expect(new FormData(form).has("addonChips")).toBe(false);
+    fireEvent.change(toggle, { target: { value: "yes" } });
+    const amount = screen.getByLabelText<HTMLInputElement>("Фишек за аддон");
+    expect(amount.value).toBe("8500");
+    expect(amount.required).toBe(true);
+
+    fireEvent.change(amount, { target: { value: "12000" } });
+    expect(new FormData(form).get("addonChips")).toBe("12000");
+    fireEvent.change(toggle, { target: { value: "no" } });
+    expect(screen.queryByLabelText("Фишек за аддон")).toBeNull();
+    expect(new FormData(form).has("addonChips")).toBe(false);
+  });
+
   it("autofills every field when the DEEP STACK preset is picked", () => {
     render(
       <SettingsForm

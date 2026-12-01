@@ -23,6 +23,7 @@ import {
   type PlayerTier,
 } from "@/lib/players/tier";
 import { getProgressiveHeadPoints, isSideBountyPoints } from "@/lib/pts-rating";
+import { readAddonChips } from "@/lib/timer/addons";
 import type { BlindAlertSound, PublicTournamentState, TournamentFormat, TournamentPlayer } from "@/lib/timer/types";
 import { getBreakChipRemovalNotice } from "@/lib/timer/break-chip-removal";
 import { getPublicChipBankTotal } from "@/lib/timer/chip-bank";
@@ -85,29 +86,26 @@ const REENTRY_INFO_MAX_ROUND = 10;
 const REENTRY_INFO_QR_SRC = "/reentry-qr.png";
 const REENTRY_INFO_SINGLE_ROW = { label: "Повторный вход", note: "до 10 ур.", price: "1 250 ₽" };
 const REENTRY_INFO_DOUBLE_ROW = { label: "Вход ×2 стек", note: "6–10 ур.", price: "2 000 ₽" };
-const REENTRY_INFO_ADDON_ROW = { label: "Аддон 15BB", note: "пауза 9–10 ур.", price: "1 250 ₽" };
-// In bounty games (standard / mystery / dealer / wanted) the addon is triple the
-// starting stack instead of 15BB; the purchase window stays the 9–10 level pause.
-const REENTRY_INFO_BOUNTY_ADDON_ROW = {
-  label: "Аддон ×3 стартового стека",
-  note: "пауза 9–10 ур.",
-  price: "1 250 ₽",
-};
 
 export function getReentryInfoRows(
-  tournamentFormat: TournamentFormat | undefined,
-  isBounty: boolean,
+  { addonChips, addonEnabled, tournamentFormat }: {
+    addonChips: number;
+    addonEnabled: boolean;
+    tournamentFormat?: TournamentFormat;
+  },
 ): Array<{ label: string; note: string; price: string }> {
-  // PHOENIX / DEEP STACK: regular single re-entries only — no addon, no x2 entry.
-  if (tournamentFormat === "phoenix" || tournamentFormat === "deepstack") {
-    return [REENTRY_INFO_SINGLE_ROW];
+  const rows = [REENTRY_INFO_SINGLE_ROW];
+  if (tournamentFormat !== "phoenix" && tournamentFormat !== "deepstack") {
+    rows.push(REENTRY_INFO_DOUBLE_ROW);
   }
-
-  return [
-    REENTRY_INFO_SINGLE_ROW,
-    REENTRY_INFO_DOUBLE_ROW,
-    isBounty ? REENTRY_INFO_BOUNTY_ADDON_ROW : REENTRY_INFO_ADDON_ROW,
-  ];
+  if (addonEnabled && readAddonChips(addonChips)) {
+    rows.push({
+      label: `Аддон ${addonChips.toLocaleString("ru-RU")} фишек`,
+      note: "пауза 9–10 ур.",
+      price: "1 250 ₽",
+    });
+  }
+  return rows;
 }
 const MIN_PUBLIC_PLAYER_NAME_FONT_SIZE = 7;
 const MIN_PUBLIC_PLAYER_NAME_SCALE = 0.48;
@@ -1105,10 +1103,7 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
               <div className="public-reentry-info">
                 <div className="public-reentry-info__title">Повторное участие</div>
                 <div className="public-reentry-info__rows">
-                  {getReentryInfoRows(
-                    state.extras.settings.tournamentFormat,
-                    state.extras.settings.isBounty,
-                  ).map((row) => (
+                  {getReentryInfoRows(state.extras.settings).map((row) => (
                     <div className="public-reentry-info__row" key={row.label}>
                       <span className="public-reentry-info__label">
                         {row.label}{" "}
