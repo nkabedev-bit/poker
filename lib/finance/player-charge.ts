@@ -64,9 +64,8 @@ const VENUE_OWNER_NICKNAME = "киберпсих";
  * freeroll is a game whose entry costs nothing — so its entry is set to nothing — and
  * not a rule that overrides the prices.
  *
- * The entry is free only when the club gave the player a pass. Re-entries and add-ons
- * are always paid for, since a pass covers the seat alone, and a "1+1" halves the entry
- * for the same reason. The venue's owner alone pays for nothing at all.
+ * A first game, free pass or promotion covers the player's own entry. Re-entries and add-ons
+ * keep their prices. The venue's owner plays on the house.
  *
  * The player's status caps what they pay for the options it covers (see status-prices):
  * the games counted when they joined the roster, or a tier the club gave them by label.
@@ -77,7 +76,7 @@ export function buildPlayerCharge(
     TournamentPlayer,
     "addons" | "doubleRebuys" | "duoTicket" | "freePass" | "rebuys"
   > &
-    Partial<Pick<TournamentPlayer, "label" | "name" | "statusGames">>,
+    Partial<Pick<TournamentPlayer, "entryWaived" | "label" | "name" | "statusGames">>,
   prices: FinancePrices,
 ): PlayerCharge {
   const doubleReentries = toCount(player.doubleRebuys);
@@ -90,7 +89,7 @@ export function buildPlayerCharge(
 
   const tier = resolvePlayerTier({ games: player.statusGames, label: player.label });
 
-  const free = Boolean(player.freePass);
+  const free = player.entryWaived === true || player.statusGames === 0 || Boolean(player.freePass);
   // A "1+1" is one ticket for two, and the pair splits what it costs: each of them owes
   // half, whichever of the two bought it.
   const ticketPrice = player.duoTicket

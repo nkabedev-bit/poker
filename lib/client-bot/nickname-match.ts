@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
+import type { PlayerGender } from "@/lib/client-bot/registration";
 
 export type MatchedClientBotUser = {
   displayName: string;
+  gender?: PlayerGender | null;
   /** The account, which every player has — a Telegram id is not. */
   id: string;
   telegramId: number | null;
@@ -31,7 +33,7 @@ export async function findClientBotUserByNickname(
 
   const { data, error } = await supabase
     .from("client_bot_users")
-    .select("id, telegram_id, display_name, username")
+    .select("id, telegram_id, display_name, username, gender")
     .eq("nickname_key", normalized)
     .limit(5);
 
@@ -41,6 +43,7 @@ export async function findClientBotUserByNickname(
     (row) =>
       row as {
         display_name: string | null;
+        gender?: PlayerGender | null;
         id: string;
         telegram_id: number | null;
         username: string | null;
@@ -57,6 +60,7 @@ export async function findClientBotUserByNickname(
     ambiguous: false,
     user: {
       displayName: match.display_name ?? "",
+      ...(match.gender ? { gender: match.gender } : {}),
       id: match.id,
       telegramId: match.telegram_id,
       username: match.username,

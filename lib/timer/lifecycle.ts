@@ -1,3 +1,4 @@
+import { getTournamentPtsSettings } from "@/lib/pts-rating";
 import type { TournamentExtrasPatch } from "@/lib/tournament-extras-shared";
 import type { TournamentExtras, TournamentPlayer } from "@/lib/timer/types";
 
@@ -14,6 +15,7 @@ const SETTLING_MS = SETTLING_HOURS * 60 * 60 * 1000;
 export function getFinishTournamentExtrasPatch(
   players: TournamentPlayer[] = [],
   now: Date = new Date(),
+  extras?: Pick<TournamentExtras, "settings" | "pts">,
 ): TournamentExtrasPatch {
   return {
     // The draws belong to the evening that just ended: the next tournament runs its own.
@@ -30,6 +32,12 @@ export function getFinishTournamentExtrasPatch(
     settling: {
       closesAt: new Date(now.getTime() + SETTLING_MS).toISOString(),
       players,
+      ...(extras ? {
+        scoring: {
+          ...getTournamentPtsSettings(extras),
+          sessionStartedAt: extras.settings.sheetsSessionStartedAt,
+        },
+      } : {}),
     },
   };
 }

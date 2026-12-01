@@ -6,6 +6,7 @@ export type TournamentEvent = {
   /** What a "1+1" ticket costs for the two of them together. */
   duoBuyIn: number | null;
   featuresText: string;
+  freeEntryForWomen: boolean;
   /**
    * A game paid for in money only — a side event at a set price: no free pass can be
    * written down for it, at sign-up or afterwards.
@@ -35,6 +36,10 @@ export type TournamentEvent = {
   title: string;
   venueAddress: string;
 };
+
+export function isWomenEntryWaived(event: Pick<TournamentEvent, "freeEntryForWomen">, gender: unknown) {
+  return event.freeEntryForWomen === true && gender === "female";
+}
 
 export type EventSignupStatus =
   | "signed_up"
@@ -212,6 +217,7 @@ export function mapEventRow(row: Record<string, unknown>): TournamentEvent {
     buyIn: Math.max(0, Number(row.buy_in) || 0),
     duoBuyIn: optionalPrice(row.duo_buy_in),
     featuresText: String(row.features_text ?? ""),
+    freeEntryForWomen: row.free_entry_for_women === true,
     freePassExcluded: row.free_pass_excluded === true,
     id: String(row.id),
     isPublished: Boolean(row.is_published),
@@ -257,6 +263,7 @@ export function toEventRow(event: Omit<TournamentEvent, "id">) {
     buy_in: event.buyIn,
     duo_buy_in: event.duoBuyIn,
     features_text: event.featuresText,
+    free_entry_for_women: event.freeEntryForWomen,
     free_pass_excluded: event.freePassExcluded,
     is_published: event.isPublished,
     late_entry_until: event.lateEntryUntil,
@@ -377,6 +384,15 @@ function moscowDay(time: Date) {
  */
 export function isEventPlayingToday(event: TournamentEvent, now: Date) {
   return isWithinHoursOfStart(event, now, SEATING_HOURS_AFTER_START);
+}
+
+/** The current poster for manual registration, including seating before the advertised start. */
+export function findEventForWalkIn(events: TournamentEvent[], now: Date) {
+  const today = moscowDay(now);
+  const started = events.filter((event) => isEventPlayingToday(event, now)).at(-1);
+  if (started) return started;
+
+  return events.find((event) => isUpcomingEvent(event, now) && moscowDay(new Date(event.startsAt)) === today);
 }
 
 /**

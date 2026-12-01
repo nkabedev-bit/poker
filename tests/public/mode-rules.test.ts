@@ -64,6 +64,7 @@ const PHOENIX_POINTS = [600, 480, 390, 320, 260];
 type Overrides = {
   blindLevels?: BlindLevel[];
   placePoints?: number[];
+  playerCount?: number;
   settings?: Partial<TournamentExtras["settings"]>;
   startingStack?: number;
 };
@@ -73,6 +74,11 @@ function stateFor(preset: TournamentPresetName | null, overrides: Overrides = {}
     blindLevels: overrides.blindLevels ?? CLUB_LEVELS,
     extras: {
       ...defaultTournamentExtras,
+      players: Array.from({ length: overrides.playerCount ?? 0 }, (_, i) => ({
+        id: String(i), name: String(i), registrationNumber: i + 1,
+        addons: 0, bountyCount: 0, finishPlace: null, rebuys: 0,
+        seat: null, stack: 2000, status: "active", table: null,
+      })),
       pts: {
         ...defaultTournamentExtras.pts,
         bountyPoints: 30,
@@ -273,7 +279,7 @@ describe("buildModeRules", () => {
   });
 
   it("puts the knockout points from the settings on the Bounty slide", () => {
-    expect(rulesFor("bounty").feature).toEqual({ bigBlinds: 2, kind: "bounty", points: 30 });
+    expect(rulesFor("bounty", { settings: { isBounty: true } }).feature).toEqual({ bigBlinds: 2, kind: "bounty", points: 30 });
   });
 
   it("builds the Progressive ladder from the head price", () => {
@@ -284,20 +290,21 @@ describe("buildModeRules", () => {
     expect(feature.ladder.map((step) => step.label)).toEqual(["старт", "1 KO", "2 KO", "3 KO", "4 KO"]);
   });
 
-  it("lists the scoring places and drops the zeros after them", () => {
-    expect(rulesFor("phoenix").placePoints).toEqual(
-      PHOENIX_POINTS.map((points, index) => ({ place: index + 1, points })),
-    );
+  it("lists ITP calculated from the guarantee and roster", () => {
+    const rules = rulesFor("phoenix", { playerCount: 60, settings: { pointsGuarantee: 2750 } });
+    expect(rules.placePoints).toHaveLength(30);
+    expect(rules.placePoints[0]).toEqual({ place: 1, points: 559 });
+    expect(rules.placePoints.reduce((sum, row) => sum + row.points, 0)).toBe(4125);
   });
 
   it("has no points column when the tournament gives no points", () => {
-    expect(rulesFor("phoenix", { placePoints: [] }).placePoints).toEqual([]);
+    expect(rulesFor("phoenix", { playerCount: 40 }).placePoints).toEqual([]);
   });
 
   it("colours Mystery violet and Last Chance gold", () => {
     expect(rulesFor("mystery").accent).toBe("violet");
     expect(rulesFor("lastchance").accent).toBe("gold");
-    expect(rulesFor("lastchance").placePointsNote).toBe("Бонус +30% уже учтён");
+    expect(rulesFor("lastchance").placePointsNote).toBe("По текущему числу игроков");
   });
 
   it("points every slide at its own art", () => {

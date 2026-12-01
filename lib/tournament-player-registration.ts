@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { saveTournamentExtras } from "@/lib/tournament-extras";
+import { loadTournamentExtras, saveTournamentExtras } from "@/lib/tournament-extras";
 import { REGISTRATION_NUMBERS_PER_EVENING } from "@/lib/player-registration-number";
 import { getPersistedPlayerLabel } from "@/lib/player-labels";
 import { countPlayerGames } from "@/lib/players/games-played";
@@ -22,7 +22,7 @@ export class TournamentRegistrationCapacityError extends Error {
   }
 }
 
-/** The evening's numbers — 1–40 — are all spoken for. */
+/** The evening's registration numbers are all spoken for. */
 export class RegistrationNumbersExhaustedError extends Error {
   constructor() {
     super("Registration numbers exhausted");
@@ -79,7 +79,7 @@ export function buildNumbersExhaustedMessage() {
  * chair to the next walk-in, and a walk-in still waiting to be seated has not taken one yet:
  * their chair is checked when they are sat down, so they cannot turn away a player who is
  * being given the chair that is still free. The roster itself stops at the evening's
- * numbers — forty, everybody who played tonight included — the same ceiling the database
+ * numbers, everybody who played tonight included — the same ceiling the database
  * keeps.
  */
 function getCapacity(extras: TournamentExtras) {
@@ -123,7 +123,7 @@ function isMissingAppendPlayerRpcError(error: unknown) {
 }
 
 /**
- * The next free number of the evening: 1–40 in the order players are seated, and the
+ * The next free number of the evening, in the order players are seated. The
  * evening holds no more players than that.
  *
  * A number is spoken for by anyone who ever held it tonight. A player who busted an hour
@@ -187,7 +187,7 @@ export function shiftFinishPlacesForLateRegistration(players: TournamentPlayer[]
  * A failed count seats them at the club's regular prices rather than keeping them at the
  * door. The desk's bill then shows no status beside the entry, so it does not go unseen.
  */
-async function withStatusGames(supabase: SupabaseClient, player: TournamentPlayer) {
+export async function withStatusGames(supabase: SupabaseClient, player: TournamentPlayer) {
   if (typeof player.statusGames === "number") return player;
 
   try {
@@ -195,7 +195,12 @@ async function withStatusGames(supabase: SupabaseClient, player: TournamentPlaye
       nickname: player.name,
       telegramId: player.telegramId ?? null,
     });
-    return { ...player, statusGames };
+    // The first game already covers the entry, so keep any reserved pass for a later game.
+    return {
+      ...player,
+      statusGames,
+      ...(statusGames === 0 && player.freePass ? { freePass: null } : {}),
+    };
   } catch (error) {
     console.error(`Failed to count the games of ${player.name} for their status`, error);
     return player;
@@ -258,7 +263,14 @@ export async function appendTournamentPlayerWithRegistrationNumber({
       throw error;
     }
 
-    if (data) return data as TournamentPlayer;
+    if (data) {
+      const added = data as TournamentPlayer;
+      if (!added.seat) return added;
+
+      // The write to the roster can add the early seating bonus to the RPC's draft.
+      const stored = await loadTournamentExtras(tournamentId, supabase);
+      return stored.players.find((item) => item.id === added.id) ?? added;
+    }
   } catch (error) {
     if (!isMissingAppendPlayerRpcError(error)) throw error;
   }

@@ -20,6 +20,7 @@ import {
   isCancellationClosed,
   isEventTicketType,
   isUpcomingEvent,
+  isWomenEntryWaived,
   waitlistOfferIsLive,
 } from "@/lib/events/types";
 import { buildDuoInviteLinks } from "@/lib/events/duo-invite-links";
@@ -158,7 +159,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // A pass buys a single ticket, so it never covers a pair — the "1+1" already has its
   // own price. Whether the player still has one to give is asked below, once the room is
   // known to have a seat for them.
-  const usePass = ticketType === "regular" ? requestedPass : "none";
+  const usePass =
+    ticketType === "regular" && !isWomenEntryWaived(event, auth.user.gender) ? requestedPass : "none";
 
   const [counts, mySignups] = await Promise.all([
     countActiveSignups(auth.supabase, [event.id]),

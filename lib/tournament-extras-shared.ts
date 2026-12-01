@@ -78,6 +78,7 @@ export const defaultTournamentExtras: TournamentExtras = {
     maxPlayersPerTable: 10,
     maxAddons: 1,
     maxReentries: 1,
+    pointsGuarantee: 0,
     rebuyPrice: 1250,
     cardsEnabled: true,
     reentryEnabled: false,
@@ -123,11 +124,13 @@ export function mergeTournamentExtras(value: unknown): TournamentExtras {
     typeof input.pts === "object" && input.pts
       ? (input.pts as Partial<TournamentExtras["pts"]>)
       : undefined;
+  const pointsGuarantee = Number(input.settings?.pointsGuarantee);
 
   return {
     settings: {
       ...defaultTournamentExtras.settings,
       ...(typeof input.settings === "object" && input.settings ? input.settings : {}),
+      pointsGuarantee: Number.isSafeInteger(pointsGuarantee) && pointsGuarantee >= 0 ? pointsGuarantee : 0,
     },
     blindTemplates: Array.isArray(input.blindTemplates) ? input.blindTemplates : [],
     eventTemplates: Array.isArray(input.eventTemplates)

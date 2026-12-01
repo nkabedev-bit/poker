@@ -167,11 +167,9 @@ export async function POST(request: Request) {
       isDealerLabel(getPersistedPlayerLabel(extras.playerLabels, eliminatedPlayer.name));
     // Wanted Bounty: a player who already used at least one re-entry carries a bounty on
     // their head for the rest of the tournament; knocking them out pays fixed side points
-    // plus a 3-big-blind stack reward. A regular (first-bullet) knockout pays the admin-
-    // configured "bounty points" plus a 2-big-blind stack reward.
+    // plus a 3-big-blind stack reward. A first-bullet knockout pays 2 big blinds.
     const isWantedBounty = extras.settings.bountyType === "wanted";
     const eliminatedIsWanted = Math.max(0, Number(eliminatedPlayer.rebuys ?? 0)) > 0;
-    const regularKnockoutPoints = Math.max(0, Number(extras.pts.bountyPoints) || 0);
     // Progressive Bounty: the victim's head is worth the base price plus a step for
     // every knockout they scored on this bullet — computed server-side from the stored
     // cycle counter, never from the client.
@@ -179,7 +177,7 @@ export async function POST(request: Request) {
     const mysteryBountyPoints = isDealerRevenge
       ? (eliminatedIsDealer ? DEALER_KNOCKOUT_POINTS : 0)
       : isWantedBounty
-        ? (eliminatedIsWanted ? WANTED_KNOCKOUT_POINTS : regularKnockoutPoints)
+        ? (eliminatedIsWanted ? WANTED_KNOCKOUT_POINTS : 0)
         : isProgressiveBounty
           ? getProgressiveHeadPoints(eliminatedPlayer.progressiveKnockouts)
           : 0;
@@ -328,7 +326,7 @@ export async function POST(request: Request) {
       // The roster goes, but the desk keeps a copy of it for the hour it takes the room
       // to settle up.
       await saveTournamentExtras(
-        getFinishTournamentExtrasPatch(updatedPlayers),
+        getFinishTournamentExtrasPatch(updatedPlayers, new Date(), extras),
         "/admin/players",
         auth.supabase,
       );

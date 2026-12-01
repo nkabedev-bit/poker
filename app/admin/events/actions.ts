@@ -75,6 +75,7 @@ export async function saveTournamentEvent(formData: FormData) {
     buyIn: formData.get("buyIn") || 0,
     duoBuyIn: optionalNumber(formData.get("duoBuyIn")),
     featuresText: formData.get("featuresText"),
+    freeEntryForWomen: formData.get("freeEntryForWomen") === "yes",
     freePassExcluded: formData.get("freePassExcluded") === "yes",
     isPublished: formData.get("isPublished") === "yes",
     // Rendered only while the poster is a draft, so the field may not be in the form.

@@ -94,6 +94,8 @@ export type TournamentPlayer = {
   id: string;
   name: string;
   stack: number;
+  /** Chips added for taking the first seat before the game started. */
+  earlySeatingBonusChips?: number;
   table: number | null;
   seat: number | null;
   rebuys: number;
@@ -139,6 +141,8 @@ export type TournamentPlayer = {
    * this: kept for the evening, so the price does not move under the desk.
    */
   statusGames?: number;
+  /** The poster's promotion covered this player's entry when they joined the roster. */
+  entryWaived?: boolean;
   /** The plate the player picked in the mini-app, filled in for the screen rather than stored. */
   plate?: PlateChoice | null;
   /** Set when the entry was paid with a free pass, so the desk charges nothing for it. */
@@ -256,6 +260,7 @@ export type TournamentExtras = {
     maxPlayersPerTable: number;
     maxAddons: number;
     maxReentries: number;
+    pointsGuarantee: number;
     rebuyPrice: number;
     reentryEnabled: boolean;
     sheetsSessionStartedAt: string | null;
@@ -276,6 +281,12 @@ export type TournamentExtras = {
   settling?: {
     closesAt: string;
     players: TournamentPlayer[];
+    scoring?: {
+      bountyPoints: number;
+      bountyType: BountyType;
+      pointsGuarantee: number;
+      sessionStartedAt: string | null;
+    };
   };
   // Persistent per-guest display labels keyed by normalized nickname (e.g. "дилер").
   // Survives the roster wipe on tournament finish so regular guests keep their marker.

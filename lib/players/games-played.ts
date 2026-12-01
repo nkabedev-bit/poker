@@ -66,19 +66,25 @@ export async function countPlayerGames(
     .or(buildPlayerResultsFilter(telegramId, nickname));
 
   if (error) throw error;
-
-  return count ?? 0;
+  if (typeof count !== "number") throw new Error("Missing player game count");
+  return count;
 }
 
-/** The player's status as their profile shows it: the count, or a tier the club gave. */
-export async function readPlayerTier(
+/** The two inputs to event pricing: first-game eligibility and the club status. */
+export async function readPlayerPricing(
   supabase: SupabaseClient,
   { nickname, telegramId }: { nickname: string; telegramId: number | null },
-): Promise<PlayerTier | null> {
+): Promise<{ firstGame: boolean; tier: PlayerTier | null }> {
   const [games, labels] = await Promise.all([
     countPlayerGames(supabase, { nickname, telegramId }),
-    readStoredPlayerLabels(supabase),
+    readStoredPlayerLabels(supabase).catch((error) => {
+      console.error("Failed to read the player's status label", error);
+      return null;
+    }),
   ]);
 
-  return resolvePlayerTier({ games, label: getPersistedPlayerLabel(labels, nickname) });
+  return {
+    firstGame: games === 0,
+    tier: resolvePlayerTier({ games, label: getPersistedPlayerLabel(labels, nickname) }),
+  };
 }

@@ -379,7 +379,7 @@ describe("TMAEliminationsPage", () => {
     await screen.findByText(/кто выбил/i);
   });
 
-  it("wanted bounty: asks for the killer on a first-bullet knockout and shows the configured points", async () => {
+  it("wanted bounty: asks for the killer on a first-bullet knockout and shows the chip award", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -407,7 +407,7 @@ describe("TMAEliminationsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /wanted guy/i }));
 
     await screen.findByText(/всё верно/i);
-    await screen.findByText(/\+30 PTS \+ 2ББ в стек/i);
+    await screen.findByText(/\+2ББ в стек/i);
   });
 
   it("wanted bounty: asks for the killer when the eliminated player has re-entered", async () => {

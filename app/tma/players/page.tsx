@@ -57,6 +57,7 @@ type Player = {
   bountyCount?: number;
   /** Double re-entries (x2) — counted in `rebuys` too. */
   doubleRebuys?: number;
+  earlySeatingBonusChips?: number;
   id: string;
   name: string;
   paid?: boolean;
@@ -737,6 +738,11 @@ export default function TMAPlayersPage() {
             <div className="tma-stat">
               <span className="tma-stat__label">Стек</span>
               <span className="tma-stat__value">{selectedPlayer.stack.toLocaleString("ru-RU")}</span>
+              {selectedPlayer.earlySeatingBonusChips ? (
+                <span className="tma-stat__label">
+                  Бонус за раннюю посадку +{selectedPlayer.earlySeatingBonusChips.toLocaleString("ru-RU")} фишек
+                </span>
+              ) : null}
             </div>
             <div className="tma-stat">
               <span className="tma-stat__label">Аддоны</span>

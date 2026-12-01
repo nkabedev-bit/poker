@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server";
 import { finalizeTournamentPasses } from "@/lib/free-entries/winner-pass";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
-import { getEffectiveTimerState, getLevelDuration } from "@/lib/timer/calculate";
+import { getEffectiveTimerState, getLevelDuration, isTournamentUnderway } from "@/lib/timer/calculate";
 import { getFinishTournamentExtrasPatch } from "@/lib/timer/lifecycle";
 import { recordFinishedEveningDebts } from "@/lib/debts/store";
 import { saveTournamentResults } from "@/lib/results/store";
@@ -267,6 +267,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       }).eq("tournament_id", t.id);
       await clearTableMergeIfSet();
     } else if (action === "finish") {
+      const resultContext = await loadCurrentTournamentContext(auth.supabase);
+      if (resultContext) {
+        await saveTournamentResults({
+          extras: resultContext.extras,
+          includeUnranked: isTournamentUnderway(timerState.status),
+          players: resultContext.extras.players,
+          supabase: auth.supabase,
+          tournamentId: t.id,
+        });
+      }
+
       await auth.supabase.from("timer_state").update({
         status: "finished",
         current_level_index: 0,
@@ -284,18 +295,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       }
 
       const context = await loadCurrentTournamentContext(auth.supabase);
-      if (context) {
-        try {
-          await saveTournamentResults({
-            extras: context.extras,
-            players: context.extras.players,
-            supabase: auth.supabase,
-            tournamentId: t.id,
-          });
-        } catch (resultsError) {
-          console.error("Failed to store tournament results", resultsError);
-        }
-
+      if (context && (stateData.status !== "finished" || context.extras.players.length > 0)) {
         // Whatever the room left unpaid is written down as a debt before the roster goes:
         // the desk's copy lasts an hour, the debt until it is paid.
         await recordFinishedEveningDebts(auth.supabase, context.extras, t.id);
@@ -328,7 +328,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
         await saveTournamentExtrasFromContext(
           auth.supabase,
           context,
-          getFinishTournamentExtrasPatch(context.extras.players),
+          getFinishTournamentExtrasPatch(context.extras.players, now, context.extras),
         );
       }
     } else {

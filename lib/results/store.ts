@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildTournamentResultRows } from "@/lib/results/tournament-results";
+import { getTournamentPtsSettings } from "@/lib/pts-rating";
 import { getOpenRegularSeason } from "@/lib/seasons/store";
 import type { TournamentExtras, TournamentPlayer } from "@/lib/timer/types";
 import { resolveMedalKey } from "@/lib/client/medals";
@@ -43,20 +44,18 @@ async function resolveGameTitle(
  */
 export async function saveTournamentResults({
   extras,
+  includeUnranked,
   players,
   supabase,
   tournamentId,
 }: {
   extras: TournamentExtras;
+  includeUnranked?: boolean;
   players: TournamentPlayer[];
   supabase: SupabaseClient;
   tournamentId: string;
 }) {
-  const rows = buildTournamentResultRows(players, {
-    bountyPoints: extras.pts.bountyPoints,
-    bountyType: extras.settings.bountyType,
-    placePoints: extras.pts.placePoints,
-  });
+  const rows = buildTournamentResultRows(players, getTournamentPtsSettings(extras), { includeUnranked });
 
   if (rows.length === 0) return { saved: 0 };
 

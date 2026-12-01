@@ -2,9 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultTournamentExtras } from "@/lib/tournament-extras-shared";
 import type { TournamentExtras, TournamentPlayer } from "@/lib/timer/types";
 
-const mocks = vi.hoisted(() => ({ countPlayerGames: vi.fn(), saveTournamentExtras: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  countPlayerGames: vi.fn(),
+  loadTournamentExtras: vi.fn(),
+  saveTournamentExtras: vi.fn(),
+}));
 
 vi.mock("@/lib/tournament-extras", () => ({
+  loadTournamentExtras: mocks.loadTournamentExtras,
   saveTournamentExtras: mocks.saveTournamentExtras,
 }));
 
@@ -216,11 +221,11 @@ describe("the evening's numbers", () => {
     expect(numbered.registrationNumber).toBe(2);
   });
 
-  it("refuses once 1–40 are all out, in words the desk can act on", () => {
-    const evening = Array.from({ length: 39 }, (_, index) =>
+  it("refuses once 1–80 are all out, in words the desk can act on", () => {
+    const evening = Array.from({ length: 79 }, (_, index) =>
       player({ id: `player-${index}`, registrationNumber: index + 1 }),
     );
-    evening.push(player({ id: "moved", previousRegistrationNumbers: [40], registrationNumber: null }));
+    evening.push(player({ id: "moved", previousRegistrationNumbers: [80], registrationNumber: null }));
 
     let refusal: unknown = null;
     try {
@@ -231,7 +236,7 @@ describe("the evening's numbers", () => {
 
     expect(isRegistrationNumbersExhaustedError(refusal)).toBe(true);
     expect(buildNumbersExhaustedMessage()).toBe(
-      "Номера 1–40 закончились. Освободите номер, чтобы посадить игрока",
+      "Номера 1–80 закончились. Освободите номер, чтобы посадить игрока",
     );
   });
 });
@@ -311,15 +316,14 @@ describe("an evening that has run through its numbers", () => {
     mocks.saveTournamentExtras.mockResolvedValue(undefined);
   });
 
-  // Chairs stand empty — most of the forty have busted — but every number of the evening
-  // has been called, and a forty-first player could not be called by any.
-  it("refuses the forty-first player of the evening, whatever chairs stand empty", async () => {
+  // Every number has been called, even though most players have busted.
+  it("refuses the eighty-first player of the evening, whatever chairs stand empty", async () => {
     const evening = extras({
-      players: Array.from({ length: 40 }, (_, index) =>
+      players: Array.from({ length: 80 }, (_, index) =>
         player({
           id: `player-${index}`,
           registrationNumber: index + 1,
-          status: index < 30 ? "eliminated" : "active",
+          status: index < 70 ? "eliminated" : "active",
         }),
       ),
     });
@@ -333,7 +337,7 @@ describe("an evening that has run through its numbers", () => {
 
     await expect(refusal).rejects.toMatchObject({ reason: "evening" });
     expect(buildRegistrationFullMessage(await refusal.catch((error) => error), 0)).toBe(
-      "За вечер уже 40 игроков — номеров больше нет",
+      "За вечер уже 80 игроков — номеров больше нет",
     );
     expect(mocks.saveTournamentExtras).not.toHaveBeenCalled();
   });
@@ -416,6 +420,23 @@ describe("the games a player's status is priced by", () => {
       "append_tournament_player",
       expect.objectContaining({ p_player: expect.objectContaining({ statusGames: 12 }) }),
     );
+  });
+
+  it("returns the seated stack including the bonus written to the roster", async () => {
+    const draft = player({ table: 1, seat: 1, statusGames: 0 });
+    const added = { ...draft, registrationNumber: 1 };
+    const stored = { ...added, earlySeatingBonusChips: 5000, stack: 15000 };
+    const client = { rpc: vi.fn().mockResolvedValue({ data: added, error: null }) } as never;
+    mocks.loadTournamentExtras.mockResolvedValue(extras({ players: [stored] }));
+
+    await expect(appendTournamentPlayerWithRegistrationNumber({
+      extras: extras(),
+      player: draft,
+      publicToken: "token",
+      redirectTo: "/tma/players",
+      supabase: client,
+      tournamentId: "tournament-1",
+    })).resolves.toEqual(stored);
   });
 
   it("are not counted twice when the player already carries them", async () => {

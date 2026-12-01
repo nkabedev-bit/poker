@@ -9,8 +9,10 @@ import {
 } from "@/app/admin/extras/actions";
 import {
   buildPtsStandingsRows,
+  getTournamentPtsSettings,
   normalizePlacePoints,
 } from "@/lib/pts-rating";
+import { calculateItp, countItpPlayers } from "@/lib/itp";
 import {
   TOURNAMENT_PRESET_LABELS,
   TOURNAMENT_PRESET_NAMES,
@@ -91,7 +93,7 @@ export function PtsManager({ extras }: { extras: TournamentExtras }) {
         <div className="panel-heading">
           <div>
             <h2>PTS рейтинг</h2>
-            <p className="muted">Очки за места, баунти и шаблоны турниров.</p>
+            <p className="muted">Шаблоны мест сохранены для справки. Текущие очки за места рассчитываются по гарантии из основных настроек.</p>
           </div>
         </div>
 
@@ -191,7 +193,7 @@ export function PtsManager({ extras }: { extras: TournamentExtras }) {
         <div className="pts-bounty-row">
           <strong>Баунти</strong>
           <label>
-            Кол-во очков за баунти
+            Очки за нокаут в обычном баунти
             <input
               name="bountyPoints"
               inputMode="decimal"
@@ -306,12 +308,17 @@ function renderTemplateOptions(names: string[], bound: string | null | undefined
 }
 
 export function LeaderboardTables({ extras }: { extras: TournamentExtras }) {
-  const rows = buildPtsStandingsRows(extras.players, { ...extras.pts, bountyType: extras.settings.bountyType });
+  const rows = buildPtsStandingsRows(extras.players, getTournamentPtsSettings(extras));
+  const playerCount = countItpPlayers(extras.players);
+  const { fund, placePoints } = calculateItp(extras.settings.pointsGuarantee, playerCount);
 
   return (
     <section className="poker-panel leaderboard-panel">
       <div className="panel-heading">
-        <h2>Текущие PTS результаты</h2>
+        <div>
+          <h2>Текущие PTS результаты</h2>
+          <p className="muted">Фонд ITP — {fund.toLocaleString("ru-RU")} · Игроков — {playerCount} · Мест в ITP — {placePoints.length}</p>
+        </div>
         <form action={refreshLeaderboard}>
           <button className="ghost-button" type="submit">
             <RefreshCw size={16} /> Обновить

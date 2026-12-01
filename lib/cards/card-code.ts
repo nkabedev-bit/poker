@@ -22,6 +22,9 @@ export type CardSession = {
   /** What the player owes for the evening, line by line. */
   charge: PlayerCharge;
   doubleReentries: number;
+  earlySeatingBonusChips?: number;
+  entryWaived?: boolean;
+  firstGame?: boolean;
   /** The entry was covered by a free pass — nothing to take for the ticket. */
   freePass: boolean;
   /** The player has settled up for the evening. */
@@ -93,6 +96,9 @@ export function buildCardSession(
     // `rebuys` counts every re-entry including the doubles, and the two are reported
     // apart so the desk can tell one from the other.
     doubleReentries: doubleRebuys,
+    ...(player.earlySeatingBonusChips ? { earlySeatingBonusChips: player.earlySeatingBonusChips } : {}),
+    ...(player.entryWaived ? { entryWaived: true } : {}),
+    ...(player.statusGames === 0 ? { firstGame: true } : {}),
     // A pass covers the entry only: re-entries and add-ons are still paid for.
     freePass: Boolean(player.freePass),
     paid: player.paid === true,

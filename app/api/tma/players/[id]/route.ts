@@ -362,12 +362,19 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     // that is the whole reason they could not be put in the draw — so seating them here
     // issues one. A player who already has a number keeps it: the room has been calling
     // them by it all evening.
-    if (Number(player.registrationNumber) > 0) return NextResponse.json({ player: seated });
+    const alreadyNumbered = Number(player.registrationNumber) > 0;
+    if (alreadyNumbered && player.table && player.seat) {
+      return NextResponse.json({ player: seated });
+    }
+
+    const seatedExtras = await loadTournamentExtras(t.id, auth.supabase);
+    const stored = seatedExtras.players.find((item) => item.id === id) ?? seated;
+    if (alreadyNumbered) return NextResponse.json({ player: stored });
 
     let numbered: TournamentPlayer | null = null;
     try {
       numbered = await ensureRegistrationNumber({
-        extras: await loadTournamentExtras(t.id, auth.supabase),
+        extras: seatedExtras,
         playerId: id,
         supabase: auth.supabase,
         tournamentId: t.id,
@@ -377,7 +384,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
       // The chair is already theirs; only the number could not be given.
       return NextResponse.json(
-        { error: buildNumbersExhaustedMessage(), player: seated },
+        { error: buildNumbersExhaustedMessage(), player: stored },
         { status: 409 },
       );
     }
@@ -393,7 +400,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       });
     }
 
-    return NextResponse.json({ player: numbered ?? seated });
+    return NextResponse.json({ player: numbered ?? stored });
   }
 
   if (action === "move_table") {

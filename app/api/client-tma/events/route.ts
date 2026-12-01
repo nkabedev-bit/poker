@@ -5,6 +5,7 @@ import {
   holdsTicket,
   isEventEveningOpen,
   isUpcomingEvent,
+  isWomenEntryWaived,
   waitlistOfferIsLive,
 } from "@/lib/events/types";
 import { findDuoInvitationEventIds } from "@/lib/events/duo";
@@ -14,7 +15,7 @@ import { readFavoriteHand } from "@/lib/players/favorite-hand";
 import { listShownHomeAnnouncements } from "@/lib/client/home-announcements-store";
 import { readRulesAccepted } from "@/lib/client/club-rules-store";
 import { getStatusBuyIn } from "@/lib/finance/status-prices";
-import { readPlayerTier } from "@/lib/players/games-played";
+import { readPlayerPricing } from "@/lib/players/games-played";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
 
   const published = await listEvents(auth.supabase, { publishedOnly: true });
 
-  const [mySignups, live, favoriteHand, announcements, rulesAccepted, statusTier] = await Promise.all([
+  const [mySignups, live, favoriteHand, announcements, rulesAccepted, pricing] = await Promise.all([
     getUserSignups(auth.supabase, auth.user.id),
     // Carried with the screen it is drawn on: a card for the game under way would
     // otherwise cost every phone an extra round trip the moment the app opens. The
@@ -48,13 +49,12 @@ export async function GET(request: Request) {
     listShownHomeAnnouncements(auth.supabase, now),
     // Whether the home screen opens with the reminder about the club's rules.
     readRulesAccepted(auth.supabase, auth.user.id),
-    // The player's status, which sets the price each poster shows them.
-    readPlayerTier(auth.supabase, {
+    readPlayerPricing(auth.supabase, {
       nickname: auth.user.display_name ?? "",
       telegramId: auth.user.telegram_id,
     }).catch((error) => {
       // The posters are the point of this screen; without a status they show the price list.
-      console.error("Failed to read the player's status", error);
+      console.error("Failed to read the player's pricing", error);
       return null;
     }),
   ]);
@@ -100,8 +100,10 @@ export async function GET(request: Request) {
               : null,
         signedUp: holdsTicket(status),
         signupsCount: signupCounts.get(event.id)?.total ?? 0,
+        firstGame: pricing?.firstGame ?? false,
         // What the regular ticket costs this player by their status; null for the price list.
-        statusBuyIn: getStatusBuyIn(event.buyIn, statusTier),
+        statusBuyIn: getStatusBuyIn(event.buyIn, pricing?.tier),
+        womenEntryWaived: isWomenEntryWaived(event, auth.user.gender),
         waitlisted: status === "waitlist",
         // A place is being held for them right now, and the bot's message only opens
         // the app: without this the card would look like any other evening they are

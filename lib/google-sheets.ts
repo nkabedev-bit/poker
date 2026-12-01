@@ -16,8 +16,8 @@ import { readAttendanceRows, type AttendanceRow } from "@/lib/players/attendance
 import { getPersistedPlayerLabel, readStoredPlayerLabels } from "@/lib/player-labels";
 import { resolvePlayerTier, TIER_TITLES } from "@/lib/players/tier";
 import { readCancellationRows, type CancellationRow } from "@/lib/players/cancellations";
-import { buildPtsStandingsRows, isSideBountyPoints, PTS_PLACE_COUNT, type PtsStandingRow } from "@/lib/pts-rating";
-import { hasRegistrationNumber } from "@/lib/player-registration-number";
+import { buildPtsStandingsRows, getTournamentPtsSettings, isSideBountyPoints, type PtsStandingRow } from "@/lib/pts-rating";
+import { hasRegistrationNumber, REGISTRATION_NUMBERS_PER_EVENING } from "@/lib/player-registration-number";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
 import { mergeTournamentExtras } from "@/lib/tournament-extras-shared";
 import { getFinanceRoster } from "@/lib/timer/lifecycle";
@@ -987,7 +987,7 @@ function buildPtsStandingsBlock(
   rows: PtsStandingRow[],
   bountyType: string,
 ): SheetValueRange {
-  const paddedRows = Array.from({ length: PTS_PLACE_COUNT }, (_, index) => {
+  const paddedRows = Array.from({ length: REGISTRATION_NUMBERS_PER_EVENING }, (_, index) => {
     return (
       rows[index] ?? { bountyCount: null, mysteryPoints: null, place: index + 1, playerName: "", points: null }
     );
@@ -1018,7 +1018,7 @@ function buildPtsStandingsBlock(
     : ["Место", "Игрок", "PTS", "Кол-во баунти"];
 
   return {
-    range: `'${sheetName}'!F1:${isWide ? "J" : "I"}${PTS_PLACE_COUNT + 1}`,
+    range: `'${sheetName}'!F1:${isWide ? "J" : "I"}${paddedRows.length + 1}`,
     values: [
       headers,
       ...paddedRows.map((row) => [
@@ -1458,7 +1458,13 @@ export async function syncTournamentToSheets(
 
   if (logsError) throw logsError;
   const sheetLogs = (logs ?? []) as BountyLogSheetRow[];
-  const standingsPlayers = getSheetStandingsPlayers(extras.players, sheetLogs);
+  const finishedScoring = extras.settling?.scoring;
+  const finishedRoster = extras.players.length === 0 && finishedScoring &&
+    finishedScoring.sessionStartedAt === extras.settings.sheetsSessionStartedAt
+    ? getFinanceRoster(extras, sessionStartedAt ?? fallbackDayRange.startIso)
+    : null;
+  const standingsPlayers = finishedRoster ?? getSheetStandingsPlayers(extras.players, sheetLogs);
+  const scoring = finishedRoster && finishedScoring ? finishedScoring : getTournamentPtsSettings(extras);
 
   const auth = await getAuth();
   const sheets = google.sheets({ version: "v4", auth });
@@ -1467,7 +1473,7 @@ export async function syncTournamentToSheets(
 
   await ensureSheetExists(sheets, spreadsheetId, sheetName);
 
-  const bountyType = extras.settings.bountyType;
+  const bountyType = scoring.bountyType;
 
   // Two writes for the whole sheet, split only by valueInputOption: the headers, the PTS
   // standings and the player order are literal values (RAW), while the elimination rows go
@@ -1483,7 +1489,7 @@ export async function syncTournamentToSheets(
     },
     buildPtsStandingsBlock(
       sheetName,
-      buildPtsStandingsRows(standingsPlayers, { ...extras.pts, bountyType }),
+      buildPtsStandingsRows(standingsPlayers, scoring),
       bountyType,
     ),
     // Use the same finished-game fallback as the standings: when the tournament ends the

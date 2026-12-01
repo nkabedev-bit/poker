@@ -6,10 +6,11 @@ import { after } from "next/server";
 import { hasPublicEnv } from "@/lib/env";
 import { syncFreeEntryBalanceSheet } from "@/lib/google-sheets";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
+import { saveTournamentResults } from "@/lib/results/store";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadDemoPublicState, saveDemoExtras, saveDemoTimerState, saveDemoTournamentSettings } from "@/lib/demo-overrides";
-import { getEffectiveTimerState } from "@/lib/timer/calculate";
+import { getEffectiveTimerState, isTournamentUnderway } from "@/lib/timer/calculate";
 import { getFinishTournamentExtrasPatch } from "@/lib/timer/lifecycle";
 import { loadTournamentExtras, saveTournamentExtras } from "@/lib/tournament-extras";
 import type { BlindLevel, TimerState } from "@/lib/timer/types";
@@ -262,16 +263,17 @@ export async function closeRegistration() {
 }
 
 export async function finishTournament() {
-  console.log("finishTournament called");
-  await updateTimerState({
+  const now = new Date();
+  const finishedTimer = {
     status: "finished",
     current_level_index: 0,
-    finished_at: new Date().toISOString(),
+    finished_at: now.toISOString(),
     paused_remaining_seconds: null,
-  });
+  } as const;
 
   if (!hasPublicEnv()) {
     const demo = await loadTournamentExtras();
+    await updateTimerState(finishedTimer);
     await saveDemoExtras(getFinishTournamentExtrasPatch(demo.players));
     revalidatePath("/admin/players");
     return;
@@ -279,9 +281,24 @@ export async function finishTournament() {
 
   // The roster the desk will settle from, read before the finish clears it.
   const context = await loadTimerContext();
-  const finished = await loadTournamentExtras(context.tournament.id);
+  const supabase = await createSupabaseServerClient();
+  const finished = await loadTournamentExtras(context.tournament.id, supabase);
 
-  await saveTournamentExtras(getFinishTournamentExtrasPatch(finished.players), "/admin/timer");
+  await saveTournamentResults({
+    extras: finished,
+    includeUnranked: isTournamentUnderway(context.timerState.status),
+    players: finished.players,
+    supabase,
+    tournamentId: context.tournament.id,
+  });
+  await updateTimerState(finishedTimer);
+  if (finished.players.length > 0) {
+    await saveTournamentExtras(
+      getFinishTournamentExtrasPatch(finished.players, now, finished),
+      "/admin/timer",
+      supabase,
+    );
+  }
   after(async () => {
     try {
       await syncFreeEntryBalanceSheet(createSupabaseAdminClient());

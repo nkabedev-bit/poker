@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
+import { PLAYER_GENDER_LABELS, type PlayerGender } from "@/lib/client-bot/registration";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
   const query = auth.supabase
     .from("client_bot_users")
     .select(
-      "telegram_id, username, display_name, avatar_url, created_at, profile_submitted_at, pending_profile_answers, free_entries",
+      "telegram_id, username, display_name, gender, avatar_url, created_at, profile_submitted_at, pending_profile_answers, free_entries",
     );
 
   const { data, error } = await (byTelegram
@@ -54,6 +55,7 @@ export async function GET(request: Request) {
     created_at: string | null;
     display_name: string | null;
     free_entries: number | null;
+    gender: PlayerGender | null;
     pending_profile_answers: ProfileAnswers | null;
     profile_submitted_at: string | null;
     telegram_id: number | null;
@@ -72,6 +74,7 @@ export async function GET(request: Request) {
       displayName: record.display_name,
       freeEntries: Number(record.free_entries ?? 0),
       fullName: answers.fullName ?? "",
+      gender: showContacts && record.gender ? PLAYER_GENDER_LABELS[record.gender] : "",
       // The admin's eyes only: players never see who brought whom.
       invitedBy: answers.invitedBy ?? "",
       joinedAt: record.created_at,

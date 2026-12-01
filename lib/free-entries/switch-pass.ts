@@ -6,16 +6,19 @@ import { getEvent, getUserSignups } from "@/lib/events/store";
 import {
   formatEventDayLabel,
   isEventOpenForSeating,
+  isWomenEntryWaived,
   type FreePassChoice,
   type TournamentEvent,
 } from "@/lib/events/types";
 import { countFreePasses, loadPassHolds } from "@/lib/free-entries/holds";
 import { buildFreePassExcludedMessage } from "@/lib/events/signup-gates";
+import type { PlayerGender } from "@/lib/client-bot/registration";
 
-export type PassSwitchAccount = { free_entries?: number | null; id: string };
+export type PassSwitchAccount = { free_entries?: number | null; gender?: PlayerGender | null; id: string };
 
 export type PassSwitchError =
   | "closed"
+  | "entry_waived"
   | "full"
   | "no_pass"
   | "not_found"
@@ -71,6 +74,10 @@ export async function switchSignupPass(
 
   if (!isEventOpenForSeating(event, now)) {
     return refuse("closed", `«${event.title}» уже прошёл.`);
+  }
+
+  if (usePass === "regular" && isWomenEntryWaived(event, account.gender)) {
+    return refuse("entry_waived", "Вход для вас бесплатный. Проходка не нужна.");
   }
 
   if (mine.usePass === usePass) return { event, ok: true, usePass };

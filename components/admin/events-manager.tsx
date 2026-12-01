@@ -34,6 +34,7 @@ const EMPTY_DRAFT = {
   buyIn: DEFAULT_BUY_IN,
   duoBuyIn: DEFAULT_DUO_BUY_IN,
   featuresText: "",
+  freeEntryForWomen: false,
   freePassExcluded: false,
   id: "",
   isPublished: false,
@@ -60,6 +61,7 @@ function toDraft(event: TournamentEvent, publishAt?: string): Draft {
     buyIn: event.buyIn ? String(event.buyIn) : "",
     duoBuyIn: event.duoBuyIn ? String(event.duoBuyIn) : "",
     featuresText: event.featuresText,
+    freeEntryForWomen: event.freeEntryForWomen,
     freePassExcluded: event.freePassExcluded,
     id: event.id,
     isPublished: event.isPublished,
@@ -340,6 +342,17 @@ export function EventsManager({
           </label>
         </div>
 
+        <label className="checkbox-field">
+          <input
+            checked={draft.freeEntryForWomen}
+            name="freeEntryForWomen"
+            type="checkbox"
+            value="yes"
+            onChange={(event) => update({ freeEntryForWomen: event.target.checked })}
+          />
+          Вход для девушек — бесплатно
+        </label>
+
         {/* A side event at a set price: money only, no free pass. */}
         <label className="checkbox-field">
           <input
@@ -585,6 +598,7 @@ export function EventsManager({
                         <span className="muted"> · без топ-{event.seasonTopExcluded} рейтинга</span>
                       ) : null}
                       {event.freePassExcluded ? <span className="muted"> · без проходок</span> : null}
+                      {event.freeEntryForWomen ? <span className="muted"> · девушкам вход бесплатный</span> : null}
                     </td>
                     <td>
                       {formatEventDayLabel(event.startsAt)}, {formatEventTimeLabel(event.startsAt)}

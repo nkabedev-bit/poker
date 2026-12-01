@@ -1,4 +1,5 @@
 import { after, NextResponse } from "next/server";
+import { getTournamentPtsSettings } from "@/lib/pts-rating";
 import { isDoubleReentryBannedByFormat } from "@/lib/tma/reentry-eligibility";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { loadTournamentExtras } from "@/lib/tournament-extras";
@@ -12,7 +13,8 @@ import {
   TournamentRegistrationCapacityError,
 } from "@/lib/tournament-player-registration";
 import { findClientBotUserByNickname } from "@/lib/client-bot/nickname-match";
-import { markTonightSignupSeated } from "@/lib/events/store";
+import { listEvents, markTonightSignupSeated } from "@/lib/events/store";
+import { findEventForWalkIn, isWomenEntryWaived } from "@/lib/events/types";
 import { getEffectiveTimerState, isReentryAvailable } from "@/lib/timer/calculate";
 import { isSeatAtTable, nameSeat, readTableFormats } from "@/lib/tables/seating";
 import type { BlindLevel, TimerState } from "@/lib/timer/types";
@@ -84,9 +86,7 @@ export async function GET(request: Request) {
     maxAddons: extras.settings.maxAddons,
     maxReentries: extras.settings.maxReentries,
     players: extras.players || [],
-    // Wanted Bounty: the admin-configured knockout points for a regular (non-wanted)
-    // victim, surfaced so the confirm screen can show the exact award.
-    ptsBountyPoints: Math.max(0, Number(extras.pts.bountyPoints) || 0),
+    ptsBountyPoints: Math.max(0, Number(getTournamentPtsSettings(extras).bountyPoints) || 0),
     // The plan has to be drawn with the chairs that are actually at each table tonight:
     // the settings' format, and whatever the desk brought over or took away since.
     seatsPerTable: extras.settings.maxPlayersPerTable,
@@ -159,6 +159,10 @@ export async function POST(request: Request) {
   // that account, so without this lookup everything the player does would be counted for
   // nobody — and a player who signed in on the web has no Telegram id to fall back on.
   const match = await findClientBotUserByNickname(auth.supabase, String(name));
+  const event = match.user?.gender === "female"
+    ? findEventForWalkIn(await listEvents(auth.supabase, { publishedOnly: true }), new Date())
+    : undefined;
+  const entryWaived = event ? isWomenEntryWaived(event, match.user?.gender) : false;
 
   const newPlayer = {
     id: crypto.randomUUID(),
@@ -177,6 +181,7 @@ export async function POST(request: Request) {
     bountyCount: 0,
     finishPlace: null,
     registeredVia: "admin" as const,
+    ...(entryWaived ? { entryWaived } : {}),
     ...(duoTicket ? { duoTicket } : {}),
     ...(match.user ? { accountId: match.user.id, telegramId: match.user.telegramId } : {}),
   };

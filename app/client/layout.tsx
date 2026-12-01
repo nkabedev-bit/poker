@@ -484,6 +484,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
                       key={item.href}
                       href={item.href}
                       aria-label={item.label}
+                      aria-current={active ? "page" : undefined}
                       className={`relative flex flex-1 basis-0 flex-col items-center gap-1 pt-2 transition-colors duration-300 ${
                         active ? "text-club-text" : "text-club-faint"
                       }`}

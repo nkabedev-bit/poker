@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { buildPlayerCharge, getFinancePrices } from "@/lib/finance/player-charge";
+import { readPlayerPricing } from "@/lib/players/games-played";
 import { mergeTournamentExtras } from "@/lib/tournament-extras-shared";
 import type { TournamentPlayer } from "@/lib/timer/types";
 
@@ -46,6 +48,14 @@ function database(missing: string[]) {
     if (table !== "tournament_results") return chain();
 
     return {
+      select: () => ({
+        or: async (filter: string) => ({
+          count: (upserts.at(-1) ?? []).filter((row) =>
+            row.telegram_id !== null && filter.includes(`telegram_id.eq.${row.telegram_id}`),
+          ).length,
+          error: null,
+        }),
+      }),
       upsert: async (rows: Array<Record<string, unknown>>) => {
         upserts.push(rows);
         const absent = missing.find((column) => column in (rows[0] ?? {}));
@@ -76,6 +86,29 @@ async function finish(missing: string[], { maxPlayersPerTable = 9 } = {}) {
 describe("saveTournamentResults — columns the club has not added yet", () => {
   beforeEach(() => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  it("counts a first freeroll even when the desk finishes before awarding every place", async () => {
+    const { supabase, upserts } = database([]);
+    const extras = mergeTournamentExtras({
+      settings: { buyIn: 0, sheetsSessionStartedAt: "2026-09-27T15:00:00.000Z" },
+    });
+    const identity = { nickname: "Гость", telegramId: 77 };
+    const newcomer = player({ name: identity.nickname, status: "active", telegramId: identity.telegramId });
+    const unseated = player({ name: "Не пришёл", registrationNumber: null, seat: null, table: null });
+    expect(await readPlayerPricing(supabase, identity)).toMatchObject({ firstGame: true });
+
+    await saveTournamentResults({
+      extras,
+      includeUnranked: true,
+      players: [newcomer, unseated],
+      supabase,
+      tournamentId: "tournament-1",
+    });
+
+    expect(upserts[0]).toEqual([expect.objectContaining({ place: null, telegram_id: 77 })]);
+    expect(await readPlayerPricing(supabase, identity)).toMatchObject({ firstGame: false });
+    expect(buildPlayerCharge({ ...newcomer, statusGames: 1 }, getFinancePrices({ buyIn: 1250 })).total).toBe(1250);
   });
 
   it("writes how early each player sat down where the column is there", async () => {

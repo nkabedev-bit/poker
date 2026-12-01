@@ -346,11 +346,16 @@ export function getPublicChipBankTotal(state: PublicTournamentState) {
     (sum, player) => sum + (player.bountyChipsTotal || 0),
     0,
   );
+  const totalEarlySeatingBonusChips = state.extras.players.reduce(
+    (sum, player) => sum + (player.earlySeatingBonusChips ?? 0),
+    0,
+  );
 
   return state.extras.players.length > 0
     ? (state.extras.players.length + totalReentries + totalDoubleReentries) * state.tournament.startingStack
       + totalAddonChips
       + totalBountyChips
+      + totalEarlySeatingBonusChips
     : state.tournament.startingStack;
 }
 
@@ -360,7 +365,7 @@ export function getPublicChipBankTotal(state: PublicTournamentState) {
  *
  * It is derived from the bank rather than from the players' own stacks, which the club
  * never updates hand by hand — the bank knows every chip that entered the game
- * (starting stacks, re-entries, doubles, add-ons and knockout rewards), and the chips of
+ * (starting stacks, seating bonuses, re-entries, doubles, add-ons and knockout rewards), and the chips of
  * a player who is out have simply moved to whoever knocked them out.
  */
 export function getPublicAverageStack(totalChips: number, activePlayers: number) {

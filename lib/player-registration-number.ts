@@ -5,11 +5,10 @@
  * draw and on the club's sheet — so an evening runs through its numbers as players come
  * and go, not as chairs empty. The club sits 27 at a time, but busted players are
  * replaced by latecomers and the waiting list, and more than thirty pass through in a
- * night. So the numbers run 1 to 40 in the order players are seated, and forty players
- * an evening is the most there can be. The database hands out the same numbers
+ * night. The numbers run 1 to 80 in the order players are seated. The database hands out the same numbers
  * (append_tournament_player).
  */
-export const REGISTRATION_NUMBERS_PER_EVENING = 40;
+export const REGISTRATION_NUMBERS_PER_EVENING = 80;
 
 export type PlayerWithRegistrationNumber = {
   name: string;

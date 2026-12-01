@@ -7,7 +7,12 @@ import { PlayerAvatar } from "../_components/player-avatar";
 import { Check } from "lucide-react";
 import { Eyebrow, PageHeading, PrimaryButton } from "../_components/ui";
 import { rememberWelcome } from "../_components/welcome-splash";
-import { isValidBirthDate, maskBirthDateInput } from "@/lib/client-bot/registration";
+import {
+  isValidBirthDate,
+  maskBirthDateInput,
+  PLAYER_GENDER_LABELS,
+  type PlayerGender,
+} from "@/lib/client-bot/registration";
 
 const AGREEMENT_TEXT =
   "Я ознакомлен с положением и принимаю пользовательское соглашение и соблюдаю правила сообщества: фишки НЕ имеют денежного эквивалента, турнир проводится БЕЗ денежных призов, встреча НЕ является игорной деятельностью.";
@@ -26,6 +31,7 @@ export default function ClientOnboardingPage() {
   const [discoverySource, setDiscoverySource] = useState("");
   const [error, setError] = useState("");
   const [fullName, setFullName] = useState("");
+  const [gender, setGender] = useState<PlayerGender | "">("");
   const [invitedBy, setInvitedBy] = useState("");
   const [inviterMatches, setInviterMatches] = useState<MemberMatch[]>([]);
   const [nickname, setNickname] = useState("");
@@ -108,6 +114,11 @@ export default function ClientOnboardingPage() {
   const submit = async () => {
     setError("");
 
+    if (!gender) {
+      setError("Укажите пол.");
+      return;
+    }
+
     if (!isValidBirthDate(birthDate)) {
       setError("Дата рождения — цифрами в формате ДД.ММ.ГГГГ.");
       return;
@@ -125,6 +136,7 @@ export default function ClientOnboardingPage() {
           birthDate,
           discoverySource,
           fullName,
+          gender,
           invitedBy,
           nickname,
           notificationsConsent,
@@ -152,7 +164,7 @@ export default function ClientOnboardingPage() {
 
   // What the questionnaire asks for, counted as it fills in: the inviter is optional
   // and the agreement is a tick, not a field.
-  const filled = [fullName, nickname, phone, birthDate, discoverySource].filter((value) => value.trim()).length;
+  const filled = [fullName, nickname, phone, birthDate, gender, discoverySource].filter((value) => value.trim()).length;
 
   return (
     // On a computer the form keeps the left column and the progress stands beside it.
@@ -223,6 +235,21 @@ export default function ClientOnboardingPage() {
             />
           </Field>
         </div>
+        <Field label="Пол">
+          <select
+            className={inputClass}
+            required
+            value={gender}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === "female" || value === "male") setGender(value);
+            }}
+          >
+            <option value="" disabled>Выберите пол</option>
+            <option value="female">{PLAYER_GENDER_LABELS.female}</option>
+            <option value="male">{PLAYER_GENDER_LABELS.male}</option>
+          </select>
+        </Field>
       </section>
 
       <section className="flex flex-col gap-3 desk:col-start-1">
@@ -307,8 +334,7 @@ export default function ClientOnboardingPage() {
   );
 }
 
-/** The fields the progress bar counts: name, nickname, phone, birthday, how they found us. */
-const FIELDS_TOTAL = 5;
+const FIELDS_TOTAL = 6;
 
 const DISCOVERY_SOURCES = ["Друзья", "Соцсети", "Реклама", "Другое"] as const;
 

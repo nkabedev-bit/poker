@@ -8,6 +8,7 @@ import {
   isCancellationClosed,
   isEventEveningOpen,
   isReservableTicket,
+  isWomenEntryWaived,
   waitlistOfferIsLive,
 } from "@/lib/events/types";
 import { buildDuoInviteLinks } from "@/lib/events/duo-invite-links";
@@ -18,7 +19,7 @@ import { readSignupDebt } from "@/lib/debts/store";
 import { buildSeasonTopMessage } from "@/lib/events/signup-gates";
 import { readSeasonTopPlace } from "@/lib/events/season-top";
 import { getStatusBuyIn } from "@/lib/finance/status-prices";
-import { readPlayerTier } from "@/lib/players/games-played";
+import { readPlayerPricing } from "@/lib/players/games-played";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   const now = new Date();
-  const [signupCounts, mySignups, invitation, passHolds, bannedUntil, debtMessage, live, statusTier] = await Promise.all([
+  const [signupCounts, mySignups, invitation, passHolds, bannedUntil, debtMessage, live, pricing] = await Promise.all([
     countActiveSignups(auth.supabase, [event.id]),
     getUserSignups(auth.supabase, auth.user.id),
     // Somebody may be waiting on this player to say they are coming as their +1.
@@ -55,13 +56,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           return null;
         })
       : null,
-    // The player's status, which sets what the regular ticket costs them.
-    readPlayerTier(auth.supabase, {
+    readPlayerPricing(auth.supabase, {
       nickname: auth.user.display_name ?? "",
       telegramId: auth.user.telegram_id,
     }).catch((error) => {
       // The poster is the point of this screen; without a status it shows the price list.
-      console.error("Failed to read the player's status", error);
+      console.error("Failed to read the player's pricing", error);
       return null;
     }),
   ]);
@@ -120,10 +120,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           ? mySignup.waitlistOfferExpiresAt
           : null,
       signupsCount: taken?.total ?? 0,
+      firstGame: pricing?.firstGame ?? false,
       // What the regular ticket costs this player by their status; null for the price list.
-      statusBuyIn: getStatusBuyIn(event.buyIn, statusTier),
+      statusBuyIn: getStatusBuyIn(event.buyIn, pricing?.tier),
+      womenEntryWaived: isWomenEntryWaived(event, auth.user.gender),
       // The status itself, so the page can say what else it pays less for.
-      statusTier,
+      statusTier: pricing?.tier ?? null,
       ticketType: mySignup?.ticketType ?? "regular",
       usePass: mySignup?.usePass ?? "none",
     },

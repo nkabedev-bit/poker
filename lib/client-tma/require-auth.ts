@@ -4,6 +4,7 @@ import { getServerEnv } from "@/lib/env";
 import { validateClientInitData } from "./auth";
 import { readCookie, readSessionToken, SESSION_COOKIE } from "@/lib/auth/session";
 import { shouldRefreshAvatar } from "@/lib/client-bot/avatar-policy";
+import type { PlayerGender } from "@/lib/client-bot/registration";
 
 /**
  * One club account, however its owner got in.
@@ -25,6 +26,7 @@ export type ClientAccount = {
   yandex_id: string | null;
   username: string | null;
   display_name: string | null;
+  gender: PlayerGender | null;
   profile_submitted_at: string | null;
   registered_player_id: string | null;
   games_played: number;
@@ -33,7 +35,7 @@ export type ClientAccount = {
 };
 
 const ACCOUNT_COLUMNS =
-  "id, telegram_id, yandex_id, email, username, display_name, avatar_url, avatar_thumb_url, avatar_is_custom, avatar_synced_at, free_entries, profile_submitted_at, registered_player_id, games_played, eliminations_count, top7_count";
+  "id, telegram_id, yandex_id, email, username, display_name, gender, avatar_url, avatar_thumb_url, avatar_is_custom, avatar_synced_at, free_entries, profile_submitted_at, registered_player_id, games_played, eliminations_count, top7_count";
 
 // Authenticates a client app request through either door. Unlike requireTmaAuth, it does
 // NOT require the caller to be a tournament admin — any club account is allowed.

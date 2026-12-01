@@ -999,7 +999,7 @@ describe("TMA eliminations route", () => {
     );
   });
 
-  it("wanted bounty: a first-bullet knockout pays the configured bounty points and 2 big blinds", async () => {
+  it("wanted bounty: a first-bullet knockout pays 2 big blinds without PTS points", async () => {
     const supabase = createSupabaseMock({ blindLevelRows: bigBlindLevelRows });
     mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });
     mocks.loadTournamentExtras.mockResolvedValue(
@@ -1024,10 +1024,10 @@ describe("TMA eliminations route", () => {
     );
 
     expect(response.status).toBe(200);
-    // 100 BB × 2 = 200 chips, plus the admin-configured 30 bounty points.
+    // 100 BB × 2 = 200 chips.
     expect(supabase.rpc).toHaveBeenCalledWith(
       "record_player_elimination",
-      expect.objectContaining({ p_bounty_chip_award: 200, p_mystery_points: 30 }),
+      expect.objectContaining({ p_bounty_chip_award: 200, p_mystery_points: 0 }),
     );
   });
 

@@ -70,6 +70,17 @@ describe("the bank behind the average", () => {
     expect(chips).toBe(21600);
   });
 
+  it("keeps early seating chips in the bank after the player is out", () => {
+    const chips = getPublicChipBankTotal(state([
+      player({ earlySeatingBonusChips: 5000, stack: 0, status: "eliminated" }),
+      player({ earlySeatingBonusChips: 5000, rebuys: 1 }),
+      player(),
+    ]));
+
+    expect(chips).toBe(50000);
+    expect(getPublicAverageStack(chips, 2)).toBe(25000);
+  });
+
   // A knocked-out player's chips did not leave the room — they moved to whoever took
   // them, so the bank keeps counting the seat they arrived with.
   it("keeps the chips of a player who is out", () => {

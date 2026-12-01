@@ -20,6 +20,7 @@ import {
 export type EventCardData = TournamentEvent & {
   /** What the club is waiting on this player to answer, if anything. */
   awaiting?: "duo" | "reserved" | null;
+  firstGame?: boolean;
   signedUp: boolean;
   signupsCount: number;
   /** What the regular ticket costs this player by their status; null for the price list. */
@@ -27,6 +28,7 @@ export type EventCardData = TournamentEvent & {
   waitlisted?: boolean;
   /** A freed place is being held for them right now, and only for so long. */
   waitlistOffered?: boolean;
+  womenEntryWaived?: boolean;
 };
 
 /**
@@ -34,6 +36,8 @@ export type EventCardData = TournamentEvent & {
  * own price, where their status lowers it.
  */
 function lowestBuyIn(event: EventCardData) {
+  if (event.firstGame || event.womenEntryWaived) return 0;
+
   const prices = [event.statusBuyIn ?? event.buyIn, event.duoBuyIn].filter(
     (price): price is number => typeof price === "number" && price > 0,
   );
@@ -110,8 +114,9 @@ function PosterFallback() {
 function FeaturedEventCard({ event }: { event: EventCardData }) {
   const seats = countAnnouncedSeats(event);
   const price = lowestBuyIn(event);
-  // The price list's own figure, struck through, when the status is what made it cheaper.
-  const listPrice = price !== null && price === event.statusBuyIn ? event.buyIn : null;
+  const listPrice = event.firstGame || event.womenEntryWaived || (price !== null && price === event.statusBuyIn)
+    ? event.buyIn
+    : null;
   const href = `/client/events/${event.id}`;
 
   // On a phone the name sits over the poster. On a wider screen the poster takes the left
@@ -164,9 +169,11 @@ function FeaturedEventCard({ event }: { event: EventCardData }) {
           <PrimaryLink className="flex-1" href={href}>
             {event.signedUp ? "Открыть" : opensLater(event) ? "Подробнее" : "Записаться"}
           </PrimaryLink>
-          {price ? (
+          {price !== null ? (
             <div className="flex flex-col items-end gap-0.5 px-1">
-              <span className="text-[11px] text-club-faint">вход от</span>
+              <span className="text-[11px] text-club-faint">
+                {event.womenEntryWaived ? "ваш вход" : event.firstGame ? "первая игра" : "вход от"}
+              </span>
               <span className="font-display text-[16px] font-semibold md:text-[17px]">
                 {listPrice ? (
                   <s className="mr-1.5 text-[12px] font-normal text-club-faint">
@@ -213,7 +220,8 @@ function EventRow({ event }: { event: EventCardData }) {
     sochiQualifier ||
     event.seasonTopExcluded ||
     event.freePassExcluded ||
-    opensLater(event);
+    opensLater(event) ||
+    event.womenEntryWaived;
 
   // A row on a phone; on a wider screen a card in a grid, its date tile on top and the
   // poster's plate read as a line over the name.
@@ -255,6 +263,7 @@ function EventRow({ event }: { event: EventCardData }) {
           ) : null}
           {sochiQualifier ? <SochiQualifierPill /> : null}
           <SignupGatePills event={event} />
+          {event.womenEntryWaived ? <Pill tone="mint">Вход для вас · 0 ₽</Pill> : null}
         </div>
       </div>
 

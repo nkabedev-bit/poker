@@ -131,17 +131,6 @@ const tournamentPresets: Record<TournamentPresetName, TournamentPreset> = {
   },
 };
 
-function describePresetPts(extras: TournamentExtras, preset: TournamentPresetName) {
-  const { bounty, places } = findPresetPtsTemplates(extras.pts, preset);
-  if (!bounty && !places) {
-    return "Рейтинг PTS не изменится: для этого типа не выбраны шаблоны во вкладке «PTS Рейтинг»";
-  }
-
-  const placesText = places ? `места — «${places.name}»` : "места не меняются";
-  const bountyText = bounty ? `баунти — «${bounty.name}»` : "баунти не меняется";
-  return `При сохранении в рейтинг PTS подставится: ${placesText}, ${bountyText}`;
-}
-
 type LogoUpload = {
   dataUrl: string;
   name: string;
@@ -182,11 +171,10 @@ export function SettingsForm({
   // The picked type is saved with the tournament: it names the game (and so the medal its
   // winner earns), while the fields below stay free to edit afterwards.
   const [presetName, setPresetName] = useState<string>(settings.tournamentPreset ?? "");
-  // Only a type picked here puts its PTS in: saving the settings again keeps the scale
-  // the admin has since edited by hand.
+  // Only a type picked here can apply its saved standard bounty template.
   const [presetPicked, setPresetPicked] = useState(false);
-  const pickedPreset = presetPicked
-    ? (presetName as TournamentPresetName | "") || null
+  const presetBounty = presetPicked && presetName && bountyMode === "standard"
+    ? findPresetPtsTemplates(extras.pts, presetName as TournamentPresetName).bounty
     : null;
 
   function applyPreset(name: string) {
@@ -276,6 +264,18 @@ export function SettingsForm({
           />
         </label>
         <label>
+          Гарантия очков
+          <input
+            name="pointsGuarantee"
+            type="number"
+            min={0}
+            step={1}
+            defaultValue={settings.pointsGuarantee}
+            required
+          />
+          <span className="field-help">Минимальный фонд ITP. После 40 игроков фонд растёт пропорционально полю.</span>
+        </label>
+        <label>
           ⚡ Тип турнира
           <select
             aria-label="Тип турнира"
@@ -290,10 +290,10 @@ export function SettingsForm({
               </option>
             ))}
           </select>
-          {pickedPreset ? (
+          {presetBounty ? (
             <>
               <input name="applyPresetPts" type="hidden" value="yes" />
-              <span className="field-help">{describePresetPts(extras, pickedPreset)}</span>
+              <span className="field-help">Шаблон обычного баунти — «{presetBounty.name}»</span>
             </>
           ) : null}
         </label>

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { saveDemoExtras } from "@/lib/demo-overrides";
+import { loadAdminExtras } from "@/lib/admin-state";
+import { loadDemoPublicState, saveDemoExtras } from "@/lib/demo-overrides";
 import { hasPublicEnv } from "@/lib/env";
 import {
   normalizePlacePoints,
@@ -11,12 +12,18 @@ import {
   PTS_PLACE_COUNT,
 } from "@/lib/pts-rating";
 import { saveTournamentExtras } from "@/lib/tournament-extras";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { withStatusGames } from "@/lib/tournament-player-registration";
+import { findClientBotUserByNickname } from "@/lib/client-bot/nickname-match";
+import { listEvents } from "@/lib/events/store";
+import { findEventForWalkIn, isWomenEntryWaived } from "@/lib/events/types";
 
 const playerSchema = z.object({
   addons: z.number().int().min(0),
   addonChipsTotal: z.number().int().min(0).optional(),
   bountyChipsTotal: z.number().min(0).optional(),
   bountyCount: z.number().min(0),
+  earlySeatingBonusChips: z.number().int().positive().optional(),
   finishPlace: z.number().int().positive().nullable(),
   id: z.string(),
   mysteryBountyPoints: z.number().min(0).optional(),
@@ -41,8 +48,43 @@ function parseJsonArray<T>(value: FormDataEntryValue | null, schema: z.ZodType<T
 }
 
 export async function savePlayers(formData: FormData) {
-  const players = parseJsonArray(formData.get("players"), playerSchema);
-  await saveExtras({ players }, "/admin/players");
+  let players = parseJsonArray(formData.get("players"), playerSchema);
+  if (!hasPublicEnv()) {
+    const { blindLevels, extras, timerState } = await loadDemoPublicState();
+    const firstLevel = blindLevels.find((level) => !level.isBreak && (level.bigBlind ?? 0) > 0);
+    const bonus = 50 * (firstLevel?.bigBlind ?? 0);
+    if (bonus > 0 && (timerState.status === "not_started" || timerState.status === "finished")) {
+      const previousPlayers = new Map(extras.players.map((player) => [player.id, player]));
+      players = players.map((player) => {
+        const previous = previousPlayers.get(player.id);
+        if (
+          player.status !== "active" || !player.table || !player.seat ||
+          player.earlySeatingBonusChips || previous?.earlySeatingBonusChips ||
+          (previous?.table && previous.seat)
+        ) return player;
+
+        return { ...player, earlySeatingBonusChips: bonus, stack: player.stack + bonus };
+      });
+    }
+    await saveExtras({ players }, "/admin/players");
+  } else {
+    const [extras, supabase] = await Promise.all([loadAdminExtras(), createSupabaseServerClient()]);
+    const previousPlayers = new Map(extras.players.map((player) => [player.id, player]));
+    const event = players.some((player) => !previousPlayers.has(player.id))
+      ? findEventForWalkIn(await listEvents(supabase, { publishedOnly: true }), new Date())
+      : undefined;
+    const pricedPlayers = await Promise.all(
+      players.map(async (player) => {
+        const previous = previousPlayers.get(player.id);
+        const match = !previous && event?.freeEntryForWomen
+          ? await findClientBotUserByNickname(supabase, player.name)
+          : null;
+        const entryWaived = event ? isWomenEntryWaived(event, match?.user?.gender) : false;
+        return withStatusGames(supabase, { ...previous, ...player, ...(entryWaived ? { entryWaived } : {}) });
+      }),
+    );
+    await saveTournamentExtras({ players: pricedPlayers }, "/admin/players", supabase);
+  }
   redirect("/admin/players?saved=1");
 }
 

@@ -179,9 +179,11 @@ export default function TMASignupsPage() {
       });
 
       if (res.ok) {
+        const payload = await res.json().catch(() => null);
         tg?.HapticFeedback.notificationOccurred("success");
         await confirmSeated(entry.name, {
           ...choice,
+          earlySeatingBonusChips: payload?.alreadySeated ? undefined : payload?.player?.earlySeatingBonusChips,
           label: nameSeat(tableFormats, choice.table, choice.seat),
         });
         closeQueueEntry();
@@ -250,9 +252,11 @@ export default function TMASignupsPage() {
       });
 
       if (res.ok) {
+        const payload = await res.json().catch(() => null);
         tg?.HapticFeedback.notificationOccurred("success");
         await confirmSeated(signup.name, {
           ...choice,
+          earlySeatingBonusChips: payload?.alreadySeated ? undefined : payload?.player?.earlySeatingBonusChips,
           label: nameSeat(tableFormats, choice.table, choice.seat),
         });
         closeSignup();

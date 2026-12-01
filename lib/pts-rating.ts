@@ -4,15 +4,12 @@ import type {
   TournamentPlayer,
   TournamentPresetName,
 } from "@/lib/timer/types";
+import { calculateItp, countItpPlayers } from "@/lib/itp";
 import { REGISTRATION_NUMBERS_PER_EVENING } from "@/lib/player-registration-number";
 import { isTournamentPresetName } from "@/lib/timer/tournament-presets";
 
-/**
- * How many places the points scale and the game sheet's table run to: one for every
- * player an evening can hold. A scale saved when it ran to thirty reads the new places as
- * zero points until they are set.
- */
-export const PTS_PLACE_COUNT = REGISTRATION_NUMBERS_PER_EVENING;
+/** Size of the saved PTS place templates. Live ITP standings can be longer. */
+export const PTS_PLACE_COUNT = 40;
 
 // Dealer Revenge: knocking out a player marked with the dealer label awards this many
 // points (split by killer shares, so a 50/50 knockout gives 50 each) plus a 3-big-blind
@@ -63,7 +60,16 @@ export type PtsBountyTemplate = {
 
 export type PtsSettings = Pick<TournamentExtras["pts"], "bountyPoints" | "placePoints"> & {
   bountyType?: TournamentExtras["settings"]["bountyType"];
+  pointsGuarantee?: number;
 };
+
+export function getTournamentPtsSettings({ settings, pts }: Pick<TournamentExtras, "settings" | "pts">) {
+  return {
+    bountyPoints: settings.isBounty && settings.bountyType === "standard" ? pts.bountyPoints : 0,
+    bountyType: settings.bountyType,
+    pointsGuarantee: settings.pointsGuarantee,
+  };
+}
 
 export type KillerShare = {
   id: string;
@@ -302,31 +308,35 @@ export function buildPtsStandingsRows(
   players: TournamentPlayer[],
   pts: Partial<PtsSettings>,
 ): PtsStandingRow[] {
-  const placePoints = normalizePlacePoints(pts.placePoints);
+  const usesItp = pts.pointsGuarantee !== undefined;
+  const placePoints = usesItp
+    ? calculateItp(pts.pointsGuarantee ?? 0, countItpPlayers(players)).placePoints
+    : normalizePlacePoints(pts.placePoints);
   const bountyPoints = Number.isFinite(Number(pts.bountyPoints)) ? Number(pts.bountyPoints) : 0;
   // In Mystery / Dealer Revenge modes the knockout reward is the mystery points (manually
   // entered) or the dealer-knockout points (auto-awarded). We surface those points in their
   // own column and deliberately keep them OUT of the PTS total (PTS stays "place points
   // only"), per the tournament rules.
   const isMystery = isSideBountyPoints(pts.bountyType);
-  const placesCount = Math.min(PTS_PLACE_COUNT, Math.max(players.length, 1));
+  const placeLimit = usesItp ? REGISTRATION_NUMBERS_PER_EVENING : PTS_PLACE_COUNT;
   const placedPlayers = players
-    .filter((player) => player.finishPlace && player.finishPlace > 0 && player.finishPlace <= PTS_PLACE_COUNT)
-    .sort((a, b) => (a.finishPlace ?? PTS_PLACE_COUNT) - (b.finishPlace ?? PTS_PLACE_COUNT));
+    .filter((player) => Number.isInteger(player.finishPlace) && (player.finishPlace ?? 0) > 0 &&
+      (player.finishPlace ?? 0) <= placeLimit)
+    .sort((a, b) => (a.finishPlace ?? placeLimit) - (b.finishPlace ?? placeLimit));
+  const placesCount = Math.min(placeLimit, Math.max(
+    players.length,
+    usesItp ? (placedPlayers.at(-1)?.finishPlace ?? 0) : 0,
+    1,
+  ));
 
-  const firstPlace = placedPlayers[0]?.finishPlace ?? placesCount + 1;
-  const leadingEmptyCount = Math.min(Math.max(firstPlace - 1, 0), placesCount);
-  const leadingEmptyRows = Array.from({ length: leadingEmptyCount }, (_, index) => ({
+  const emptyRow = (place: number) => ({
     bountyCount: null,
     mysteryPoints: null,
-    place: index + 1,
+    place,
     playerName: "",
     points: null,
-  }));
-
-  const placedRows = placedPlayers.slice(0, placesCount - leadingEmptyCount).map((player, index) => {
-    const place = leadingEmptyCount + index + 1;
-
+  });
+  const playerRow = (player: TournamentPlayer, place: number) => {
     const placePts = placePoints[place - 1] ?? 0;
     const bountyPts = Number(((player.bountyCount || 0) * bountyPoints).toFixed(2));
     const mysteryPts = Number((player.mysteryBountyPoints || 0).toFixed(2));
@@ -337,7 +347,21 @@ export function buildPtsStandingsRows(
       playerName: player.name || "Без имени",
       points: isMystery ? Number(placePts.toFixed(2)) : Number((placePts + bountyPts).toFixed(2)),
     };
-  });
+  };
 
+  if (usesItp) {
+    const playersByPlace = new Map(placedPlayers.map((player) => [player.finishPlace, player]));
+    return Array.from({ length: placesCount }, (_, index) => {
+      const place = index + 1;
+      const player = playersByPlace.get(place);
+      return player ? playerRow(player, place) : emptyRow(place);
+    });
+  }
+
+  const firstPlace = placedPlayers[0]?.finishPlace ?? placesCount + 1;
+  const leadingEmptyCount = Math.min(Math.max(firstPlace - 1, 0), placesCount);
+  const leadingEmptyRows = Array.from({ length: leadingEmptyCount }, (_, index) => emptyRow(index + 1));
+  const placedRows = placedPlayers.slice(0, placesCount - leadingEmptyCount)
+    .map((player, index) => playerRow(player, leadingEmptyCount + index + 1));
   return [...leadingEmptyRows, ...placedRows];
 }

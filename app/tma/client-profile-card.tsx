@@ -11,6 +11,7 @@ type ClientProfile = {
   displayName: string | null;
   freeEntries: number;
   fullName: string;
+  gender?: string;
   /** The member who brought the player in; empty when nobody did. */
   invitedBy?: string;
   notificationsConsent: boolean;
@@ -127,6 +128,7 @@ export function ClientProfileCard({
         value={profile.phone}
       />
       <ProfileRow label="Дата рождения" value={profile.birthDate} />
+      <ProfileRow label="Пол" value={profile.gender ?? ""} />
       <ProfileRow label="Откуда узнал" value={profile.discoverySource} />
       <ProfileRow label="Пригласил" value={profile.invitedBy ?? ""} />
       <ProfileRow

@@ -92,6 +92,7 @@ type DuoInviteLinks = { telegram: string | null; web: string | null };
 type EventDetails = TournamentEvent & {
   /** The desk has sat them down (they may be out already): the ticket is no longer theirs to give back. */
   cancellationClosed: boolean;
+  firstGame?: boolean;
   /** The two ways to open the "1+1" invitation, while nobody has taken it up. */
   inviteLinks?: DuoInviteLinks;
   inviteToken?: string | null;
@@ -115,6 +116,7 @@ type EventDetails = TournamentEvent & {
   waitlisted?: boolean;
   /** The queue reached them: until this moment the freed place is theirs to take. */
   waitlistOfferExpiresAt?: string | null;
+  womenEntryWaived?: boolean;
   ticketType: HeldTicket;
   usePass: FreePassChoice;
 };
@@ -573,6 +575,12 @@ export default function ClientEventPage() {
 
   // A "1+1" needs both halves: tickets to sell and a price to charge for the pair.
   const offersDuo = (event.maxDuoTickets ?? 0) > 0 && event.duoBuyIn !== null;
+  const firstGame = event.firstGame === true;
+  const womenEntryWaived = event.womenEntryWaived === true;
+  const freeEntry = firstGame || womenEntryWaived;
+  const regularPrice = freeEntry ? 0 : (event.statusBuyIn ?? event.buyIn);
+  const duoPrice = freeEntry && offersDuo ? 0 : event.duoBuyIn;
+  const duoListPrice = freeEntry && event.duoBuyIn !== null ? Math.round(event.duoBuyIn / 2) : null;
   const seatsLeft = ticketType === "duo" ? freeSeats.duo : freeSeats.regular;
   const soldOut = seatsLeft !== null && seatsLeft <= 0;
   // What the club has already given this player: their sign-up, or the ticket it is
@@ -623,7 +631,7 @@ export default function ClientEventPage() {
     note: string | null;
     title: string;
     value: FreePassChoice;
-  }> = event.freePassExcluded ? [] : [
+  }> = event.freePassExcluded || womenEntryWaived ? [] : [
     ...(freeEntries.regular > 0
       ? [{
           note: `Осталось: ${freeEntries.regular} · обычный билет`,
@@ -642,7 +650,7 @@ export default function ClientEventPage() {
 
   if (passOptions.length > 0) {
     passOptions.push({
-      note: "Оплачу вход на месте",
+      note: firstGame ? "Первая игра — бесплатно" : "Оплачу вход на месте",
       title: "Без проходки",
       value: "none" as const,
     });
@@ -654,15 +662,13 @@ export default function ClientEventPage() {
     event.signedUp &&
     event.ticketType === "regular" &&
     !event.cancellationClosed &&
-    (event.freePassExcluded
+    (event.freePassExcluded || womenEntryWaived
       ? event.usePass !== "none"
       : event.usePass !== "none" || freeEntries.regular > 0 || Boolean(heldPass));
   // A player with a pass is told before the tap that it does not count here, rather than
   // finding the choice simply missing.
-  // The regular ticket at the player's own price: their status may take some of it off.
-  const regularPrice = event.statusBuyIn ?? event.buyIn;
   const passExcludedNote =
-    event.freePassExcluded && (freeEntries.regular > 0 || Boolean(heldPass))
+    event.freePassExcluded && !womenEntryWaived && (freeEntries.regular > 0 || Boolean(heldPass))
       ? buildFreePassExcludedMessage(regularPrice)
       : null;
   // The ticket a signed-up player holds wears the stamp; it lands with a thud only at the
@@ -693,11 +699,11 @@ export default function ClientEventPage() {
     .map((line) => line.trim())
     .filter(Boolean);
 
-  const priceOf = (ticket: TicketType) => (ticket === "duo" ? event.duoBuyIn : regularPrice);
-  // The price list's own figure, struck through beside the status price.
-  const regularListPrice = event.statusBuyIn != null ? event.buyIn : null;
+  const regularListPrice = regularPrice < event.buyIn ? event.buyIn : null;
   // What the chosen ticket comes to at the desk: nothing when a pass covers it.
-  const chosenPrice = usePass !== "none" ? 0 : priceOf(ticketType);
+  const chosenPrice = usePass !== "none" ? 0 : ticketType === "duo" ? duoPrice : regularPrice;
+  const firstGamePassNote = "Проходка сохранится, если это будет ваша первая игра.";
+  const womenFreeEntryPassNote = "Вход для вас бесплатный. Проходка сохранится.";
   const freeSeatsLine = [
     `Обычных — ${freeSeats.regular === null ? "есть места" : freeSeats.regular > 0 ? `${freeSeats.regular} свободно` : "разобрали"}`,
     ...(offersDuo ? [`1+1 — ${freeSeats.duo > 0 ? freeSeats.duo : "разобрали"}`] : []),
@@ -875,7 +881,9 @@ export default function ClientEventPage() {
                 {offersDuo ? (
                   <TicketOption
                     kind="duo"
-                    price={event.duoBuyIn}
+                    listPrice={duoListPrice}
+                    note={freeEntry ? "Ваша часть билета на двоих" : undefined}
+                    price={duoPrice}
                     seats={freeSeats.duo}
                     stamp={heldTicket === "duo" || heldTicket === "duo_plus_one" ? heldStamp : undefined}
                     state={heldTicket === "duo" || heldTicket === "duo_plus_one" ? "chosen" : "muted"}
@@ -895,14 +903,28 @@ export default function ClientEventPage() {
                 {offersDuo ? (
                   <TicketOption
                     kind="duo"
+                    listPrice={duoListPrice}
+                    note={freeEntry ? "Ваша часть билета на двоих" : undefined}
                     onSelect={() => selectTicket("duo")}
-                    price={event.duoBuyIn}
+                    price={duoPrice}
                     seats={freeSeats.duo}
                     state={ticketType === "duo" ? "chosen" : "idle"}
                   />
                 ) : null}
               </>
             )}
+
+            {womenEntryWaived ? (
+              <InfoNote tone="mint">
+                <strong className="block text-club-text">Вход для девушек — бесплатно</strong>
+                Ребаи и аддоны оплачиваются отдельно.
+              </InfoNote>
+            ) : firstGame ? (
+              <InfoNote tone="mint">
+                <strong className="block text-club-text">Для новичков билет на первую игру бесплатный</strong>
+                Ребаи и аддоны оплачиваются отдельно. Фриролл тоже считается первой игрой.
+              </InfoNote>
+            ) : null}
 
             {/* Re-entries and add-ons are bought at the desk, so the poster has no price
                 for them; what the status takes off them is said here. */}
@@ -948,7 +970,13 @@ export default function ClientEventPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex flex-col gap-1.5">
                         <p className="font-display text-[18px] font-semibold md:text-[20px]">Кто придёт с вами?</p>
-                        <p className="text-[13px] text-club-muted">Билет 1+1 — вход для двоих, цена делится пополам</p>
+                        <p className="text-[13px] text-club-muted">
+                          {womenEntryWaived
+                            ? "Ваш вход бесплатный. Цена для напарника рассчитывается отдельно."
+                            : firstGame
+                              ? "Ваш вход бесплатный, если это ваша первая игра. Цена для напарника зависит от его истории игр."
+                            : "Билет 1+1 — вход для двоих, цена делится пополам"}
+                        </p>
                       </div>
                       <button
                         aria-label="Закрыть"
@@ -1084,8 +1112,9 @@ export default function ClientEventPage() {
                 ))}
               </div>
               <InfoNote>
-                Проходка закрывает билет своего типа и действует только на вход: права на
-                бесплатный ре-энтри или аддон она не даёт.
+                {firstGame
+                  ? firstGamePassNote
+                  : "Проходка покрывает вход. Ре-энтри и аддоны оплачиваются отдельно."}
               </InfoNote>
             </section>
           ) : passExcludedNote && !event.signedUp && !signupGated ? (
@@ -1104,7 +1133,13 @@ export default function ClientEventPage() {
                 <ChoiceRow
                   chosen={event.usePass === "none"}
                   disabled={submitting}
-                  note={regularPrice ? `Оплата на месте · ${regularPrice.toLocaleString("ru-RU")} ₽` : "Оплата на месте"}
+                  note={womenEntryWaived
+                    ? "Вход для вас бесплатный"
+                    : firstGame
+                    ? "Первая игра — бесплатно"
+                    : regularPrice
+                      ? `Оплата на месте · ${regularPrice.toLocaleString("ru-RU")} ₽`
+                      : "Оплата на месте"}
                   title="Обычный"
                   onSelect={() => void switchPass("none")}
                 />
@@ -1112,7 +1147,7 @@ export default function ClientEventPage() {
                   chosen={event.usePass === "regular"}
                   disabled={
                     submitting ||
-                    (event.usePass !== "regular" && (event.freePassExcluded || freeEntries.regular <= 0))
+                    (event.usePass !== "regular" && (womenEntryWaived || event.freePassExcluded || freeEntries.regular <= 0))
                   }
                   note={
                     event.usePass === "regular"
@@ -1129,8 +1164,9 @@ export default function ClientEventPage() {
                 <div className="flex items-center gap-3 rounded-[18px] border border-club-line bg-club-surface px-4 py-3">
                   <Ticket className="shrink-0 text-club-rose" size={18} />
                   <p className="text-[13px] text-club-muted">
-                    Проходку спишут, когда вы придёте на игру, а до тех пор она закреплена за этой
-                    записью.
+                    {womenEntryWaived ? womenFreeEntryPassNote : firstGame
+                      ? firstGamePassNote
+                      : "Проходку спишут, когда вы придёте на игру. До тех пор она закреплена за этой записью."}
                   </p>
                 </div>
               ) : null}
@@ -1139,8 +1175,9 @@ export default function ClientEventPage() {
             <div className="order-6 flex items-center gap-3 rounded-[18px] border border-club-line bg-club-surface px-4 py-3">
               <Ticket className="shrink-0 text-club-rose" size={18} />
               <p className="text-[13px] text-club-muted">
-                Вход по проходке. Её спишут, когда вы придёте на игру, а до тех пор она закреплена
-                за этой записью.
+                {womenEntryWaived ? womenFreeEntryPassNote : firstGame
+                  ? firstGamePassNote
+                  : "Вход по проходке. Её спишут, когда вы придёте на игру. До тех пор она закреплена за этой записью."}
               </p>
             </div>
           ) : null}
@@ -1325,7 +1362,8 @@ export default function ClientEventPage() {
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="truncate text-[12px] text-club-muted">
                     {TICKET_TITLES[ticketType]}
-                    {usePass !== "none" ? " · по проходке" : ""}
+                    {freeEntry && ticketType === "duo" ? " · ваша часть" : ""}
+                    {!freeEntry && usePass !== "none" ? " · по проходке" : ""}
                   </span>
                   <span className="font-display text-[17px] font-semibold">
                     {chosenPrice === null ? "—" : `${chosenPrice.toLocaleString("ru-RU")} ₽`}
@@ -1539,6 +1577,7 @@ function ChoiceRow({
 function TicketOption({
   kind,
   listPrice,
+  note,
   onSelect,
   price,
   seats,
@@ -1546,8 +1585,9 @@ function TicketOption({
   state,
 }: {
   kind: TicketType;
-  /** The price list's figure, struck through, where the player's status lowered it. */
+  /** The price before the player's discount. */
   listPrice?: number | null;
+  note?: string;
   onSelect?: () => void;
   price: number | null;
   seats: number | null;
@@ -1567,16 +1607,16 @@ function TicketOption({
         state === "muted" ? "opacity-50" : ""
       }`}
       disabled={!onSelect || (soldOut && !chosen)}
-      note={TICKET_NOTES[kind]}
+      note={note ?? TICKET_NOTES[kind]}
       right={
         <span className="flex shrink-0 flex-col items-end gap-1">
           <span className="font-display text-[15px] font-semibold">
             {listPrice ? (
               <s className="mr-1.5 text-[12px] font-normal text-club-faint">
-                {listPrice.toLocaleString("ru-RU")}
+                {listPrice.toLocaleString("ru-RU")} ₽
               </s>
             ) : null}
-            {price ? `${price.toLocaleString("ru-RU")} ₽` : "—"}
+            {price === null ? "—" : `${price.toLocaleString("ru-RU")} ₽`}
           </span>
           {/* The stamp takes the seats line's place: what is left of a ticket the player
               already holds is not theirs to worry about. */}

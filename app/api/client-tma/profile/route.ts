@@ -23,6 +23,8 @@ const profileSchema = z.object({
     .refine(isValidBirthDate, "Укажите дату рождения в формате ДД.ММ.ГГГГ"),
   discoverySource: z.string().trim().min(1, "Расскажите, как вы о нас узнали").max(200),
   fullName: z.string().trim().min(2, "Укажите имя и фамилию").max(100),
+  // Cached builds can still send the questionnaire without the new field.
+  gender: z.enum(["female", "male"]).optional(),
   // Optional, and missing altogether from a mini-app build cached before the question.
   invitedBy: z.string().trim().max(40, "Ник пригласившего — не длиннее 40 символов").default(""),
   nickname: z
@@ -133,6 +135,7 @@ export async function POST(request: Request) {
     birthDate: parsed.data.birthDate,
     discoverySource: normalizeClientBotText(parsed.data.discoverySource),
     fullName: normalizeClientBotText(parsed.data.fullName),
+    ...(parsed.data.gender ? { gender: parsed.data.gender } : {}),
     // The member's nickname as the club spells it, not as the newcomer typed it.
     invitedBy: referrer?.display_name ?? "",
     nickname: normalizeClientBotText(parsed.data.nickname),
@@ -147,6 +150,7 @@ export async function POST(request: Request) {
     .from("client_bot_users")
     .update({
       display_name: answers.nickname,
+      ...(answers.gender ? { gender: answers.gender } : {}),
       pending_display_name: null,
       pending_profile_answers: answers,
       profile_submitted_at: submittedAt.toISOString(),

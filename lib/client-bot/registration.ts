@@ -1,8 +1,12 @@
+export const PLAYER_GENDER_LABELS = { female: "Женский", male: "Мужской" } as const;
+export type PlayerGender = keyof typeof PLAYER_GENDER_LABELS;
+
 export type ClientBotProfileAnswers = {
   agreementAccepted: boolean;
   birthDate: string;
   discoverySource: string;
   fullName: string;
+  gender?: PlayerGender;
   /**
    * The club member who brought the player in, by their nickname — empty when nobody
    * did. Absent from questionnaires filled in before the question was asked. Never shown
@@ -31,6 +35,7 @@ export const CLIENT_BOT_PROFILE_SHEET_HEADERS = [
   "Согласие на уведомления",
   "Пользовательское соглашение",
   "Пригласил",
+  "Пол",
 ];
 
 const russianMonthNumbers: Record<string, string> = {
@@ -227,5 +232,6 @@ export function buildClientBotProfileSheetRow({
     answers.notificationsConsent ? "Да" : "Нет",
     answers.agreementAccepted ? "Согласен" : "",
     asSheetText(answers.invitedBy ?? ""),
+    answers.gender ? PLAYER_GENDER_LABELS[answers.gender] : "",
   ];
 }

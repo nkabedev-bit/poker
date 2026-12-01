@@ -1,5 +1,6 @@
 import { resolveMedalKey, type MedalKey } from "@/lib/client/medals";
-import { getProgressiveHeadPoints, PROGRESSIVE_BASE_POINTS, PROGRESSIVE_STEP_POINTS } from "@/lib/pts-rating";
+import { calculateItp, countItpPlayers } from "@/lib/itp";
+import { getProgressiveHeadPoints, getTournamentPtsSettings, PROGRESSIVE_BASE_POINTS, PROGRESSIVE_STEP_POINTS } from "@/lib/pts-rating";
 import { BOUNTY_CHIP_AWARD_BIG_BLINDS, resolveEffectiveBigBlind } from "@/lib/timer/calculate";
 import { hasUnlimitedReentries, isDoubleReentryBannedByFormat } from "@/lib/tma/reentry-eligibility";
 import type {
@@ -39,8 +40,7 @@ export type ModeRulesFeature =
       stepPoints: number;
     }
   | { kind: "mystery"; prizes: Array<{ icon: MysteryPrizeIcon; note: string; title: string }> }
-  | { kind: "freeroll" }
-  | { kind: "lastchance"; bonusPercent: number };
+  | { kind: "freeroll" };
 
 export type MysteryPrizeIcon = "gift" | "stack" | "star" | "ticket";
 
@@ -54,6 +54,7 @@ export type ModeRules = {
   /** Leading places that score, in order; empty when the tournament gives no points. */
   placePoints: Array<{ place: number; points: number }>;
   placePointsNote: string;
+  pointsGuarantee?: number;
   stats: ModeRulesStat[];
   tag: "ACTION" | "SPECIAL" | "SPORT";
   title: string;
@@ -78,7 +79,6 @@ const MODE_LOOKS: Record<ModeRulesKey, ModeLook> = {
 const UNLIMITED_REENTRIES_FROM = 99;
 
 /** Last Chance pays a third more for every place; the points in its scale already carry it. */
-const LAST_CHANCE_BONUS_PERCENT = 30;
 
 /** Knockouts on the Progressive ladder: the starting head and four after it. */
 const PROGRESSIVE_LADDER_STEPS = 4;
@@ -137,13 +137,13 @@ export function resolveModeRulesKey(
 }
 
 export function buildModeRules(state: PublicTournamentState): ModeRules | null {
-  const { settings, pts } = state.extras;
+  const { settings, players } = state.extras;
   const key = resolveModeRulesKey(settings);
   if (!key) return null;
 
   const levels = state.blindLevels;
   const startingStack = state.tournament.startingStack;
-  const placePoints = getScoringPlaces(pts.placePoints);
+  const { placePoints } = calculateItp(settings.pointsGuarantee, countItpPlayers(players));
 
   return {
     ...MODE_LOOKS[key],
@@ -154,13 +154,13 @@ export function buildModeRules(state: PublicTournamentState): ModeRules | null {
       reentryEnabled: settings.reentryEnabled,
       startingStack,
     }),
-    feature: getModeFeature(key, pts.bountyPoints),
+    feature: getModeFeature(key, getTournamentPtsSettings(state.extras).bountyPoints),
     key,
-    placePoints,
-    placePointsNote:
-      key === "lastchance"
-        ? `Бонус +${LAST_CHANCE_BONUS_PERCENT}% уже учтён`
-        : "Рейтинговые очки · не деньги",
+    placePoints: settings.pointsGuarantee > 0
+      ? placePoints.map((points, index) => ({ place: index + 1, points }))
+      : [],
+    placePointsNote: "По текущему числу игроков",
+    pointsGuarantee: settings.pointsGuarantee,
     stats: [
       describeStartingStack(startingStack, levels),
       describeReentries(settings, levels),
@@ -172,13 +172,6 @@ export function buildModeRules(state: PublicTournamentState): ModeRules | null {
 function getMaxReentries(settings: Pick<TournamentExtras["settings"], "maxReentries">) {
   // The same floor the re-entry check puts under the setting.
   return Math.max(1, Math.trunc(Number(settings.maxReentries ?? 1)));
-}
-
-function getScoringPlaces(placePoints: number[]) {
-  const points = placePoints.map((value) => (Number.isFinite(value) ? value : 0));
-  const lastScoring = points.findLastIndex((value) => value > 0);
-
-  return points.slice(0, lastScoring + 1).map((value, index) => ({ place: index + 1, points: value }));
 }
 
 function getModeFeature(key: ModeRulesKey, bountyPoints: number): ModeRulesFeature | null {
@@ -205,7 +198,6 @@ function getModeFeature(key: ModeRulesKey, bountyPoints: number): ModeRulesFeatu
 
   if (key === "mystery") return { kind: "mystery", prizes: MYSTERY_PRIZES };
   if (key === "freeroll") return { kind: "freeroll" };
-  if (key === "lastchance") return { bonusPercent: LAST_CHANCE_BONUS_PERCENT, kind: "lastchance" };
 
   return null;
 }
@@ -229,7 +221,7 @@ function describeMode(
   if (key === "mystery") return "Каждое выбивание — секретная награда. Выбил игрока — тяни карточку.";
   if (key === "freeroll") return "Первый вход — бесплатно. Ре-энтри и аддон — по правилам турнира ниже.";
 
-  return `Повышенный рейтинг: за каждое место — на ${LAST_CHANCE_BONUS_PERCENT}% больше очков.`;
+  return "Рейтинговые очки получает верхняя половина поля.";
 }
 
 // PHOENIX and DEEP STACK deal single re-entries only, so their line names the count and

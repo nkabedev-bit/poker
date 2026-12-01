@@ -113,7 +113,7 @@ const SEATED_ALERT_TIMEOUT_MS = 10_000;
 export function confirmSeated(
   name: string,
   // The label is what the dealer calls the chair — "2/3" at a short-handed table.
-  at: { label?: string; seat: number; table: number },
+  at: { earlySeatingBonusChips?: number; label?: string; seat: number; table: number },
 ) {
   const tg = getTelegramWebApp();
   if (!tg?.showAlert) return Promise.resolve();
@@ -131,7 +131,10 @@ export function confirmSeated(
     // seating that actually went through. The wait gives up on its own rather than
     // stranding the queue.
     window.setTimeout(finish, SEATED_ALERT_TIMEOUT_MS);
-    tg.showAlert(`${name} посажен за стол ${at.table}, место ${at.label ?? at.seat}`, finish);
+    const bonus = at.earlySeatingBonusChips
+      ? `\nБонус к стартовому стеку +${at.earlySeatingBonusChips.toLocaleString("ru-RU")} фишек (50 ББ)`
+      : "";
+    tg.showAlert(`${name} посажен за стол ${at.table}, место ${at.label ?? at.seat}${bonus}`, finish);
   });
 }
 

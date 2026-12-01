@@ -250,6 +250,7 @@ export default function TMACardsPage() {
       tg?.HapticFeedback.notificationOccurred("success");
       await confirmSeated(player.name, {
         ...choice,
+        earlySeatingBonusChips: player.table && player.seat ? undefined : data?.session?.earlySeatingBonusChips,
         label: nameSeat(tableFormats, choice.table, choice.seat),
       });
       setSession(null);
@@ -365,6 +366,7 @@ export default function TMACardsPage() {
       // some Telegram clients, and the seat is the one thing the admin came here for.
       await confirmSeated(signup.name, {
         ...choice,
+        earlySeatingBonusChips: data?.alreadySeated ? undefined : data?.player?.earlySeatingBonusChips,
         label: nameSeat(tableFormats, choice.table, choice.seat),
       });
 
@@ -692,8 +694,10 @@ export default function TMACardsPage() {
             <div className="flex items-center gap-2 rounded-[10px] bg-[var(--tma-surface-2)] px-3 py-2.5">
               <Ticket className="text-[var(--tma-link)]" size={18} />
               <span className="font-semibold">Билет</span>
-              {session.freePass ? (
-                <span className="tma-badge tma-badge--green ml-auto">0 ₽ · проходка</span>
+              {session.entryWaived || session.firstGame || session.freePass ? (
+                <span className="tma-badge tma-badge--green ml-auto">
+                  0 ₽ · {session.entryWaived ? "акция" : session.firstGame ? "первая игра" : "проходка"}
+                </span>
               ) : null}
             </div>
 
@@ -715,7 +719,7 @@ export default function TMACardsPage() {
               </div>
             ) : null}
             <ChargeRow
-              label={session.charge.ticket.free ? "Вход (проходка)" : "Вход"}
+              label={session.entryWaived ? "Вход (акция)" : session.firstGame ? "Вход (первая игра)" : session.freePass ? "Вход (проходка)" : "Вход"}
               line={session.charge.ticket}
             />
             <ChargeRow label="Ре-энтри" line={session.charge.reentries} />

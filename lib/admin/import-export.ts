@@ -86,6 +86,7 @@ const settingsSchema = z.object({
   maxPlayersPerTable: z.number().int().positive().optional(),
   maxAddons: z.number().int().min(1).optional(),
   maxReentries: z.number().int().min(1).optional(),
+  pointsGuarantee: z.number().int().nonnegative().optional(),
   rebuyPrice: z.number().int().min(0).optional(),
   reentryEnabled: z.boolean().optional(),
   tablesCount: z.number().int().positive().optional(),

@@ -3,6 +3,7 @@ import { adjustFreeEntries } from "@/lib/free-entries/adjust";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { buildCardSession, normalizeCardCode } from "@/lib/cards/card-code";
 import { getFinancePrices } from "@/lib/finance/player-charge";
+import { isWomenEntryWaived } from "@/lib/events/types";
 import { loadTournamentExtras } from "@/lib/tournament-extras";
 import {
   appendTournamentPlayerWithRegistrationNumber,
@@ -42,7 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: signup, error: signupError } = await auth.supabase
     .from("event_signups")
     .select(
-      "id, event_id, user_id, telegram_id, status, use_pass, ticket_type, client_bot_users!user_id(display_name, free_entries)",
+      "id, event_id, user_id, telegram_id, status, use_pass, ticket_type, client_bot_users!user_id(display_name, free_entries, gender), tournament_events(free_entry_for_women)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -76,9 +77,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const accountId = String((signup as { user_id: unknown }).user_id ?? "") || null;
   const embedded = (signup as Record<string, unknown>).client_bot_users;
   const player = (Array.isArray(embedded) ? embedded[0] : embedded) as
-    | { display_name?: string | null; free_entries?: number | null }
+    | { display_name?: string | null; free_entries?: number | null; gender?: string | null }
     | undefined;
   const name = player?.display_name?.trim();
+  const linkedEvent = (signup as Record<string, unknown>).tournament_events;
+  const event = (Array.isArray(linkedEvent) ? linkedEvent[0] : linkedEvent) as
+    | { free_entry_for_women?: boolean }
+    | undefined;
+  const entryWaived = isWomenEntryWaived(
+    { freeEntryForWomen: event?.free_entry_for_women === true },
+    player?.gender,
+  );
 
   if (!name) {
     return NextResponse.json({ error: "У игрока нет никнейма в анкете" }, { status: 400 });
@@ -90,7 +99,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       : telegramId !== null && Number(item.telegramId) === telegramId,
   );
   if (alreadySeated) {
-    await auth.supabase.from("event_signups").update({ status: "seated" }).eq("id", id);
+    await auth.supabase
+      .from("event_signups")
+      .update({
+        status: "seated",
+        ...(alreadySeated.entryWaived || alreadySeated.statusGames === 0 ? { use_pass: "none" } : {}),
+      })
+      .eq("id", id);
     return NextResponse.json({ alreadySeated: true, player: alreadySeated });
   }
 
@@ -113,8 +128,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // The player picked a free entry when signing up; it is spent here, at the door, and
   // only if they still hold one.
   const requestedPass = (signup as { use_pass?: unknown }).use_pass;
-  const passUsed =
-    requestedPass === "regular" && Number(player?.free_entries ?? 0) > 0 ? ("regular" as const) : null;
+  const reservedPass =
+    !entryWaived && requestedPass === "regular" && Number(player?.free_entries ?? 0) > 0
+      ? ("regular" as const)
+      : null;
   // Half a "1+1" is charged half its price, and only the sign-up may say so — the desk
   // cannot hand out the discount on screen. A queue entry says what the player hoped for,
   // not what they got: from the queue they are seated on a regular ticket, since nobody
@@ -127,7 +144,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     accountId,
     addons: 0,
     duoTicket,
-    freePass: passUsed,
+    ...(entryWaived ? { entryWaived } : {}),
+    freePass: reservedPass,
     bountyChipsTotal: 0,
     bountyCount: 0,
     finishPlace: null,
@@ -178,10 +196,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   // A queue entry that has been seated is a regular ticket now.
-  const seatedUpdate =
-    signupStatus === "waitlist"
-      ? { status: "seated", ticket_type: "regular" }
-      : { status: "seated" };
+  const passUsed = seatedPlayer.freePass ?? null;
+  const seatedUpdate = {
+    status: "seated",
+    ...(signupStatus === "waitlist" ? { ticket_type: "regular" } : {}),
+    ...((seatedPlayer.entryWaived || seatedPlayer.statusGames === 0) && requestedPass === "regular"
+      ? { use_pass: "none" }
+      : {}),
+  };
 
   const spendPass = async () => {
     if (!passUsed) return;

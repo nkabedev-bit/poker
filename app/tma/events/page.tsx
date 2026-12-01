@@ -57,6 +57,7 @@ const EMPTY_DRAFT = {
   buyIn: DEFAULT_BUY_IN,
   duoBuyIn: DEFAULT_DUO_BUY_IN,
   featuresText: "",
+  freeEntryForWomen: false,
   freePassExcluded: false,
   id: "",
   isPublished: false,
@@ -84,6 +85,7 @@ function toDraft(event: EventRow): Draft {
     buyIn: event.buyIn ? String(event.buyIn) : "",
     duoBuyIn: event.duoBuyIn ? String(event.duoBuyIn) : "",
     featuresText: event.featuresText,
+    freeEntryForWomen: event.freeEntryForWomen,
     freePassExcluded: event.freePassExcluded,
     id: event.id,
     isPublished: event.isPublished,
@@ -301,6 +303,7 @@ export default function TMAEventsPage() {
         buyIn: draft.buyIn || 0,
         duoBuyIn: draft.duoBuyIn ? Number(draft.duoBuyIn) : null,
         featuresText: draft.featuresText,
+        freeEntryForWomen: draft.freeEntryForWomen,
         freePassExcluded: draft.freePassExcluded,
         isPublished: draft.isPublished,
         lateEntryUntil: draft.lateEntryUntil,
@@ -530,6 +533,11 @@ export default function TMAEventsPage() {
             />
           </Field>
         </div>
+        <ToggleRow
+          checked={draft.freeEntryForWomen}
+          label="Вход для девушек — бесплатно"
+          onChange={(checked) => update({ freeEntryForWomen: checked })}
+        />
         {/* A side event at a set price: money only, no free pass. */}
         <ToggleRow
           checked={draft.freePassExcluded}
@@ -784,12 +792,13 @@ export default function TMAEventsPage() {
             {event.maxPlayers ? ` / ${event.maxPlayers}` : ""} записались
           </span>
 
-          {event.signupOpensAt || event.seasonTopExcluded || event.freePassExcluded ? (
+          {event.signupOpensAt || event.seasonTopExcluded || event.freePassExcluded || event.freeEntryForWomen ? (
             <span className="tma-hint">
               {[
                 event.signupOpensAt ? formatSignupOpensPill(event.signupOpensAt) : null,
                 event.seasonTopExcluded ? `Без топ-${event.seasonTopExcluded} рейтинга` : null,
                 event.freePassExcluded ? "Без проходок" : null,
+                event.freeEntryForWomen ? "Девушкам вход бесплатный" : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { saveDemoExtras, saveDemoTournamentSettings } from "@/lib/demo-overrides";
 import { parseLogoDataUrl, prepareLogoImage, type LogoUploadPayload } from "@/lib/admin/logo-upload";
 import { hasPublicEnv } from "@/lib/env";
-import { buildPresetPtsPatch } from "@/lib/pts-rating";
+import { findPresetPtsTemplates } from "@/lib/pts-rating";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { saveTournamentExtras } from "@/lib/tournament-extras";
@@ -45,6 +45,7 @@ const settingsSchema = z.object({
   maxPlayersPerTable: z.coerce.number().int().positive(),
   maxReentries: z.coerce.number().int().min(1).default(1),
   name: z.string().trim().min(1).max(80),
+  pointsGuarantee: z.coerce.number().int().nonnegative().optional(),
   rebuyPrice: z.coerce.number().int().min(0),
   cardsEnabled: z.enum(["yes", "no"]).default("yes"),
   reentryEnabled: z.enum(["yes", "no"]).default("no"),
@@ -68,16 +69,16 @@ type SoundUpload = {
   type: string;
 };
 
-// The PTS of a tournament type the admin picked in the form, saved along with the settings.
-function readPresetPts(
+function readPresetBounty(
   formData: FormData,
   extras: TournamentExtras,
   preset: TournamentPresetName | null,
+  bountyMode: string,
 ) {
-  if (formData.get("applyPresetPts") !== "yes" || !preset) return {};
+  if (bountyMode !== "standard" || formData.get("applyPresetPts") !== "yes" || !preset) return {};
 
-  const pts = buildPresetPtsPatch(extras.pts, preset);
-  return pts ? { pts } : {};
+  const { bounty } = findPresetPtsTemplates(extras.pts, preset);
+  return bounty ? { pts: { bountyPoints: bounty.bountyPoints } } : {};
 }
 
 function cleanFileName(name: string) {
@@ -150,6 +151,7 @@ export async function updateTournamentSettings(formData: FormData) {
     maxPlayersPerTable: formData.get("maxPlayersPerTable"),
     maxReentries: formData.get("maxReentries") ?? 1,
     name: formData.get("name"),
+    pointsGuarantee: formData.get("pointsGuarantee") ?? undefined,
     rebuyPrice: formData.get("rebuyPrice"),
     cardsEnabled: formData.get("cardsEnabled") === "no" ? "no" : "yes",
     reentryEnabled: formData.get("reentryEnabled") === "yes" ? "yes" : "no",
@@ -219,6 +221,7 @@ export async function updateTournamentSettings(formData: FormData) {
         maxAddons: parsed.data.maxAddons,
         maxPlayersPerTable: parsed.data.maxPlayersPerTable,
         maxReentries: parsed.data.maxReentries,
+        ...(parsed.data.pointsGuarantee === undefined ? {} : { pointsGuarantee: parsed.data.pointsGuarantee }),
         rebuyPrice: parsed.data.rebuyPrice,
         cardsEnabled: parsed.data.cardsEnabled === "yes",
         reentryEnabled: parsed.data.reentryEnabled === "yes",
@@ -232,7 +235,7 @@ export async function updateTournamentSettings(formData: FormData) {
           blindAlertCustomSoundName: finalSoundName,
         } : {}),
       },
-      ...readPresetPts(formData, existingExtras, parsed.data.tournamentPreset),
+      ...readPresetBounty(formData, existingExtras, parsed.data.tournamentPreset, parsed.data.bountyMode),
     });
     revalidatePath("/admin/settings");
     revalidatePath("/screen/demo");
@@ -323,6 +326,7 @@ export async function updateTournamentSettings(formData: FormData) {
         maxAddons: parsed.data.maxAddons,
         maxPlayersPerTable: parsed.data.maxPlayersPerTable,
         maxReentries: parsed.data.maxReentries,
+        ...(parsed.data.pointsGuarantee === undefined ? {} : { pointsGuarantee: parsed.data.pointsGuarantee }),
         rebuyPrice: parsed.data.rebuyPrice,
         cardsEnabled: parsed.data.cardsEnabled === "yes",
         reentryEnabled: parsed.data.reentryEnabled === "yes",
@@ -336,7 +340,7 @@ export async function updateTournamentSettings(formData: FormData) {
           blindAlertCustomSoundName: finalSoundName,
         } : {}),
       },
-      ...readPresetPts(formData, existingExtras, parsed.data.tournamentPreset),
+      ...readPresetBounty(formData, existingExtras, parsed.data.tournamentPreset, parsed.data.bountyMode),
       // Tables the desk grew or shrank tonight follow a newly chosen format, not the old one.
       ...(existingExtras.settings.maxPlayersPerTable !== parsed.data.maxPlayersPerTable
         ? { tableFormats: [] }

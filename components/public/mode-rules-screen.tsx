@@ -85,10 +85,12 @@ export function ModeRulesScreen({ isFullscreen, onToggleFullscreen, rules }: Mod
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img alt="" className="mode-rules__art" src={rules.artSrc} />
 
-        {rules.placePoints.length > 0 ? (
+        {rules.placePoints.length > 0 || (rules.pointsGuarantee ?? 0) > 0 ? (
           <aside className="mode-rules__itp">
             <div className="mode-rules__itp-title">ITP</div>
-            <div className="mode-rules__itp-subtitle">Очки за место</div>
+            <div className="mode-rules__itp-subtitle">
+              {rules.pointsGuarantee ? `Гарантия ${rules.pointsGuarantee.toLocaleString("ru-RU")}` : "Очки за место"}
+            </div>
             <ol className="mode-rules__itp-rows">
               {rules.placePoints.map(({ place, points }) => (
                 <li
@@ -100,7 +102,9 @@ export function ModeRulesScreen({ isFullscreen, onToggleFullscreen, rules }: Mod
                 </li>
               ))}
             </ol>
-            <div className="mode-rules__itp-note">{rules.placePointsNote}</div>
+            <div className="mode-rules__itp-note">
+              {rules.placePoints.length > 0 ? rules.placePointsNote : "Очки получает верхняя половина поля"}
+            </div>
           </aside>
         ) : null}
       </div>
@@ -263,26 +267,13 @@ function ModeRulesFeatureBlock({ feature }: { feature: ModeRulesFeature }) {
     );
   }
 
-  if (feature.kind === "freeroll") {
-    return (
-      <div className="mode-rules__headline">
-        <strong className="mode-rules__huge-number">FREE</strong>
-        <span className="mode-rules__headline-side mode-rules__accent">
-          Первый вход
-          <br />
-          бесплатно
-        </span>
-      </div>
-    );
-  }
-
   return (
     <div className="mode-rules__headline">
-      <strong className="mode-rules__huge-number mode-rules__accent">+{feature.bonusPercent}%</strong>
-      <span className="mode-rules__headline-side">
-        К каждому ITP
+      <strong className="mode-rules__huge-number">FREE</strong>
+      <span className="mode-rules__headline-side mode-rules__accent">
+        Первый вход
         <br />
-        <span className="mode-rules__muted">уже в таблице справа</span>
+        бесплатно
       </span>
     </div>
   );

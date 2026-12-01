@@ -76,6 +76,22 @@ describe("the venue's owner", () => {
 });
 
 describe("buildPlayerCharge", () => {
+  it("waives only the entry when the player has played zero games", () => {
+    const charge = buildPlayerCharge(
+      player({ addons: 1, doubleRebuys: 1, rebuys: 2, statusGames: 0 }),
+      prices,
+    );
+
+    expect(charge.ticket).toEqual({ count: 0, free: true, price: 0, sum: 0 });
+    expect(charge.total).toBe(1250 + 2000 + 1250);
+    expect(buildPlayerCharge(player({ statusGames: 1 }), prices).ticket.sum).toBe(1250);
+  });
+
+  it("waives only the newcomer’s share on a pair ticket", () => {
+    expect(buildPlayerCharge(player({ duoTicket: true, statusGames: 0 }), prices).ticket.sum).toBe(0);
+    expect(buildPlayerCharge(player({ duoTicket: true, statusGames: 1 }), prices).ticket.sum).toBe(1000);
+  });
+
   it("charges the ticket alone for a player who bought nothing else", () => {
     expect(buildPlayerCharge(player(), prices).total).toBe(1250);
   });

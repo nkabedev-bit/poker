@@ -99,6 +99,7 @@ export function applyEventTemplate(
     // Templates saved before the "1+1" existed carry neither field.
     duoBuyIn: template.duoBuyIn ?? null,
     featuresText: template.featuresText,
+    freeEntryForWomen: false,
     // A template is the club's ordinary evening, where a pass is welcome.
     freePassExcluded: false,
     isPublished: false,

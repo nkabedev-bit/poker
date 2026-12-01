@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mergeTournamentExtras } from "@/lib/tournament-extras-shared";
 
 const mocks = vi.hoisted(() => ({
   afterResponse: [] as Array<() => unknown>,
@@ -178,21 +179,28 @@ describe("TMA timer action route", () => {
     const supabase = createSupabaseMock();
     mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });
     const room = [{ id: "player-1", name: "Игрок", status: "active" }];
-    const context = { extras: { players: room } };
+    const context = { extras: mergeTournamentExtras({
+      players: room,
+      settings: { pointsGuarantee: 3750 },
+    }) };
     mocks.loadCurrentTournamentContext.mockResolvedValue(context);
 
     const { POST } = await import("@/app/api/tma/timer/[action]/route");
-    await POST(
+    const response = await POST(
       new Request("http://localhost/api/tma/timer/finish", { method: "POST" }),
       { params: Promise.resolve({ action: "finish" }) },
     );
 
+    expect(response.status).toBe(200);
     expect(mocks.saveTournamentExtrasFromContext).toHaveBeenCalledWith(
       supabase,
       context,
       expect.objectContaining({
         players: [],
-        settling: expect.objectContaining({ players: room }),
+        settling: expect.objectContaining({
+          players: room,
+          scoring: expect.objectContaining({ pointsGuarantee: 3750 }),
+        }),
       }),
     );
   });
@@ -201,7 +209,7 @@ describe("TMA timer action route", () => {
     const supabase = createSupabaseMock("running");
     mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });
     const room = [{ id: "player-1", name: "Игрок", status: "active", finishPlace: 1 }];
-    mocks.loadCurrentTournamentContext.mockResolvedValue({ extras: { players: room } });
+    mocks.loadCurrentTournamentContext.mockResolvedValue({ extras: mergeTournamentExtras({ players: room }) });
 
     const { POST } = await import("@/app/api/tma/timer/[action]/route");
     await POST(
@@ -217,7 +225,7 @@ describe("TMA timer action route", () => {
     const supabase = createSupabaseMock("finished");
     mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });
     mocks.loadCurrentTournamentContext.mockResolvedValue({
-      extras: { players: [{ id: "player-1", name: "Игрок", finishPlace: 1 }] },
+      extras: mergeTournamentExtras({ players: [{ id: "player-1", name: "Игрок", finishPlace: 1 }] }),
     });
 
     const { POST } = await import("@/app/api/tma/timer/[action]/route");

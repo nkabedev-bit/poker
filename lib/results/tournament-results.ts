@@ -1,4 +1,5 @@
 import { buildPtsStandingsRows, isSideBountyPoints, type PtsSettings } from "@/lib/pts-rating";
+import { hasRegistrationNumber } from "@/lib/player-registration-number";
 import type { TournamentPlayer } from "@/lib/timer/types";
 
 export type TournamentResultRow = {
@@ -15,6 +16,7 @@ export type TournamentResultRow = {
 
 /**
  * The finishing table of one tournament, one row per player who took a place.
+ * When the desk ends a game early, seated players without a place can still be recorded.
  *
  * Points come from the PTS standings, which only reach as far down as the scoring
  * places; everyone below still gets a row, with zero points, so a player can always
@@ -27,6 +29,7 @@ export type TournamentResultRow = {
 export function buildTournamentResultRows(
   players: TournamentPlayer[],
   pts: Partial<PtsSettings>,
+  { includeUnranked = false } = {},
 ): TournamentResultRow[] {
   const pointsByPlace = new Map<number, number>();
   for (const row of buildPtsStandingsRows(players, pts)) {
@@ -39,8 +42,13 @@ export function buildTournamentResultRows(
   const seatOrder = new Map(players.map((player, index) => [player.id, index + 1]));
 
   return players
-    .filter((player) => Number.isInteger(player.finishPlace) && (player.finishPlace ?? 0) > 0)
-    .sort((a, b) => (a.finishPlace ?? 0) - (b.finishPlace ?? 0))
+    .filter((player) =>
+      (Number.isInteger(player.finishPlace) && (player.finishPlace ?? 0) > 0) ||
+      (includeUnranked && (hasRegistrationNumber(player) || (player.table && player.seat))),
+    )
+    .sort((a, b) =>
+      (a.finishPlace ?? Number.MAX_SAFE_INTEGER) - (b.finishPlace ?? Number.MAX_SAFE_INTEGER),
+    )
     .map((player) => {
       const place = player.finishPlace ?? null;
 

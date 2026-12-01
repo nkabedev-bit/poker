@@ -150,4 +150,32 @@ describe("seating a player from the waitlist", () => {
     expect(lookups).toEqual(["wait-1"]);
     expect(writes.some((write) => write.values.status === "no_show")).toBe(false);
   });
+
+  it("releases a reserved pass when the first game covers the entry", async () => {
+    const { supabase, writes } = supabaseSpy({
+      ...QUEUED,
+      client_bot_users: { display_name: "Иван Очередь", free_entries: 1 },
+      status: "signed_up",
+      use_pass: "regular",
+    });
+    mocks.requireTmaAuth.mockResolvedValue({ supabase });
+    mocks.appendTournamentPlayerWithRegistrationNumber.mockImplementationOnce(
+      async ({ player }: { player: Record<string, unknown> }) => ({
+        ...player,
+        freePass: null,
+        registrationNumber: 22,
+        statusGames: 0,
+      }),
+    );
+
+    const response = await seat({ seat: 3, table: 1 });
+
+    expect(await response.json()).toMatchObject({ passUsed: null });
+    expect(mocks.adjustFreeEntries).not.toHaveBeenCalled();
+    expect(writes).toContainEqual({
+      id: "wait-1",
+      table: "event_signups",
+      values: { status: "seated", use_pass: "none" },
+    });
+  });
 });

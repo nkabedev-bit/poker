@@ -337,9 +337,12 @@ describe("PTS of the picked tournament type", () => {
     pts: {
       bountyTemplates: [{ bountyPoints: 30, id: "b1", name: "30pts" }],
       placeTemplates: [{ id: "p1", name: "mystery summer 27", placePoints: [550, 440] }],
-      presetTemplates: { mystery: { bounty: "30pts", places: "mystery summer 27" } },
+      presetTemplates: {
+        bounty: { bounty: "30pts" },
+        mystery: { bounty: "30pts", places: "mystery summer 27" },
+      },
     },
-    settings: { tournamentPreset: "bounty" },
+    settings: { pointsGuarantee: 3750, tournamentPreset: "bounty" },
   });
 
   function renderForm() {
@@ -361,22 +364,26 @@ describe("PTS of the picked tournament type", () => {
     expect(screen.queryByText(/рейтинг PTS/i)).toBeNull();
   });
 
-  it("names the templates it will put in when a type is picked", () => {
+  it("applies the standard bounty template when its type is picked", () => {
+    const applyFlag = renderForm();
+    const guarantee = screen.getByRole("spinbutton", { name: /гарантия очков/i }) as HTMLInputElement;
+    expect(guarantee.value).toBe("3750");
+    fireEvent.change(guarantee, { target: { value: "5000" } });
+
+    fireEvent.change(screen.getByLabelText(/тип турнира/i), { target: { value: "bounty" } });
+
+    expect(applyFlag()).not.toBeNull();
+    expect(guarantee.value).toBe("5000");
+    expect(screen.getByText(/Шаблон обычного баунти — «30pts»/)).toBeTruthy();
+  });
+
+  it("does not apply PTS templates for Mystery even though they are saved", () => {
     const applyFlag = renderForm();
 
     fireEvent.change(screen.getByLabelText(/тип турнира/i), { target: { value: "mystery" } });
 
-    expect(applyFlag()).not.toBeNull();
-    expect(screen.getByText(/места — «mystery summer 27», баунти — «30pts»/)).toBeTruthy();
-  });
-
-  it("says the rating stays as it is for a type bound to no template", () => {
-    const applyFlag = renderForm();
-
-    fireEvent.change(screen.getByLabelText(/тип турнира/i), { target: { value: "phoenix" } });
-
-    expect(applyFlag()).not.toBeNull();
-    expect(screen.getByText(/Рейтинг PTS не изменится/)).toBeTruthy();
+    expect(applyFlag()).toBeNull();
+    expect(screen.queryByText(/Шаблон обычного баунти/)).toBeNull();
   });
 
   it("sends no flag when the type is cleared", () => {

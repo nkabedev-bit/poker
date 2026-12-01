@@ -782,6 +782,13 @@ export default function TMAEliminationsPage() {
                     : `+${getProgressiveHeadPoints(eliminatedPlayer?.progressiveKnockouts)} PTS + 2ББ в стек`}
                 </PrizeLine>
               )}
+              {bountyType === "standard" && selectedKillers.length > 0 && (
+                <PrizeLine label="Обычный баунти">
+                  {selectedKillers.length > 1
+                    ? `по ${Number((ptsBountyPoints / selectedKillers.length).toFixed(2))} PTS каждому`
+                    : `+${ptsBountyPoints} PTS`}
+                </PrizeLine>
+              )}
               {bountyType === "wanted" && selectedKillers.length > 0 && (
                 (eliminatedPlayer?.rebuys ?? 0) > 0 ? (
                   <PrizeLine label="Выбит wanted-игрок">
@@ -791,9 +798,7 @@ export default function TMAEliminationsPage() {
                   </PrizeLine>
                 ) : (
                   <PrizeLine label="Выбит игрок">
-                    {selectedKillers.length > 1
-                      ? `по ${Number((ptsBountyPoints / selectedKillers.length).toFixed(2))} PTS + доля 2ББ каждому`
-                      : `+${ptsBountyPoints} PTS + 2ББ в стек`}
+                    {selectedKillers.length > 1 ? "Доля 2ББ каждому" : "+2ББ в стек"}
                   </PrizeLine>
                 )
               )}

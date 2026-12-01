@@ -294,12 +294,33 @@ describe("finance sheet sync", () => {
 });
 
 describe("syncTournamentToSheets block layout", () => {
+  it("uses the finished evening's guarantee after the settings change for the next game", async () => {
+    const sessionStartedAt = new Date(Date.now() - 60_000).toISOString();
+    const players = Array.from({ length: 60 }, (_, index) =>
+      player(index + 1, { finishPlace: index + 1 }),
+    );
+    await syncTournamentToSheets(fakeSupabase({
+      players: [],
+      settings: { pointsGuarantee: 5000, sheetsSessionStartedAt: sessionStartedAt },
+      settling: {
+        closesAt: new Date(Date.now() + 59 * 60_000).toISOString(),
+        players,
+        scoring: { bountyPoints: 0, bountyType: "standard", pointsGuarantee: 2750, sessionStartedAt },
+      },
+    }, []), "t1");
+
+    const standings = valuesApi.batchUpdate.mock.calls[0]?.[0].requestBody.data[1]?.values;
+    expect(standings?.[1]).toEqual([1, "Игрок 1", 559, 0]);
+    expect(standings?.[30]).toEqual([30, "Игрок 30", 28, 0]);
+    expect(standings?.[60]).toEqual([60, "Игрок 60", 0, 0]);
+  });
+
   it("puts headers, standings and player order in the RAW batch", async () => {
     await syncTournamentToSheets(fakeSupabase(extrasWith(roster, "standard"), []), "t1");
 
     const raw = calls.find((call) => call.method === "values.batchUpdate:RAW");
     expect(raw?.ranges?.[0]).toBe(`'${SHEET}'!A1:E1`);
-    expect(raw?.ranges?.[1]).toBe(`'${SHEET}'!F1:I41`);
+    expect(raw?.ranges?.[1]).toBe(`'${SHEET}'!F1:I81`);
     expect(raw?.ranges?.[2]).toStrictEqual(expect.stringContaining(`'${SHEET}'!K1:O`));
   });
 
@@ -307,7 +328,7 @@ describe("syncTournamentToSheets block layout", () => {
     await syncTournamentToSheets(fakeSupabase(extrasWith(roster, "mystery"), []), "t1");
 
     const raw = calls.find((call) => call.method === "values.batchUpdate:RAW");
-    expect(raw?.ranges?.[1]).toBe(`'${SHEET}'!F1:J41`);
+    expect(raw?.ranges?.[1]).toBe(`'${SHEET}'!F1:J81`);
     expect(raw?.ranges?.[2]).toStrictEqual(expect.stringContaining(`'${SHEET}'!L1:P`));
   });
 
@@ -315,7 +336,7 @@ describe("syncTournamentToSheets block layout", () => {
     await syncTournamentToSheets(fakeSupabase(extrasWith(roster, "progressive"), []), "t1");
 
     const raw = calls.find((call) => call.method === "values.batchUpdate:RAW");
-    expect(raw?.ranges?.[1]).toBe(`'${SHEET}'!F1:J41`);
+    expect(raw?.ranges?.[1]).toBe(`'${SHEET}'!F1:J81`);
     expect(raw?.ranges?.[2]).toStrictEqual(expect.stringContaining(`'${SHEET}'!L1:P`));
   });
 
