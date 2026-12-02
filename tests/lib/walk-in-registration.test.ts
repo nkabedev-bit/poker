@@ -221,11 +221,12 @@ describe("the evening's numbers", () => {
     expect(numbered.registrationNumber).toBe(2);
   });
 
-  it("refuses once 1–80 are all out, in words the desk can act on", () => {
-    const evening = Array.from({ length: 79 }, (_, index) =>
+  it("refuses once 1–99 are all out, in words the desk can act on", () => {
+    const evening = Array.from({ length: 98 }, (_, index) =>
       player({ id: `player-${index}`, registrationNumber: index + 1 }),
     );
-    evening.push(player({ id: "moved", previousRegistrationNumbers: [80], registrationNumber: null }));
+    expect(assignRegistrationNumber(player({ table: 1 }), evening).registrationNumber).toBe(99);
+    evening.push(player({ id: "moved", previousRegistrationNumbers: [99], registrationNumber: null }));
 
     let refusal: unknown = null;
     try {
@@ -236,7 +237,7 @@ describe("the evening's numbers", () => {
 
     expect(isRegistrationNumbersExhaustedError(refusal)).toBe(true);
     expect(buildNumbersExhaustedMessage()).toBe(
-      "Номера 1–80 закончились. Освободите номер, чтобы посадить игрока",
+      "Номера 1–99 закончились. Освободите номер, чтобы посадить игрока",
     );
   });
 });
@@ -317,9 +318,9 @@ describe("an evening that has run through its numbers", () => {
   });
 
   // Every number has been called, even though most players have busted.
-  it("refuses the eighty-first player of the evening, whatever chairs stand empty", async () => {
+  it("refuses the 100th player of the evening, whatever chairs stand empty", async () => {
     const evening = extras({
-      players: Array.from({ length: 80 }, (_, index) =>
+      players: Array.from({ length: 99 }, (_, index) =>
         player({
           id: `player-${index}`,
           registrationNumber: index + 1,
@@ -337,7 +338,7 @@ describe("an evening that has run through its numbers", () => {
 
     await expect(refusal).rejects.toMatchObject({ reason: "evening" });
     expect(buildRegistrationFullMessage(await refusal.catch((error) => error), 0)).toBe(
-      "За вечер уже 80 игроков — номеров больше нет",
+      "За вечер уже 99 игроков — номеров больше нет",
     );
     expect(mocks.saveTournamentExtras).not.toHaveBeenCalled();
   });

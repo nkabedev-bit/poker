@@ -20,8 +20,8 @@ describe("player registration number formatting", () => {
 });
 
 describe("the evening's numbers", () => {
-  it("holds eighty players at most", () => {
-    expect(REGISTRATION_NUMBERS_PER_EVENING).toBe(80);
+  it("holds up to 99 players", () => {
+    expect(REGISTRATION_NUMBERS_PER_EVENING).toBe(99);
   });
 
   it("tells a player who was called by a number from one who was not", () => {

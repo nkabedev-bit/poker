@@ -241,9 +241,8 @@ export async function appendTournamentPlayerWithRegistrationNumber({
       p_tournament_id: tournamentId,
       p_player: player,
       p_table_number: tableNumber,
-      // The database keeps only the evening's ceiling — its forty numbers — and no longer
-      // reads these two; they stay for the function's signature. The chairs actually
-      // standing at the tables were counted above.
+      // The database enforces the evening's number limit. It keeps these two arguments
+      // for compatibility. The app counts available chairs above.
       p_tables_count: tablesCount,
       p_max_players_per_table: SEATS_PER_TABLE,
     });

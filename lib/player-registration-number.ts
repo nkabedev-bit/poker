@@ -1,14 +1,11 @@
 /**
  * The numbers of one evening, which are the players it can hold.
  *
- * A number is spoken for by whoever held it tonight — a player who busted is still in the
- * draw and on the club's sheet — so an evening runs through its numbers as players come
- * and go, not as chairs empty. The club sits 27 at a time, but busted players are
- * replaced by latecomers and the waiting list, and more than thirty pass through in a
- * night. The numbers run 1 to 80 in the order players are seated. The database hands out the same numbers
- * (append_tournament_player).
+ * Every number used during the evening stays reserved for the draw and results,
+ * including numbers held by eliminated players. Keep this limit in sync with
+ * the database's append_tournament_player function.
  */
-export const REGISTRATION_NUMBERS_PER_EVENING = 80;
+export const REGISTRATION_NUMBERS_PER_EVENING = 99;
 
 export type PlayerWithRegistrationNumber = {
   name: string;
