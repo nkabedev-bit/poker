@@ -953,7 +953,7 @@ export default function ClientEventPage() {
 
             {/* Re-entries and add-ons are bought at the desk, so the poster has no price
                 for them; what the status takes off them is said here. */}
-            {event.statusTier ? (
+            {event.statusTier && event.buyIn > 0 ? (
               <p className="px-1 text-[12px] text-club-muted">
                 Статус {TIER_TITLES[event.statusTier]}: {describeStatusPrices(event.statusTier)}
               </p>
