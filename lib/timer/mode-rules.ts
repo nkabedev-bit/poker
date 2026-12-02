@@ -1,6 +1,7 @@
 import { resolveMedalKey, type MedalKey } from "@/lib/client/medals";
 import { calculateItp, countItpPlayers } from "@/lib/itp";
 import { getProgressiveHeadPoints, getTournamentPtsSettings, PROGRESSIVE_BASE_POINTS, PROGRESSIVE_STEP_POINTS } from "@/lib/pts-rating";
+import { readAddonChips } from "@/lib/timer/addons";
 import { BOUNTY_CHIP_AWARD_BIG_BLINDS, resolveEffectiveBigBlind } from "@/lib/timer/calculate";
 import { hasUnlimitedReentries, isDoubleReentryBannedByFormat } from "@/lib/tma/reentry-eligibility";
 import type {
@@ -149,7 +150,7 @@ export function buildModeRules(state: PublicTournamentState): ModeRules | null {
     ...MODE_LOOKS[key],
     artSrc: `/modes/${key}.webp`,
     description: describeMode(key, {
-      addonEnabled: settings.addonEnabled,
+      addonEnabled: settings.addonEnabled && readAddonChips(settings.addonChips) > 0,
       maxReentries: getMaxReentries(settings),
       reentryEnabled: settings.reentryEnabled,
       startingStack,
@@ -219,7 +220,12 @@ function describeMode(
   if (key === "progressive") return "Каждое выбивание делает твою голову дороже.";
   if (key === "bounty") return "За каждого выбитого игрока — очки в рейтинг и фишки в стек.";
   if (key === "mystery") return "Каждое выбивание — секретная награда. Выбил игрока — тяни карточку.";
-  if (key === "freeroll") return "Первый вход — бесплатно. Ре-энтри и аддон — по правилам турнира ниже.";
+  if (key === "freeroll") {
+    const extras = [game.reentryEnabled && "ре-энтри", game.addonEnabled && "аддон"].filter(Boolean);
+    return extras.length > 0
+      ? `Первый вход — бесплатно. ${capitalize(extras.join(" и "))} — по правилам турнира ниже.`
+      : "Первый вход — бесплатно.";
+  }
 
   return "Рейтинговые очки получает верхняя половина поля.";
 }
@@ -289,7 +295,9 @@ function describeReentries(
   const maxReentries = getMaxReentries(settings);
   const unlimited = hasUnlimitedReentries(settings.bountyType) || maxReentries >= UNLIMITED_REENTRIES_FROM;
   const singleBulletFormat = isDoubleReentryBannedByFormat(settings.tournamentFormat);
-  const doubles = !singleBulletFormat && levels.some((level) => level.doubleReentryAvailable);
+  const cutoffIndex = levels.findIndex((level) => !level.isBreak && level.reentryCloses);
+  const openLevels = cutoffIndex < 0 ? levels : levels.slice(0, cutoffIndex);
+  const doubles = !singleBulletFormat && openLevels.some((level) => level.doubleReentryAvailable);
   // A single-bullet format names its exact count ("3 одинарных"); every other game says
   // how far it goes ("до 3").
   const exactCount = singleBulletFormat && !unlimited;
@@ -310,16 +318,18 @@ function describeReentries(
 
 function describeAddon(settings: TournamentExtras["settings"], levels: BlindLevel[]): ModeRulesStat {
   const label = "Аддон";
-  if (!settings.addonEnabled) return { accent: true, label, note: "без аддонов", value: "Нет" };
+  const chips = readAddonChips(settings.addonChips);
+  if (!settings.addonEnabled || !chips) return { accent: true, label, note: "без аддонов", value: "Нет" };
 
-  const chips = Math.max(0, Number(settings.addonChips) || 0);
+  const maxAddons = Math.max(1, Math.trunc(Number(settings.maxAddons) || 1));
   const window = getReentryWindow(levels);
   const breakIndex = window?.breakIndex ?? null;
   const bigBlind = breakIndex === null ? 0 : resolveEffectiveBigBlind(levels, breakIndex);
   const inBigBlinds = bigBlind > 0 && chips > 0 ? ` · ${formatBigBlinds(chips / bigBlind)} BB` : "";
   const when = window?.breakOrdinal ? `, на ${window.breakOrdinal} паузе` : "";
 
-  return { accent: true, label, note: `фишек${inBigBlinds}${when}`, value: formatNumber(chips) };
+  const count = maxAddons > 1 ? ` · до ${maxAddons} на игрока` : "";
+  return { accent: true, label, note: `фишек${inBigBlinds}${count}${when}`, value: formatNumber(chips) };
 }
 
 function ordinalOfBreak(breakNumber: number) {

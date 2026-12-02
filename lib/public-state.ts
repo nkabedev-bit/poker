@@ -43,6 +43,7 @@ type PublicStateRpc = {
     big_blind: number | null;
     ante: number | null;
     reentry_closes?: boolean | null;
+    double_reentry_available?: boolean | null;
     duration_seconds: number;
     is_break: boolean;
     break_duration_seconds: number | null;
@@ -80,6 +81,7 @@ function mapBlindLevel(row: PublicStateRpc["blindLevels"][number]): BlindLevel {
     bigBlind: row.big_blind,
     ante: row.ante,
     reentryCloses: Boolean(row.reentry_closes),
+    doubleReentryAvailable: Boolean(row.double_reentry_available),
     durationSeconds: row.duration_seconds,
     isBreak: row.is_break,
     breakDurationSeconds: row.break_duration_seconds,

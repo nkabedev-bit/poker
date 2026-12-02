@@ -213,6 +213,29 @@ describe("buildModeRules", () => {
     expect(addon.accent).toBe(true);
   });
 
+  it("shows the configured stack, re-entry options and addon limit", () => {
+    const rules = rulesFor("bounty", {
+      settings: { addonChips: 12000, maxAddons: 2, maxReentries: 4 },
+      startingStack: 5000,
+    });
+
+    expect(stat(rules, "Стартовый стек").value).toBe((5000).toLocaleString("ru-RU"));
+    expect(stat(rules, "Ре-энтри").value).toBe("до 4");
+    expect(stat(rules, "Аддон")).toMatchObject({
+      value: (12000).toLocaleString("ru-RU"),
+      note: "фишек · 30 BB · до 2 на игрока, на второй паузе",
+    });
+  });
+
+  it("does not advertise a double re-entry after the re-entry window closes", () => {
+    const levels = CLUB_LEVELS.map((item, index) => ({
+      ...item,
+      doubleReentryAvailable: index === CLUB_LEVELS.length - 1,
+    }));
+    expect(stat(rulesFor("bounty", { blindLevels: levels }), "Ре-энтри").note)
+      .toBe("только одинарные, до второй паузы (9-й уровень)");
+  });
+
   it("gives PHOENIX its exact count of single re-entries and no addon", () => {
     const rules = rulesFor("phoenix", {
       settings: { addonEnabled: false, maxReentries: 1, tournamentFormat: "phoenix" },
@@ -267,6 +290,13 @@ describe("buildModeRules", () => {
     const rules = rulesFor("bounty", { settings: { reentryEnabled: false } });
 
     expect(stat(rules, "Ре-энтри")).toMatchObject({ accent: true, value: "Нет" });
+  });
+
+  it("describes only the enabled extras for a freeroll", () => {
+    const rules = rulesFor("freeroll", { settings: { addonEnabled: false, reentryEnabled: false } });
+    expect(rules.description).toBe("Первый вход — бесплатно.");
+    expect(stat(rules, "Аддон").value).toBe("Нет");
+    expect(stat(rules, "Ре-энтри").value).toBe("Нет");
   });
 
   it("leaves the window out when no level closes re-entries", () => {

@@ -115,7 +115,18 @@ describe("loadPublicState — the fingerprint it was read at", () => {
           calls.push("get_public_state");
           return {
             data: {
-              blindLevels: [],
+              blindLevels: [{
+                id: "level-1",
+                level_order: 1,
+                small_blind: 50,
+                big_blind: 100,
+                ante: 0,
+                reentry_closes: false,
+                double_reentry_available: true,
+                duration_seconds: 900,
+                is_break: false,
+                break_duration_seconds: null,
+              }],
               timerState: {
                 current_level_index: 0,
                 finished_at: null,
@@ -151,6 +162,7 @@ describe("loadPublicState — the fingerprint it was read at", () => {
 
     expect(admin.calls.indexOf("tournaments")).toBeLessThan(admin.calls.indexOf("get_public_state"));
     expect(state?.version).toBe(await loadPublicStateVersion(supabaseAnswering(ROW).client, "t"));
+    expect(state?.blindLevels[0].doubleReentryAvailable).toBe(true);
   });
 
   it("still shows the screen when the fingerprint cannot be read", async () => {
