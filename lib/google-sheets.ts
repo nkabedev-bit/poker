@@ -1,5 +1,6 @@
 import { google, type sheets_v4 } from "googleapis";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getPaymentMethodLabel } from "@/lib/finance/payment-method";
 import {
   buildPlayerCharge,
   getFinancePrices,
@@ -1085,9 +1086,8 @@ const FINANCE_SHEET_HEADERS = [
   "Аддоны, ₽",
   "Итого, ₽",
   "Оплатил",
-  // Last, so "Оплатил" stays where the tabs written before it have it: a late payment
-  // finds its cell by this list.
   "Статус",
+  "Способ оплаты",
 ];
 
 const FINANCE_TOTALS_LABEL = "ИТОГО";
@@ -1126,6 +1126,7 @@ export function buildFinanceSheetRows(
         player.paid ? "Да" : "Нет",
         // The status the player was priced by, which is why their bullets cost less.
         charge.tier ? TIER_TITLES[charge.tier] : "",
+        player.paid ? getPaymentMethodLabel(player.paymentMethod) : "",
       ];
     });
 
@@ -1149,6 +1150,7 @@ export function buildFinanceSheetRows(
       sumColumn(9),
       // How much of the evening is settled, so the total says what is still owed.
       `${rows.filter((row) => row[10] === "Да").length} из ${rows.length}`,
+      "",
       "",
     ],
   ];

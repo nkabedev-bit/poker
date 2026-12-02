@@ -37,6 +37,11 @@ import {
   type CardSession,
 } from "@/lib/cards/card-code";
 import type { ChargeLine } from "@/lib/finance/player-charge";
+import {
+  getPaymentMethodLabel,
+  PAYMENT_METHOD_LABELS,
+  type PaymentMethod,
+} from "@/lib/finance/payment-method";
 import { describeStatusPrices } from "@/lib/finance/status-prices";
 import { TIER_TITLES } from "@/lib/players/tier";
 
@@ -95,6 +100,8 @@ export default function TMACardsPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [session, setSession] = useState<CardSession | null>(null);
+  const [paymentTarget, setPaymentTarget] = useState<CardSession | null>(null);
+  const [paymentError, setPaymentError] = useState("");
   // Every card that is out tonight, so the desk can see who still owes money.
   const [issued, setIssued] = useState<CardSession[]>([]);
   // Whether the club is handing out its printed cards tonight. Without them the desk
@@ -397,32 +404,49 @@ export default function TMACardsPage() {
     }
   };
 
-  /** Flips a player between "paid" and "owes", for the amount their bill stands at. */
-  const setPaid = async (card: CardSession, paid: boolean) => {
+  const savePayment = async (card: CardSession, paymentMethod: PaymentMethod | null) => {
     const tg = getTelegramWebApp();
     if (busy) return;
 
+    setPaymentError("");
     setBusy(true);
     try {
       const res = await fetch("/api/tma/cards/paid", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
-        body: JSON.stringify({ cardCode: card.cardCode, paid, playerId: card.playerId }),
+        body: JSON.stringify({
+          cardCode: card.cardCode,
+          paid: paymentMethod !== null,
+          paymentMethod,
+          playerId: card.playerId,
+        }),
       });
       const data = await res.json().catch(() => null);
 
-      if (!res.ok) {
-        tg?.HapticFeedback.notificationOccurred("error");
-        tg?.showAlert(data?.error ?? "Не удалось отметить оплату");
-        return;
-      }
+      if (!res.ok || !data?.session) throw new Error(data?.error ?? "Не удалось отметить оплату");
 
       tg?.HapticFeedback.impactOccurred("light");
       if (session?.playerId === card.playerId) setSession(data.session);
+      setPaymentTarget(null);
       await loadPlayers();
+    } catch (error) {
+      tg?.HapticFeedback.notificationOccurred("error");
+      const message = error instanceof Error ? error.message : "Не удалось отметить оплату";
+      if (paymentMethod) setPaymentError(message);
+      else tg?.showAlert(message);
     } finally {
       setBusy(false);
     }
+  };
+
+  const togglePayment = (card: CardSession) => {
+    if (card.paid) {
+      void savePayment(card, null);
+      return;
+    }
+
+    setPaymentError("");
+    setPaymentTarget(card);
   };
 
   const release = () => {
@@ -728,7 +752,9 @@ export default function TMACardsPage() {
 
             <div className="tma-divider" />
             <div className="flex items-baseline justify-between">
-              <span className="font-semibold">{session.paid ? "Оплачено" : "К оплате"}</span>
+              <span className="font-semibold">
+                {session.paid ? getPaymentMethodLabel(session.paymentMethod) || "Оплачено" : "К оплате"}
+              </span>
               <span className={`tma-num text-[28px] font-bold ${session.paid ? "text-[var(--tma-green)]" : ""}`}>
                 {session.charge.total.toLocaleString("ru-RU")} ₽
               </span>
@@ -737,7 +763,7 @@ export default function TMACardsPage() {
             <PaidToggle
               busy={busy}
               paid={session.paid}
-              onChange={(paid) => void setPaid(session, paid)}
+              onChange={() => togglePayment(session)}
             />
           </div>
 
@@ -847,6 +873,7 @@ export default function TMACardsPage() {
                     {card.paid && card.paidAt
                       ? ` · оплатил в ${formatEventTimeLabel(card.paidAt)}`
                       : ""}
+                    {card.paymentMethod ? ` · ${getPaymentMethodLabel(card.paymentMethod)}` : ""}
                   </span>
                 </span>
                 <span
@@ -859,7 +886,7 @@ export default function TMACardsPage() {
               <PaidToggle
                 busy={busy}
                 paid={card.paid}
-                onChange={(paid) => void setPaid(card, paid)}
+                onChange={() => togglePayment(card)}
               />
             </div>
           ))}
@@ -954,8 +981,48 @@ export default function TMACardsPage() {
           ) : null}
         </>
       ) : null}
+      {paymentTarget ? (
+        <dialog
+          ref={openPaymentDialog}
+          aria-labelledby="payment-method-title"
+          className="tma-card fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm text-[var(--tma-text)] backdrop:bg-black/65"
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!busy) setPaymentTarget(null);
+          }}
+        >
+          <h2 id="payment-method-title" className="text-lg font-semibold">Как оплатил?</h2>
+          <p className="mb-3 text-sm">{paymentTarget.name} · {formatRubles(paymentTarget.charge.total)}</p>
+          <div className="grid gap-2">
+            {Object.entries(PAYMENT_METHOD_LABELS).map(([method, label]) => (
+              <button
+                key={method}
+                className="tma-btn"
+                disabled={busy}
+                type="button"
+                onClick={() => void savePayment(paymentTarget, method as PaymentMethod)}
+              >
+                {label}
+              </button>
+            ))}
+            {paymentError ? <p role="alert">{paymentError}</p> : null}
+            <button
+              className="tma-btn tma-btn--link"
+              disabled={busy}
+              type="button"
+              onClick={() => setPaymentTarget(null)}
+            >
+              Отмена
+            </button>
+          </div>
+        </dialog>
+      ) : null}
     </div>
   );
+}
+
+function openPaymentDialog(dialog: HTMLDialogElement | null) {
+  if (dialog && !dialog.open) dialog.showModal();
 }
 
 /** Whether this player has settled up, and the tap that changes it. */
@@ -965,7 +1032,7 @@ function PaidToggle({
   paid,
 }: {
   busy: boolean;
-  onChange: (paid: boolean) => void;
+  onChange: () => void;
   paid: boolean;
 }) {
   return (
@@ -978,7 +1045,7 @@ function PaidToggle({
       }`}
       disabled={busy}
       type="button"
-      onClick={() => onChange(!paid)}
+      onClick={onChange}
     >
       <span className="flex items-center gap-2">
         {paid ? <Check size={16} /> : <Wallet size={16} />}

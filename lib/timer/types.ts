@@ -1,4 +1,5 @@
 import type { EventTemplate } from "@/lib/events/templates";
+import type { PaymentMethod } from "@/lib/finance/payment-method";
 import type { KnockoutBanner } from "@/lib/knockouts/banner";
 import type { PlateChoice } from "@/lib/players/plates";
 import type { Raffle } from "@/lib/raffle/raffle";
@@ -160,6 +161,7 @@ export type TournamentPlayer = {
    * where the admin is looking. Players who paid before it was kept have none.
    */
   paidAt?: string | null;
+  paymentMethod?: PaymentMethod | null;
 };
 
 export type ScheduleVersion = { effectiveFrom: string; text: string };

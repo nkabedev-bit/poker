@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TMACardsPage from "@/app/tma/cards/page";
 import type { TelegramWebApp } from "@/app/tma/layout";
@@ -247,6 +247,57 @@ describe("the settling list", () => {
 
     expect(await screen.findByText("Ушёл")).toBeTruthy();
     expect(screen.getByText("Оплатил")).toBeTruthy();
+  });
+
+  it("asks for the payment method before sending the mark", async () => {
+    const unpaid = card({ name: "Игрок" }, "MJ-010");
+    const paid = { ...unpaid, paid: true, paymentMethod: "card" };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/tma/cards/paid" && init?.method === "POST") {
+        return Response.json({ session: paid });
+      }
+      if (String(input) === "/api/tma/cards") {
+        const saved = fetchMock.mock.calls.some(([url]) => url === "/api/tma/cards/paid");
+        return Response.json({ cardsEnabled: true, issued: [saved ? paid : unpaid] });
+      }
+      return Response.json({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    // jsdom does not implement modal dialogs' showModal method.
+    const prototype = window.HTMLDialogElement.prototype;
+    Object.defineProperty(prototype, "showModal", {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.open = true; },
+    });
+
+    try {
+      render(<TMACardsPage />);
+      const toggle = await screen.findByRole("button", { name: "Не оплатил" });
+      fireEvent.click(toggle);
+      let chooser = within(screen.getByRole("dialog", { name: "Как оплатил?" }));
+      expect(chooser.getByRole("button", { name: "Перевод" })).toBeTruthy();
+      expect(chooser.getByRole("button", { name: "Наличные" })).toBeTruthy();
+      expect(fetchMock.mock.calls.some(([url]) => url === "/api/tma/cards/paid")).toBe(false);
+
+      fireEvent.click(chooser.getByRole("button", { name: "Отмена" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      fireEvent.click(toggle);
+      chooser = within(screen.getByRole("dialog", { name: "Как оплатил?" }));
+      fireEvent.click(chooser.getByRole("button", { name: "Карта" }));
+
+      await screen.findByText(/· Карта/);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/tma/cards/paid",
+        expect.objectContaining({
+          body: JSON.stringify({ cardCode: "MJ-010", paid: true, paymentMethod: "card", playerId: unpaid.playerId }),
+        }),
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      Reflect.deleteProperty(prototype, "showModal");
+    }
   });
 
   it("counts how many still owe rather than how long the list is", async () => {

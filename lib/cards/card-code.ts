@@ -1,5 +1,6 @@
 import { CARD_NUMBER_WIDTH } from "@/lib/cards/card-batch";
 import { buildPlayerCharge, type FinancePrices, type PlayerCharge } from "@/lib/finance/player-charge";
+import { readPaymentMethod, type PaymentMethod } from "@/lib/finance/payment-method";
 import type { TournamentPlayer } from "@/lib/timer/types";
 
 /**
@@ -31,6 +32,7 @@ export type CardSession = {
   paid: boolean;
   /** When they settled, for the order of the list; null while they owe. */
   paidAt: string | null;
+  paymentMethod: PaymentMethod | null;
   name: string;
   registrationNumber: number | null;
   reentries: number;
@@ -103,6 +105,7 @@ export function buildCardSession(
     freePass: Boolean(player.freePass),
     paid: player.paid === true,
     paidAt: readPaidAt(player),
+    paymentMethod: player.paid === true ? readPaymentMethod(player.paymentMethod) : null,
     name: player.name,
     reentries: Math.max(0, rebuys - doubleRebuys),
     registrationNumber: player.registrationNumber ?? null,

@@ -241,7 +241,7 @@ describe("finance sheet sync", () => {
 
     expect(writeCalls()).toHaveLength(3);
     const financeWrite = calls.find((call) => call.method === "values.update");
-    expect(financeWrite?.range).toStrictEqual(expect.stringContaining(`'${SHEET}'!A1:L`));
+    expect(financeWrite?.range).toStrictEqual(expect.stringContaining(`'${SHEET}'!A1:M`));
   });
 
   it("stays out of the way when the finance spreadsheet is not configured", async () => {
@@ -272,24 +272,24 @@ describe("finance sheet sync", () => {
     const logs = [eliminationLog("Игрок 2", new Date().toISOString(), [player(1)])];
 
     await syncTournamentToSheets(
-      fakeSupabase(finishedEvening([player(1, { paid: true })]), logs),
+      fakeSupabase(finishedEvening([player(1, { paid: true, paymentMethod: "card" })]), logs),
       "t1",
     );
 
     expect(financeUpdates()).toHaveLength(1);
-    expect(financeUpdates()[0]?.values).toContainEqual(expect.arrayContaining(["Игрок 1", "Да"]));
+    expect(financeUpdates()[0]?.values).toContainEqual(expect.arrayContaining(["Игрок 1", "Да", "Карта"]));
   });
 
   it("rewrites the money tab when a payment is ticked after the finish", async () => {
     process.env.GOOGLE_FINANCE_SHEET_ID = "finance-id";
 
     await syncFinanceSheetForTournament(
-      fakeSupabase(finishedEvening([player(1, { paid: true })]), []),
+      fakeSupabase(finishedEvening([player(1, { paid: true, paymentMethod: "card" })]), []),
       "t1",
     );
 
     expect(financeUpdates()).toHaveLength(1);
-    expect(financeUpdates()[0]?.values).toContainEqual(expect.arrayContaining(["Игрок 1", "Да"]));
+    expect(financeUpdates()[0]?.values).toContainEqual(expect.arrayContaining(["Игрок 1", "Да", "Карта"]));
   });
 });
 

@@ -5,7 +5,6 @@ import { mergeTournamentExtras } from "@/lib/tournament-extras-shared";
 const mocks = vi.hoisted(() => ({
   loadTournamentExtras: vi.fn(),
   requireTmaAuth: vi.fn(),
-  saveTournamentExtras: vi.fn(),
   syncFinanceSheetForTournament: vi.fn(),
 }));
 
@@ -15,7 +14,6 @@ vi.mock("@/lib/google-sheets", () => ({
 }));
 vi.mock("@/lib/tournament-extras", () => ({
   loadTournamentExtras: mocks.loadTournamentExtras,
-  saveTournamentExtras: mocks.saveTournamentExtras,
 }));
 vi.mock("next/server", () => ({
   NextResponse: {
@@ -74,32 +72,50 @@ describe("POST /api/tma/cards/paid", () => {
   });
 
   it("writes the tick through to the money tab", async () => {
-    const supabase = supabaseMock({ data: player({ paid: true }), error: null });
+    const supabase = supabaseMock({ data: player({ paid: true, paymentMethod: "transfer" }), error: null });
     mocks.requireTmaAuth.mockResolvedValue({ error: null, supabase });
 
-    const response = await POST(request({ cardCode: "A12", paid: true }));
+    const response = await POST(request({ cardCode: "A12", paid: true, paymentMethod: "transfer" }));
 
     expect(response.status).toBe(200);
     expect(mocks.syncFinanceSheetForTournament).toHaveBeenCalledWith(supabase, "tournament-1");
+    expect(await response.json()).toMatchObject({ session: { paid: true, paymentMethod: "transfer" } });
+    expect(supabase.rpc).toHaveBeenCalledWith("record_tournament_player_payment", {
+      p_paid: true,
+      p_payment_method: "transfer",
+      p_player_id: "player-1",
+      p_settling: false,
+      p_tournament_id: "tournament-1",
+    });
   });
 
   // The sheet is written after the answer is sent, and the desk has a queue: a broken
   // spreadsheet must not turn a saved payment into an error.
   it("still confirms the payment when the sheet cannot be written", async () => {
-    const supabase = supabaseMock({ data: player({ paid: true }), error: null });
+    const supabase = supabaseMock({ data: player({ paid: true, paymentMethod: "transfer" }), error: null });
     mocks.requireTmaAuth.mockResolvedValue({ error: null, supabase });
     mocks.syncFinanceSheetForTournament.mockRejectedValue(new Error("no access"));
 
-    const response = await POST(request({ cardCode: "A12", paid: true }));
+    const response = await POST(request({ cardCode: "A12", paid: true, paymentMethod: "transfer" }));
 
     expect(response.status).toBe(200);
   });
 
-  it("leaves the sheet alone when the payment was not saved", async () => {
-    const supabase = supabaseMock({ data: null, error: { code: "PGRST202", message: "set_player_paid" } });
+  it.each([undefined, "unknown"])("rejects a payment with method %s", async (paymentMethod) => {
+    const supabase = supabaseMock({ data: null, error: null });
     mocks.requireTmaAuth.mockResolvedValue({ error: null, supabase });
 
-    const response = await POST(request({ cardCode: "A12", paid: true }));
+    const response = await POST(request({ cardCode: "A12", paid: true, paymentMethod }));
+
+    expect(response.status).toBe(400);
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it("leaves the sheet alone when the payment was not saved", async () => {
+    const supabase = supabaseMock({ data: null, error: { code: "PGRST202", message: "record_tournament_player_payment" } });
+    mocks.requireTmaAuth.mockResolvedValue({ error: null, supabase });
+
+    const response = await POST(request({ cardCode: "A12", paid: true, paymentMethod: "transfer" }));
 
     expect(response.status).toBe(500);
     expect(mocks.syncFinanceSheetForTournament).not.toHaveBeenCalled();
@@ -133,27 +149,35 @@ describe("settling up after the tournament", () => {
   });
 
   it("patches one player in the copy instead of writing the copy back", async () => {
-    const supabase = supabaseMock({ data: { ...settled, paid: true }, error: null });
+    const supabase = supabaseMock({ data: { ...settled, paid: true, paymentMethod: "cash" }, error: null });
     mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 1 });
 
-    const response = await POST(request({ playerId: "player-9", paid: true }));
+    const response = await POST(request({ playerId: "player-9", paid: true, paymentMethod: "cash" }));
 
     expect(response.status).toBe(200);
-    expect(supabase.rpc).toHaveBeenCalledWith("set_settling_player_paid", {
+    expect(supabase.rpc).toHaveBeenCalledWith("record_tournament_player_payment", {
       p_paid: true,
+      p_payment_method: "cash",
       p_player_id: "player-9",
+      p_settling: true,
       p_tournament_id: "tournament-1",
     });
   });
 
-  // The function is applied by hand, so a deploy can land before it exists.
-  it("falls back to writing the copy while the function is missing", async () => {
-    const supabase = supabaseMock({ data: null, error: { code: "PGRST202" } });
+  it("clears the payment method when the mark is undone", async () => {
+    const supabase = supabaseMock({ data: settled, error: null });
     mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 1 });
 
-    const response = await POST(request({ playerId: "player-9", paid: true }));
+    const response = await POST(request({ playerId: "player-9", paid: false }));
 
     expect(response.status).toBe(200);
-    expect(mocks.saveTournamentExtras).toHaveBeenCalled();
+    expect(supabase.rpc).toHaveBeenCalledWith("record_tournament_player_payment", {
+      p_paid: false,
+      p_payment_method: null,
+      p_player_id: "player-9",
+      p_settling: true,
+      p_tournament_id: "tournament-1",
+    });
+    expect(await response.json()).toMatchObject({ session: { paid: false, paymentMethod: null } });
   });
 });

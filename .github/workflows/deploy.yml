@@ -62,6 +62,13 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
 
+      - name: Apply payment method migration
+        env:
+          TARGET: deploy@${{ vars.DEPLOY_HOST }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "$TARGET" 'docker exec -i supabase-db psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1' \
+            < supabase/migrations/20261202010300_tournament_payment_method.sql
+
       - name: Ship and restart
         env:
           TARGET: deploy@${{ vars.DEPLOY_HOST }}
