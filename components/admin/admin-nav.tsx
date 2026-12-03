@@ -15,6 +15,7 @@ const items = [
   { href: "/admin/players", label: "👥 Игроки (0)" },
   { href: "/admin/tables", label: "🎲 Столы (0)" },
   { href: "/admin/timer", label: "⏱️ Таймер" },
+  { href: "/admin/music", label: "🎵 Музыка" },
   { href: "/admin/pts", label: "🏆 PTS Рейтинг" },
   { href: "/admin/leaderboard", label: "📊 Лидерборд" },
 ];

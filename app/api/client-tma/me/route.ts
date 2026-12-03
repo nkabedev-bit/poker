@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireClientTmaAuth } from "@/lib/client-tma/require-auth";
+import { hasUnlimitedMusicAccess } from "@/lib/music/test-access";
 import { loadCurrentTournamentContext } from "@/lib/client-bot/server";
 import { readLateEntryWindows } from "@/lib/events/late-entry-store";
 import { getUserSignupsWithEvents } from "@/lib/events/store";
@@ -135,6 +136,7 @@ export async function GET(request: Request) {
     new Date(a.event.startsAt).getTime() - new Date(b.event.startsAt).getTime();
 
   return NextResponse.json({
+    canTestMusic: hasUnlimitedMusicAccess(request, auth.user.telegram_id),
     // A photo the player uploaded themselves, which the profile shows over Telegram's.
     avatarIsCustom: Boolean(auth.user.avatar_is_custom),
     // Stored copy of the Telegram photo, used when the mini-app was opened without one.
