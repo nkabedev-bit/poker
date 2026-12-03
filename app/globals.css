@@ -3876,12 +3876,26 @@ p {
   text-transform: uppercase;
 }
 
+.public-knockout__result {
+  display: grid;
+  justify-items: center;
+  gap: clamp(4px, 1vh, 12px);
+}
+
 .public-knockout__outcome {
   color: rgba(255 255 255 / 0.9);
   font-size: clamp(26px, 6vh, 96px);
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.public-knockout__points {
+  color: #e8c66c;
+  font-size: clamp(24px, 4.8vh, 76px);
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ——— Client mini-app motion ———

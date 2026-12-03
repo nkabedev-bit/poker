@@ -19,6 +19,7 @@ export type KnockoutBanner = {
   id: string;
   /** Where they finished; null when they bought back in. */
   place: number | null;
+  placePoints?: number;
   player: KnockoutFace;
   recordedAt: string;
   /** A re-entry, and whether it was the double one. Null when they are out for good. */
@@ -73,6 +74,7 @@ export function buildKnockoutBanner({
   id = crypto.randomUUID(),
   killers = [],
   place,
+  placePoints,
   playerName,
   recordedAt = new Date().toISOString(),
   reentryDouble = false,
@@ -82,6 +84,7 @@ export function buildKnockoutBanner({
   id?: string;
   killers?: Array<{ name: string; telegramId?: number | null }>;
   place?: number | null;
+  placePoints?: number;
   playerName: string;
   recordedAt?: string;
   reentryDouble?: boolean;
@@ -90,13 +93,19 @@ export function buildKnockoutBanner({
   const avatarOf = (player: { name: string; telegramId?: number | null }) =>
     findAvatar?.(player) ?? null;
 
+  const placeNumber = Number(place);
+  const finishPlace = !usesReentry && Number.isInteger(placeNumber) && placeNumber > 0 ? placeNumber : null;
+
   return {
     id,
     killers: killers
       // A killer the club could not name is no killer: the line would read "выбил Игрок".
       .filter((killer) => String(killer.name ?? "").trim())
       .map((killer) => face(killer.name, avatarOf(killer))),
-    place: usesReentry ? null : (Number.isInteger(Number(place)) && Number(place) > 0 ? Number(place) : null),
+    place: finishPlace,
+    ...(finishPlace && typeof placePoints === "number" && Number.isFinite(placePoints) && placePoints > 0
+      ? { placePoints }
+      : {}),
     player: face(playerName, avatarOf({ name: playerName })),
     recordedAt,
     reentry: usesReentry ? { double: Boolean(reentryDouble) } : null,

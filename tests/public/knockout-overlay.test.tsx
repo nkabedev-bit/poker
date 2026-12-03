@@ -38,6 +38,14 @@ describe("KnockoutOverlay", () => {
 
     expect(screen.getByText("Чура")).toBeTruthy();
     expect(screen.getByText("9 место")).toBeTruthy();
+    expect(screen.queryByText(/очк/)).toBeNull();
+  });
+
+  it("announces positive points for the finishing place", () => {
+    render(<KnockoutOverlay banners={[banner({ place: 5, placePoints: 240 })]} />);
+
+    expect(screen.getByText("5 место")).toBeTruthy();
+    expect(screen.getByText("+240 очков")).toBeTruthy();
   });
 
   it("names who knocked them out when the club records it", () => {

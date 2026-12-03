@@ -20,6 +20,7 @@ import {
   type MysteryPrize,
 } from "@/lib/mystery/prizes";
 import { getPersistedPlayerLabel, isDealerLabel } from "@/lib/player-labels";
+import { calculateItp, countItpPlayers } from "@/lib/itp";
 import { DEALER_KNOCKOUT_POINTS, getProgressiveHeadPoints, WANTED_KNOCKOUT_POINTS } from "@/lib/pts-rating";
 import { resolveReentryEligibility } from "@/lib/tma/reentry-eligibility";
 import { loadTimerContext } from "@/lib/tma/timer-context";
@@ -392,6 +393,9 @@ export async function POST(request: Request) {
     after(async () => {
       try {
         const avatars = await loadPlayerAvatars(auth.supabase);
+        const placePoints = finishPlace && !usesReentry
+          ? calculateItp(extras.settings.pointsGuarantee, countItpPlayers(updatedPlayers)).placePoints[finishPlace - 1]
+          : undefined;
         const banner = buildKnockoutBanner({
           findAvatar: (player) => avatars.find(player).url,
           killers: killersWithBountyChips.map((killer) => {
@@ -399,6 +403,7 @@ export async function POST(request: Request) {
             return { name: killer.name || seated?.name || "", telegramId: seated?.telegramId };
           }),
           place: finishPlace,
+          placePoints,
           playerName: eliminatedPlayer.name,
           reentryDouble,
           usesReentry,

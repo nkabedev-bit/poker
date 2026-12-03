@@ -10,6 +10,10 @@ import {
   type KnockoutFace,
 } from "@/lib/knockouts/banner";
 
+const pointsFormat = new Intl.NumberFormat("ru-RU", { signDisplay: "always" });
+const pointsPlural = new Intl.PluralRules("ru-RU");
+const pointsLabels = { one: "очко", few: "очка", many: "очков", other: "очка", zero: "очков", two: "очка" };
+
 function Face({ face }: { face: KnockoutFace }) {
   const src = toOwnOriginMediaUrl(face.avatarUrl ?? undefined);
 
@@ -67,29 +71,30 @@ export function KnockoutOverlay({ banners }: { banners: KnockoutBanner[] }) {
 
   if (!current) return null;
 
+  const { place, placePoints, reentry } = current;
   return (
     <div className="public-knockout-overlay" key={current.id} role="status">
-      {current.killers.length > 0 ? (
-        <>
-          <span className="public-knockout__line">
+      <span className="public-knockout__line">
+        {current.killers.length > 0 && (
+          <>
             {current.killers.map((killer) => (
               <Face face={killer} key={killer.name} />
             ))}
             <em className="public-knockout__verb">
               {current.killers.length > 1 ? "выбили" : "выбил"}
             </em>
-            <Face face={current.player} />
+          </>
+        )}
+        <Face face={current.player} />
+      </span>
+      <div className="public-knockout__result">
+        <span className="public-knockout__outcome">{describeKnockoutOutcome(current)}</span>
+        {place && !reentry && typeof placePoints === "number" && Number.isFinite(placePoints) && placePoints > 0 ? (
+          <span className="public-knockout__points">
+            {pointsFormat.format(placePoints)} {pointsLabels[pointsPlural.select(placePoints)]}
           </span>
-          <span className="public-knockout__outcome">{describeKnockoutOutcome(current)}</span>
-        </>
-      ) : (
-        <>
-          <span className="public-knockout__line">
-            <Face face={current.player} />
-          </span>
-          <span className="public-knockout__outcome">{describeKnockoutOutcome(current)}</span>
-        </>
-      )}
+        ) : null}
+      </div>
     </div>
   );
 }
