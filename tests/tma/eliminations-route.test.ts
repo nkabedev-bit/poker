@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   appendFreeEntryGrant: vi.fn(),
   syncTournamentToSheets: vi.fn(),
   broadcastPublicState: vi.fn(),
+  getClientBot: vi.fn(),
   grantWinnerPass: vi.fn(),
   loadTournamentExtras: vi.fn(),
   requireTmaAuth: vi.fn(),
@@ -27,6 +28,10 @@ vi.mock("@/lib/free-entries/winner-pass", () => ({
 
 vi.mock("@/lib/realtime/broadcast", () => ({
   broadcastPublicState: mocks.broadcastPublicState,
+}));
+
+vi.mock("@/lib/client-bot/broadcast", () => ({
+  getClientBot: mocks.getClientBot,
 }));
 
 vi.mock("@/lib/tournament-extras", () => ({
@@ -245,6 +250,33 @@ describe("TMA eliminations route", () => {
     vi.clearAllMocks();
     mocks.syncTournamentToSheets.mockResolvedValue(undefined);
     mocks.appendFreeEntryGrant.mockResolvedValue(null);
+  });
+
+  it("announces the remaining ten from the recorded knockout even in a nine-seat format", async () => {
+    const nicknames = Array.from({ length: 10 }, (_, index) => `Финалист ${index + 1}`);
+    const sendMessage = vi.fn().mockResolvedValue({ message_id: 123 });
+    const sendPoll = vi.fn();
+    mocks.getClientBot.mockReturnValueOnce({ api: { sendMessage, sendPoll } });
+    const supabase = createSupabaseMock();
+    mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: "admin-1" });
+    mocks.loadTournamentExtras.mockResolvedValue(mergeTournamentExtras({
+      players: [player("out", "Выбывший"), ...nicknames.map((name, index) => player(String(index), name))],
+      settings: { maxPlayersPerTable: 9 },
+    }));
+
+    const { POST } = await import("@/app/api/tma/eliminations/route");
+    const response = await POST(new Request("http://localhost/api/tma/eliminations", {
+      method: "POST",
+      body: JSON.stringify({ eliminated_id: "out" }),
+    }));
+
+    expect(response.status).toBe(200);
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith(
+      "@majesticpokerptz",
+      ["Финальный стол сегодня:", ...nicknames, "КТО ЗАБЕРЕТ ТОП-1?"].join("\n\n"),
+      expect.objectContaining({ entities: expect.any(Array) }),
+    );
+    expect(sendPoll).not.toHaveBeenCalled();
   });
 
   it("clears players when the final elimination finishes the tournament", async () => {

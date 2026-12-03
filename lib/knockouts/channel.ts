@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Api } from "grammy";
+import type { MessageEntity } from "grammy/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getClientBot } from "@/lib/client-bot/broadcast";
 
@@ -10,6 +11,10 @@ import { getClientBot } from "@/lib/client-bot/broadcast";
  * post; that right also lets it take its own posts down.
  */
 export const FINAL_TABLE_CHANNEL = "@majesticpokerptz";
+
+const FINAL_TABLE_PLAYERS = 10;
+const FINAL_TABLE_HEADING = "Финальный стол сегодня:";
+const FINAL_TABLE_PROMPT = "КТО ЗАБЕРЕТ ТОП-1?";
 
 /**
  * How many players are left when the channel asks who will win. The knockout that leaves
@@ -22,45 +27,57 @@ export const FINAL_TABLE_POLL_QUESTION = "кто займет топ 1?";
 /** Telegram turns away a poll answer longer than this. */
 const POLL_OPTION_MAX_LENGTH = 100;
 
-/** Telegram wants at least two answers in a poll and takes no more than this. */
-const POLL_OPTIONS_MAX = 10;
-
 export type FinalTablePost =
-  | { kind: "message"; text: string }
+  | { kind: "message"; text: string; entities?: MessageEntity[] }
   | { kind: "poll"; options: string[]; question: string };
 
 /**
  * What the channel is told about one knockout.
  *
- * Only places at the final table are posted, down to the one that leaves
- * `FINAL_TABLE_POLL_PLAYERS` in the game; that knockout also brings the poll, whose
- * answers are the players still in. A re-entry took no place and is never posted.
+ * The knockout that leaves ten players announces the lineup. Subsequent knockouts
+ * are posted through the one that leaves four, which also brings the poll.
  */
 export function planFinalTablePosts({
-  finalTableSize,
   place,
   playerName,
   remaining,
 }: {
-  finalTableSize: number;
   /** Null for a re-entry. */
   place: number | null;
   playerName: string;
   /** Names of the players still in the game after this knockout. */
   remaining: string[];
 }): FinalTablePost[] {
-  if (place === null || place > finalTableSize || place <= FINAL_TABLE_POLL_PLAYERS) return [];
+  if (place === null || remaining.length > FINAL_TABLE_PLAYERS || remaining.length < FINAL_TABLE_POLL_PLAYERS) return [];
+
+  if (remaining.length === FINAL_TABLE_PLAYERS) {
+    if (place <= FINAL_TABLE_PLAYERS) return [];
+    const text = [
+      FINAL_TABLE_HEADING,
+      ...remaining.map((name) => name.trim() || "Игрок"),
+      FINAL_TABLE_PROMPT,
+    ].join("\n\n");
+
+    return [{
+      kind: "message",
+      text,
+      entities: [
+        { type: "bold", offset: 0, length: FINAL_TABLE_HEADING.length },
+        { type: "bold", offset: text.length - FINAL_TABLE_PROMPT.length, length: FINAL_TABLE_PROMPT.length },
+      ],
+    }];
+  }
 
   const posts: FinalTablePost[] = [
     { kind: "message", text: `${playerName.trim() || "Игрок"} вылетел — ${place} место` },
   ];
 
-  if (place !== FINAL_TABLE_POLL_PLAYERS + 1) return posts;
+  if (remaining.length !== FINAL_TABLE_POLL_PLAYERS) return posts;
 
   const options = remaining
     .map((name) => name.trim().slice(0, POLL_OPTION_MAX_LENGTH))
     .filter(Boolean);
-  if (options.length < 2 || options.length > POLL_OPTIONS_MAX) return posts;
+  if (options.length !== FINAL_TABLE_POLL_PLAYERS) return posts;
 
   return [...posts, { kind: "poll", options, question: FINAL_TABLE_POLL_QUESTION }];
 }
@@ -81,7 +98,7 @@ export async function sendFinalTablePosts(api: ChannelApi, posts: FinalTablePost
     try {
       const sent =
         post.kind === "message"
-          ? await api.sendMessage(FINAL_TABLE_CHANNEL, post.text)
+          ? await api.sendMessage(FINAL_TABLE_CHANNEL, post.text, post.entities && { entities: post.entities })
           : await api.sendPoll(FINAL_TABLE_CHANNEL, post.question, post.options, {
               // A channel only takes anonymous polls.
               is_anonymous: true,
@@ -160,7 +177,7 @@ export async function announceFinalTableKnockout(
 
 /**
  * Takes down what the channel was told about a knockout that has been cancelled — the
- * knockout itself and, for 5th place, the poll that came with it.
+ * lineup, knockout message or poll attached to it.
  *
  * Never throws: the cancellation stands whether or not Telegram answers.
  */

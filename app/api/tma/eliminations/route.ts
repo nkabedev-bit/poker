@@ -35,7 +35,6 @@ import type { TournamentPlayer } from "@/lib/timer/types";
 import { buildKnockoutBanner, KNOCKOUT_BANNER_HISTORY } from "@/lib/knockouts/banner";
 import { announceFinalTableKnockout } from "@/lib/knockouts/channel";
 import { loadPlayerAvatars } from "@/lib/players/avatars";
-import { getFinalTableSize } from "@/lib/tables/seating";
 
 type Killer = {
   id: string;
@@ -449,7 +448,6 @@ export async function POST(request: Request) {
     after(() =>
       announceFinalTableKnockout(auth.supabase, {
         bountyLogId: typeof bountyRecord?.id === "string" ? bountyRecord.id : null,
-        finalTableSize: getFinalTableSize(extras.settings.maxPlayersPerTable),
         place: usesReentry ? null : finishPlace,
         playerName: eliminatedPlayer.name,
         remaining: updatedPlayers

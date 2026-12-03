@@ -22,10 +22,13 @@ const {
 } = await import("@/lib/knockouts/channel");
 
 const FOUR_LEFT = ["Smartrichstyle", "mrk", "Sokur", "Fishkaa"];
+const TEN_LEFT = [
+  "Djig1t", "Витя Ахиллес", "Smartrichstyle", "Superman", "Gal",
+  "Sokur", "Mateusss", "Secret", "Karjala77", "Саймон",
+];
 
 function knockout(overrides: Partial<Parameters<typeof planFinalTablePosts>[0]> = {}) {
   return {
-    finalTableSize: 10,
     place: 7,
     playerName: "javmaz",
     remaining: ["a", "b", "c", "d", "e", "f"],
@@ -65,15 +68,32 @@ describe("planFinalTablePosts", () => {
     ]);
   });
 
-  // 10 max: the final table starts at 10th place, and 11th is still somewhere else.
-  it("starts at the final table and not a place earlier", () => {
-    expect(planFinalTablePosts(knockout({ place: 10 }))).toHaveLength(1);
-    expect(planFinalTablePosts(knockout({ place: 11 }))).toEqual([]);
+  it("announces the ten remaining players in the club's format", async () => {
+    const { supabase, updates } = bountyLog();
+    const heading = "Финальный стол сегодня:";
+    const prompt = "КТО ЗАБЕРЕТ ТОП-1?";
+    const text = [heading, ...TEN_LEFT, prompt].join("\n\n");
+
+    await announceFinalTableKnockout(supabase, {
+      ...knockout({ place: 11, remaining: TEN_LEFT }),
+      bountyLogId: "lineup",
+    });
+
+    expect(api.sendMessage).toHaveBeenCalledExactlyOnceWith(FINAL_TABLE_CHANNEL, text, {
+      entities: [
+        { type: "bold", offset: 0, length: heading.length },
+        { type: "bold", offset: text.length - prompt.length, length: prompt.length },
+      ],
+    });
+    expect(api.sendPoll).not.toHaveBeenCalled();
+    expect(updates).toEqual([{ id: "lineup", values: { channel_message_ids: [100] } }]);
   });
 
-  it("follows the table size the tournament is dealt in", () => {
-    expect(planFinalTablePosts(knockout({ finalTableSize: 9, place: 10 }))).toEqual([]);
-    expect(planFinalTablePosts(knockout({ finalTableSize: 9, place: 9 }))).toHaveLength(1);
+  it("starts with the lineup at ten and posts the first knockout at nine", () => {
+    expect(planFinalTablePosts(knockout({ place: 12, remaining: [...TEN_LEFT, "Mers"] }))).toEqual([]);
+    expect(planFinalTablePosts(knockout({ place: 10, remaining: TEN_LEFT.slice(0, 9) }))).toEqual([
+      { kind: "message", text: "javmaz вылетел — 10 место" },
+    ]);
   });
 
   it("asks who will win once four are left", () => {
@@ -93,22 +113,24 @@ describe("planFinalTablePosts", () => {
   });
 
   it("never posts a re-entry", () => {
-    expect(planFinalTablePosts(knockout({ place: null }))).toEqual([]);
+    expect(planFinalTablePosts(knockout({ place: null, remaining: TEN_LEFT }))).toEqual([]);
   });
 
   it("keeps the knockout when the poll cannot be asked", () => {
-    expect(planFinalTablePosts(knockout({ place: 5, remaining: ["Sokur"] }))).toEqual([
+    expect(planFinalTablePosts(knockout({ place: 5, remaining: ["Sokur", "", " ", "Fishkaa"] }))).toEqual([
       { kind: "message", text: "javmaz вылетел — 5 место" },
     ]);
   });
 
   it("trims a name to what Telegram takes as a poll answer", () => {
     const longName = "x".repeat(150);
-    const [, poll] = planFinalTablePosts(knockout({ place: 5, remaining: [longName, " mrk "] }));
+    const [, poll] = planFinalTablePosts(knockout({
+      place: 5, remaining: [longName, " mrk ", "Sokur", "Fishkaa"],
+    }));
 
     expect(poll).toEqual({
       kind: "poll",
-      options: ["x".repeat(100), "mrk"],
+      options: ["x".repeat(100), "mrk", "Sokur", "Fishkaa"],
       question: FINAL_TABLE_POLL_QUESTION,
     });
   });
@@ -122,7 +144,7 @@ describe("sendFinalTablePosts", () => {
     );
 
     expect(ids).toEqual([100, 101]);
-    expect(api.sendMessage).toHaveBeenCalledWith(FINAL_TABLE_CHANNEL, "javmaz вылетел — 5 место");
+    expect(api.sendMessage).toHaveBeenCalledWith(FINAL_TABLE_CHANNEL, "javmaz вылетел — 5 место", undefined);
     expect(api.sendPoll).toHaveBeenCalledWith(
       FINAL_TABLE_CHANNEL,
       FINAL_TABLE_POLL_QUESTION,
@@ -161,7 +183,10 @@ describe("announceFinalTableKnockout", () => {
   it("leaves the log alone when nothing is posted", async () => {
     const { supabase, updates } = bountyLog();
 
-    await announceFinalTableKnockout(supabase, { ...knockout({ place: 12 }), bountyLogId: "log-1" });
+    await announceFinalTableKnockout(supabase, {
+      ...knockout({ place: 12, remaining: [...TEN_LEFT, "Mers"] }),
+      bountyLogId: "log-1",
+    });
 
     expect(api.sendMessage).not.toHaveBeenCalled();
     expect(updates).toEqual([]);
