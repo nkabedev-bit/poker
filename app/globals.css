@@ -1664,7 +1664,7 @@ p {
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: clamp(124px, 10.5vw, 200px) minmax(0, 1fr) clamp(200px, 22vw, 460px);
+  grid-template-columns: clamp(124px, 15vw, 320px) minmax(0, 1fr) clamp(200px, 22vw, 460px);
   overflow: hidden;
 }
 
@@ -1705,7 +1705,8 @@ p {
 }
 
 .public-level-list {
-  overflow: hidden;
+  overflow: auto;
+  scrollbar-width: thin;
 }
 
 .public-level-grid {
@@ -1714,33 +1715,33 @@ p {
   grid-template-columns: 30px repeat(3, minmax(0, 1fr));
   gap: 3px;
   align-items: center;
-  min-height: 24px;
+  min-height: clamp(26px, 4.2vh, 52px);
   margin-bottom: 2px;
   border: 1px solid rgb(255 255 255 / 0.1);
   border-radius: 3px;
   background: #12111d;
   color: #f3f4f6;
   /* A narrow panel shrinks the type until the longest number fits a third of the row. */
-  font-size: 13px;
-  font-size: clamp(5px, calc((100cqi - 44px) / (var(--blind-digits, 6) * 2.15)), 13px);
+  font-size: 18px;
+  font-size: clamp(5px, calc((100cqi - 50px) / (var(--blind-digits, 6) * 2.15)), 30px);
   font-weight: 800;
   text-align: center;
 }
 
 /* Без колонки анте — МБ/ББ крупнее */
 .public-level-grid--no-ante {
-  grid-template-columns: 42px 1fr 1fr;
-  font-size: clamp(13px, 1.4vw, 17px);
-  font-size: clamp(5px, calc((100cqi - 48px) / (var(--blind-digits, 6) * 1.45)), clamp(13px, 1.4vw, 17px));
+  grid-template-columns: 30px repeat(2, minmax(0, 1fr));
+  font-size: 22px;
+  font-size: clamp(5px, calc((100cqi - 46px) / (var(--blind-digits, 6) * 1.45)), 34px);
 }
 
 .public-level-header {
-  min-height: 22px;
+  min-height: clamp(22px, 2.8vh, 34px);
   margin-bottom: 4px;
   border-color: rgb(255 255 255 / 0.04);
   background: transparent;
   color: #9ca3af;
-  font-size: 11px;
+  font-size: clamp(11px, 7cqi, 18px);
   text-transform: uppercase;
 }
 
@@ -2422,7 +2423,6 @@ p {
   }
 
   .public-level-grid {
-    grid-template-columns: 32px repeat(3, minmax(0, 1fr));
     min-height: 22px;
     font-size: 12px;
   }
@@ -2498,7 +2498,6 @@ p {
   }
 
   .public-level-grid {
-    grid-template-columns: 32px repeat(3, minmax(0, 1fr));
     min-height: 22px;
     font-size: 12px;
   }
@@ -2614,7 +2613,7 @@ p {
 
   .public-tv-body {
     grid-template-columns:
-      clamp(110px, 10.5vw, 160px)
+      clamp(110px, 15vw, 216px)
       minmax(0, 1fr)
       clamp(190px, 23vw, 360px);
   }
@@ -2636,22 +2635,22 @@ p {
 
   .public-level-grid {
     grid-template-columns: clamp(22px, 2.4vw, 30px) repeat(3, minmax(0, 1fr));
-    min-height: clamp(18px, 3.1vh, 23px);
+    min-height: clamp(22px, 4.2vh, 34px);
     margin-bottom: 1px;
-    font-size: 12px;
-    font-size: clamp(5px, calc((100cqi - 44px) / (var(--blind-digits, 6) * 2.15)), 12px);
+    font-size: 16px;
+    font-size: clamp(5px, calc((100cqi - 50px) / (var(--blind-digits, 6) * 2.15)), 22px);
   }
 
   .public-level-grid--no-ante {
-    grid-template-columns: clamp(26px, 3.2vw, 36px) 1fr 1fr;
-    font-size: clamp(11px, 1.35vw, 15px);
-    font-size: clamp(5px, calc((100cqi - 42px) / (var(--blind-digits, 6) * 1.45)), clamp(11px, 1.35vw, 15px));
+    grid-template-columns: clamp(22px, 2.4vw, 30px) repeat(2, minmax(0, 1fr));
+    font-size: 18px;
+    font-size: clamp(5px, calc((100cqi - 46px) / (var(--blind-digits, 6) * 1.45)), 26px);
   }
 
   .public-level-header {
     min-height: clamp(16px, 2.8vh, 20px);
     margin-bottom: 2px;
-    font-size: clamp(8px, 0.95vw, 10px);
+    font-size: clamp(9px, 7cqi, 14px);
   }
 
   .public-players-panel {

@@ -10,15 +10,20 @@ type BlindsTableProps = {
   levels: BlindLevel[];
 };
 
+function amountWidth(amount: string) {
+  return amount.length - (amount.match(/[,\s]/g)?.length ?? 0) / 2;
+}
+
 export function BlindsTable({
   activePlayers,
   currentLevelIndex,
   eliminatedPlayers,
   levels,
 }: BlindsTableProps) {
-  // Показываем колонку анте только если хотя бы у одного не-перерыв уровня анте > 0
-  const hasAnte = levels.some((l) => !l.isBreak && (l.ante ?? 0) > 0);
-  const rows = levels.map((level) => ({
+  const nextBreakIndex = levels.findIndex((level, index) => index > currentLevelIndex && level.isBreak);
+  const visibleLevels = levels.slice(currentLevelIndex, nextBreakIndex < 0 ? undefined : nextBreakIndex + 1);
+  const hasAnte = visibleLevels.some((level) => !level.isBreak && (level.ante ?? 0) > 0);
+  const rows = visibleLevels.map((level) => ({
     ...level,
     smallBlind: level.smallBlind == null ? "" : formatBlindAmount(level.smallBlind),
     bigBlind: level.bigBlind == null ? "" : formatBlindAmount(level.bigBlind),
@@ -30,7 +35,7 @@ export function BlindsTable({
     ...rows
       .filter((level) => !level.isBreak)
       .map(({ smallBlind, bigBlind, ante }) =>
-        Math.max(smallBlind.length, bigBlind.length, hasAnte ? ante.length : 0),
+        Math.max(amountWidth(smallBlind), amountWidth(bigBlind), hasAnte ? amountWidth(ante) : 0),
       ),
   );
 
@@ -56,7 +61,7 @@ export function BlindsTable({
             className={clsx(
               "public-level-grid",
               !hasAnte && "public-level-grid--no-ante",
-              index === currentLevelIndex && "blind-row-active",
+              index === 0 && "blind-row-active",
               level.isBreak && "blind-row-break",
             )}
             key={level.id}
