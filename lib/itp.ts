@@ -8,13 +8,20 @@ const PLACE_WEIGHTS = [
 ];
 const FIXED_PLACES = 3;
 
-export function countItpPlayers(players: TournamentPlayer[]) {
+export function getItpParticipants(players: readonly TournamentPlayer[]) {
   // Walk-ins waiting for a seat have no number. A seat or finish place also
   // identifies a participant on rosters saved before numbers were assigned.
-  return new Set(players.filter((player) =>
-    hasRegistrationNumber(player) || (player.finishPlace ?? 0) > 0 ||
-    Boolean(player.table && player.seat),
-  ).map((player) => player.id)).size;
+  const participants = new Map<string, TournamentPlayer>();
+  for (const player of players) {
+    if (hasRegistrationNumber(player) || (player.finishPlace ?? 0) > 0 || (player.table && player.seat)) {
+      participants.set(player.id, player);
+    }
+  }
+  return [...participants.values()];
+}
+
+export function countItpPlayers(players: readonly TournamentPlayer[]) {
+  return getItpParticipants(players).length;
 }
 
 export function calculateItp(guarantee: number, playerCount: number) {

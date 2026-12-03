@@ -20,6 +20,7 @@ export type KnockoutBanner = {
   /** Where they finished; null when they bought back in. */
   place: number | null;
   placePoints?: number;
+  pointsBubblePlaces?: number;
   player: KnockoutFace;
   recordedAt: string;
   /** A re-entry, and whether it was the double one. Null when they are out for good. */

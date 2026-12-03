@@ -39,5 +39,5 @@ export async function loadTimerContext(supabase: SupabaseClient, tournamentId: s
     breakDurationSeconds: row.break_duration_seconds,
   }));
 
-  return { blindLevels, timerState };
+  return { blindLevels, timerState, eventId: timerRow?.event_id as string | null | undefined };
 }

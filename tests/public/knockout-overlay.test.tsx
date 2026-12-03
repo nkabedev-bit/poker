@@ -94,6 +94,18 @@ describe("KnockoutOverlay", () => {
     expect(screen.queryByText("Чура")).toBeNull();
   });
 
+  it("plays the points bubble after the knockout that leaves the scoring players", () => {
+    render(<KnockoutOverlay banners={[banner({ place: 24, pointsBubblePlaces: 23 })]} />);
+
+    expect(screen.getByText("24 место")).toBeTruthy();
+    runBanner();
+
+    expect(screen.getByRole("heading", { name: /все оставшиеся игроки попадают в очки/i })).toBeTruthy();
+    expect(screen.getByText("23")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(6000));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   // Every refresh hands the screen the same stored banners again.
   it("does not replay a knockout when the state is refreshed", () => {
     const banners = [banner()];

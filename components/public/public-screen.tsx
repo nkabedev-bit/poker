@@ -848,6 +848,7 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
   );
   const totalChips = getPublicChipBankTotal(state);
   const averageStack = getPublicAverageStack(totalChips, activePlayers.length);
+  const registrationAnnouncementVisible = isRegistrationAnnouncementVisible(state, now);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -1153,8 +1154,8 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
       ) : null}
       {/* Last, and so on top of everything: a player going out is the newest thing that
           has happened in the room, and it holds the board for five seconds. */}
-      <KnockoutOverlay banners={state.extras.knockouts} />
-      {isRegistrationAnnouncementVisible(state, now) && <RegistrationPointsOverlay extras={state.extras} />}
+      <KnockoutOverlay banners={state.extras.knockouts} suspended={registrationAnnouncementVisible} />
+      {registrationAnnouncementVisible && <RegistrationPointsOverlay extras={state.extras} />}
     </main>
   );
 }

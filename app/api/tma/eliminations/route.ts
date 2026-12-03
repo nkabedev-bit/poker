@@ -28,6 +28,7 @@ import { adjustFreeEntries } from "@/lib/free-entries/adjust";
 import { offerPassForNextSignup } from "@/lib/free-entries/pass-offer";
 import { finalizeTournamentPasses } from "@/lib/free-entries/winner-pass";
 import { getFinishTournamentExtrasPatch } from "@/lib/timer/lifecycle";
+import { getPointsBubblePlaces } from "@/lib/timer/points-bubble";
 import { recordFinishedEveningDebts } from "@/lib/debts/store";
 import { saveTournamentResults } from "@/lib/results/store";
 import type { TournamentPlayer } from "@/lib/timer/types";
@@ -113,7 +114,7 @@ export async function POST(request: Request) {
   if (auth.error) return auth.error;
 
   try {
-    const { data: t } = await auth.supabase.from("tournaments").select("id, public_token").limit(1).single();
+    const { data: t } = await auth.supabase.from("tournaments").select("id, public_token, registration_status").limit(1).single();
     if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
     const body = await request.json();
@@ -191,7 +192,7 @@ export async function POST(request: Request) {
         }))
         .filter((killer) => killer.id && killer.share > 0)
       : [];
-    const { blindLevels, timerState } = await loadTimerContext(auth.supabase, t.id);
+    const { blindLevels, eventId, timerState } = await loadTimerContext(auth.supabase, t.id);
     const now = new Date();
     const { reentryDouble, usesReentry } = resolveReentryEligibility({
       blindLevels,
@@ -268,7 +269,6 @@ export async function POST(request: Request) {
       finishPlace: number | null;
       tournamentFinished: boolean;
     };
-
     if (tournamentFinished) {
       await auth.supabase.from("timer_state").update({
         status: "finished",
@@ -392,7 +392,23 @@ export async function POST(request: Request) {
     // queue of players, and the screen's announcement must not make them wait for it.
     after(async () => {
       try {
-        const avatars = await loadPlayerAvatars(auth.supabase);
+        const [avatars, { data: event, error: eventError }] = await Promise.all([
+          loadPlayerAvatars(auth.supabase),
+          eventId && finishPlace && extras.settings.pointsGuarantee
+            ? auth.supabase.from("tournament_events").select("late_entry_stage, late_entry_until").eq("id", eventId).maybeSingle()
+            : { data: null, error: null },
+        ]);
+        if (eventError) console.error("Failed to read the points bubble's late registration stage", eventError);
+        const pointsBubblePlaces = eventError ? null : getPointsBubblePlaces({
+          blindLevels,
+          extras: { players: updatedPlayers, settings: extras.settings },
+          finishPlace,
+          lateEntryStage: event?.late_entry_stage ?? undefined,
+          lateEntryUntil: event?.late_entry_until ?? undefined,
+          now,
+          registrationStatus: t.registration_status,
+          timerState,
+        });
         const placePoints = finishPlace && !usesReentry
           ? calculateItp(extras.settings.pointsGuarantee, countItpPlayers(updatedPlayers)).placePoints[finishPlace - 1]
           : undefined;
@@ -408,6 +424,7 @@ export async function POST(request: Request) {
           reentryDouble,
           usesReentry,
         });
+        if (pointsBubblePlaces !== null) banner.pointsBubblePlaces = pointsBubblePlaces;
 
         const { error: bannerError } = await auth.supabase.rpc("push_tournament_knockout", {
           p_tournament_id: t.id,
