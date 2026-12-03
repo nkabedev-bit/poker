@@ -7,6 +7,7 @@ import {
   CLIENT_BOT_WELCOME_TEXT,
 } from "@/lib/client-bot/registration";
 import { safeAnswerCallbackQuery, safeEditMessageText } from "@/lib/client-bot/callback-query";
+import { registerMusicCommand } from "@/lib/client-bot/music-command";
 import { shouldRefreshAvatar } from "@/lib/client-bot/avatar-policy";
 import { syncClientBotAvatar } from "@/lib/client-bot/avatar";
 import {
@@ -259,6 +260,8 @@ async function answerPassRefusal(ctx: Context, answer: PassRefusalAnswer) {
     await ctx.reply("Не получилось записать ответ. Нажмите кнопку ещё раз чуть позже.");
   }
 }
+
+registerMusicCommand(bot, getAdminSupabase);
 
 // Menus from before the mini-app take-over may still be sitting in old chats. Answer
 // the callback so Telegram stops spinning, then point the player at the app.

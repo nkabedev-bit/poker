@@ -1,19 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { YandexTrack } from "@/lib/music/yandex-tracks";
 
 type QueueEntry = YandexTrack & { id: string; nickname: string | null };
-type Message = { text: string; error?: boolean };
 const endpoint = "/admin/music/queue";
 
 export function MusicPrizeQueue() {
   const [queue, setQueue] = useState<QueueEntry[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [nickname, setNickname] = useState("");
-  const [message, setMessage] = useState<Message | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const grantId = useRef<string | null>(null);
   const latestRefresh = useRef<AbortController | null>(null);
 
   const refresh = useCallback(async () => {
@@ -47,46 +44,25 @@ export function MusicPrizeQueue() {
     };
   }, [refresh]);
 
-  async function send(input: Record<string, string>) {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    });
-    if (response.redirected) throw new Error("Войдите в админку снова.");
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error ?? "Не удалось сохранить изменение.");
-    return body;
-  }
-
-  async function grantPrize(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || !nickname.trim()) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      grantId.current ??= crypto.randomUUID();
-      const data = await send({ action: "grant", nickname, id: grantId.current });
-      setMessage({ text: `Приз выдан игроку ${data.nickname}.` });
-      setNickname("");
-      grantId.current = null;
-    } catch (error) {
-      setMessage({ text: error instanceof Error ? error.message : "Не удалось выдать приз.", error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleTrack(id: string, outcome: "queued" | "skipped") {
     if (busy) return;
     setBusy(true);
-    setMessage(null);
+    setUpdateError(null);
     try {
-      await send({ action: "handle", id, outcome });
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "handle", id, outcome }),
+      });
+      if (response.redirected) throw new Error("Войдите в админку снова.");
+      if (!response.ok) {
+        const body = await response.json();
+        throw new Error(body.error ?? "Не удалось обновить очередь.");
+      }
       setQueue((current) => current?.filter((item) => item.id !== id) ?? null);
       await refresh();
     } catch (error) {
-      setMessage({ text: error instanceof Error ? error.message : "Не удалось обновить очередь.", error: true });
+      setUpdateError(error instanceof Error ? error.message : "Не удалось обновить очередь.");
     } finally {
       setBusy(false);
     }
@@ -120,22 +96,9 @@ export function MusicPrizeQueue() {
                 </ol>
               </>
             )}
-            <form className="form-stack" onSubmit={grantPrize}>
-              <label>
-                Ник победителя рулетки
-                <input autoComplete="off" value={nickname} maxLength={100} disabled={busy} required onChange={(event) => {
-                  setNickname(event.target.value);
-                  grantId.current = null;
-                  setMessage(null);
-                }} />
-              </label>
-              <div className="button-row">
-                <button className="gold-outline-button" type="submit" disabled={busy || !nickname.trim()}>Выдать приз «Поставить свой трек»</button>
-              </div>
-            </form>
           </>
         )}
-        {message && <p className={message.error ? "form-error" : "muted"} role={message.error ? "alert" : "status"}>{message.text}</p>}
+        {updateError && <p className="form-error" role="alert">{updateError}</p>}
       </div>
     </section>
   );

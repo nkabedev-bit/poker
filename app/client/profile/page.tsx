@@ -6,7 +6,6 @@ import {
   CalendarDays,
   ChevronRight,
   Medal,
-  Music2,
   Settings,
   Star,
   Ticket,
@@ -60,7 +59,6 @@ const PROFILE_SHELVES: AwardShelf[] = ["achievements", "medals", "tier"];
 
 type Me = {
   avatarUrl: string | null;
-  canTestMusic?: boolean;
   displayName: string | null;
   /** The two cards the player picked ("QsTs"); null until they pick them. */
   favoriteHand?: string | null;
@@ -281,9 +279,6 @@ export default function ClientProfilePage() {
 
           <div className="order-5">
             <MenuGroup>
-              {me?.canTestMusic && (
-                <MenuRow href="/client/music" icon={<Music2 size={20} />} title="Музыка" />
-              )}
               <MenuRow
                 href="/client/medals"
                 icon={<Medal size={20} />}

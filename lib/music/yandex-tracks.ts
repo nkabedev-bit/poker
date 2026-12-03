@@ -18,7 +18,7 @@ export function parseYandexTrackUrl(input: string) {
     const match = trackPath.exec(url.pathname);
     if (!match) return null;
     const [, albumId, trackId] = match;
-    return { trackId, url: `${yandexMusic}${albumId ? `/album/${albumId}` : ""}/track/${trackId}` };
+    return { albumId, trackId, url: `${yandexMusic}${albumId ? `/album/${albumId}` : ""}/track/${trackId}` };
   } catch {
     return null;
   }

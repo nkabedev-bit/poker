@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { findClientBotUserByNickname } from "@/lib/client-bot/nickname-match";
 import { hasPublicEnv } from "@/lib/env";
 import { parseYandexTrackUrl } from "@/lib/music/yandex-tracks";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-const commandSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("grant"), nickname: z.string().trim().min(1).max(100), id: z.uuid() }),
-  z.object({ action: z.literal("handle"), id: z.uuid(), outcome: z.enum(["queued", "skipped"]) }),
-]);
+const commandSchema = z.object({
+  action: z.literal("handle"),
+  id: z.uuid(),
+  outcome: z.enum(["queued", "skipped"]),
+});
 
 function errorResponse(error: string, status: number) {
   return NextResponse.json({ error }, { status });
@@ -64,17 +64,6 @@ export async function POST(request: Request) {
 
   try {
     const supabase = createSupabaseAdminClient();
-    if (input.action === "grant") {
-      const { ambiguous, user } = await findClientBotUserByNickname(supabase, input.nickname);
-      if (ambiguous) return errorResponse("Найдено несколько игроков с таким ником.", 409);
-      if (!user) return errorResponse("У игрока с таким ником нет профиля клуба.", 404);
-
-      const { error } = await supabase.from("music_track_prizes")
-        .upsert({ id: input.id, account_id: user.id }, { onConflict: "id", ignoreDuplicates: true });
-      if (error) throw error;
-      return NextResponse.json({ nickname: user.displayName });
-    }
-
     const { error } = await supabase.from("music_track_prizes")
       .update({ handled_as: input.outcome })
       .eq("id", input.id)
