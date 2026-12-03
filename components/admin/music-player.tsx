@@ -1,0 +1,289 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+
+type Track = { id: string; title: string; artist: string | null };
+type NowPlaying = Track & { requestId: string | null; token: string };
+type QueueEntry = { id: string; title: string | null; artist: string | null; nickname: string | null; playable: boolean; url: string | null };
+type Library = { playlist: Track[]; queue: QueueEntry[] };
+type Feedback = { text: string; error?: boolean };
+
+const endpoint = "/admin/music/queue";
+const emptyLibrary: Library = { playlist: [], queue: [] };
+
+class MusicRequestError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+  }
+}
+
+async function send<T>(input: Record<string, string | boolean | null>, keepalive = false) {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    keepalive,
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || response.redirected) {
+    throw new MusicRequestError(result?.error ?? "Войдите в админку и попробуйте ещё раз.", response.status);
+  }
+  return result as T;
+}
+
+function trackName(track: { artist: string | null; title: string | null }) {
+  return [track.artist, track.title].filter(Boolean).join(" — ") || "Аудиофайл";
+}
+
+export function MusicPlayer() {
+  const [library, setLibrary] = useState(emptyLibrary);
+  const [current, setCurrent] = useState<NowPlaying | null>(null);
+  const [notice, setNotice] = useState<Feedback | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [fileCount, setFileCount] = useState(0);
+  const audio = useRef<HTMLAudioElement>(null);
+  const device = useRef<string | null>(null);
+  const selection = useRef<NowPlaying | null>(null);
+  const switching = useRef(false);
+  const latestRefresh = useRef<AbortController | null>(null);
+
+  const refresh = useCallback(async () => {
+    latestRefresh.current?.abort();
+    const controller = new AbortController();
+    latestRefresh.current = controller;
+    try {
+      const response = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
+      if (!response.ok || response.redirected) throw new Error();
+      const data = await response.json() as Library;
+      if (!controller.signal.aborted) {
+        setLibrary(data);
+        setLoadError(false);
+      }
+    } catch {
+      if (!controller.signal.aborted) setLoadError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const initial = window.setTimeout(() => void refresh(), 0);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+      const deviceId = device.current;
+      if (deviceId && selection.current && !switching.current) {
+        void send({ action: "ping", deviceId }).catch((error) => {
+          if (device.current !== deviceId || !(error instanceof MusicRequestError) || error.status !== 409) return;
+          audio.current?.pause();
+          selection.current = null;
+          device.current = null;
+          setCurrent(null);
+          setNotice({ text: error.message, error: true });
+        });
+      }
+    }, 10_000);
+    const leave = () => {
+      const deviceId = device.current;
+      if (deviceId) void send({ action: "stop", deviceId }, true).catch(() => {});
+    };
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("focus", refresh);
+    return () => {
+      leave();
+      latestRefresh.current?.abort();
+      window.clearTimeout(initial);
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pagehide", leave);
+    };
+  }, [refresh]);
+
+  async function next(finished: string | null = null, skip = false) {
+    const player = audio.current;
+    if (!player || switching.current) return;
+    switching.current = true;
+    setBusy(true);
+    setNotice(null);
+    const deviceId = device.current ??= crypto.randomUUID();
+
+    try {
+      const result = await send<{ track: NowPlaying | null }>({ action: "next", deviceId, finished, skip });
+      selection.current = result.track;
+      setCurrent(result.track);
+      if (!result.track) {
+        player.pause();
+        player.removeAttribute("src");
+        player.load();
+        setNotice({ text: "Добавьте треки в плейлист или пришлите аудиофайл через /music." });
+        return;
+      }
+
+      player.src = `/admin/music/audio/${result.track.id}`;
+      try {
+        await player.play();
+      } catch {
+        if (!player.error) setNotice({ text: "Нажмите ▶ на плеере, чтобы включить звук." });
+      }
+      void refresh();
+    } catch (error) {
+      if (error instanceof MusicRequestError && error.status === 409) {
+        player.pause();
+        selection.current = null;
+        device.current = null;
+        setCurrent(null);
+      }
+      setNotice({ text: error instanceof Error ? error.message : "Не удалось включить трек.", error: true });
+    } finally {
+      switching.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function stop() {
+    const deviceId = device.current;
+    if (!deviceId || switching.current) return;
+    setBusy(true);
+    switching.current = true;
+    audio.current?.pause();
+    try {
+      await send({ action: "stop", deviceId });
+      selection.current = null;
+      device.current = null;
+      setCurrent(null);
+      audio.current?.removeAttribute("src");
+      setNotice({ text: "Музыка остановлена. Можно включить её на другом устройстве." });
+    } catch {
+      setNotice({ text: "Звук остановлен. Нажмите «Остановить» ещё раз, чтобы освободить плеер.", error: true });
+    } finally {
+      switching.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (uploading) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const files = data.getAll("files").filter((file): file is File => file instanceof File && file.size > 0);
+    if (!files.length) return;
+
+    setUploading(true);
+    setNotice(null);
+    let count = 0;
+    for (const file of files) {
+      try {
+        const body = new FormData();
+        body.set("file", file);
+        if (files.length === 1) {
+          body.set("title", data.get("title") ?? "");
+          body.set("yandexUrl", data.get("yandexUrl") ?? "");
+        }
+        const response = await fetch("/api/admin/music/audio", { method: "POST", body });
+        if (response.redirected) throw new Error("Войдите в админку снова.");
+        if (!response.ok) {
+          const result = await response.json().catch(() => null);
+          throw new Error(result?.error ?? "Не удалось загрузить файл.");
+        }
+        count++;
+      } catch (error) {
+        setNotice({ text: `${file.name} — ${error instanceof Error ? error.message : "ошибка загрузки"} Загружено ${count} из ${files.length}.`, error: true });
+        break;
+      }
+    }
+    form.reset();
+    setFileCount(0);
+    if (count === files.length) setNotice({ text: `Загружено треков: ${count}.` });
+    setUploading(false);
+    void refresh();
+  }
+
+  async function updateList(action: "skip" | "remove", id: string) {
+    try {
+      await send({ action, id });
+      void refresh();
+    } catch (error) {
+      setNotice({ text: error instanceof Error ? error.message : "Не удалось обновить список.", error: true });
+    }
+  }
+
+  return (
+    <div className="settings-stack max-w-3xl">
+      <section className="poker-panel form-stack" aria-labelledby="music-heading">
+        <h2 className="text-xl font-bold" id="music-heading">Музыка</h2>
+        <div>
+          <p className="font-bold">{current ? trackName(current) : "Плеер остановлен"}</p>
+          {current && <p className="muted">{current.requestId ? "Трек игрока" : "Фоновый плейлист"}</p>}
+        </div>
+        <audio
+          className="w-full"
+          controls={Boolean(current)}
+          onEnded={() => { if (selection.current) void next(selection.current.token); }}
+          onError={() => { if (selection.current) setNotice({ text: "Этот файл не воспроизводится. Нажмите «Следующий трек».", error: true }); }}
+          onPlay={() => setNotice(null)}
+          preload="none"
+          ref={audio}
+        />
+        <div className="button-row">
+          {!current && <button className="gold-button" type="button" disabled={busy} onClick={() => void next()}>Воспроизводить здесь</button>}
+          {current && (
+            <>
+              <button className="gold-outline-button" type="button" disabled={busy} onClick={() => void next(current.token, true)}>Следующий трек</button>
+              <button className="ghost-button" type="button" disabled={busy} onClick={() => void stop()}>Остановить</button>
+            </>
+          )}
+        </div>
+        <p className="muted text-sm">Выберите колонку в настройках звука телефона или ноутбука. Заказы игроков звучат между песнями плейлиста.</p>
+        {notice && <p className={notice.error ? "form-error" : "muted"} role={notice.error ? "alert" : "status"}>{notice.text}</p>}
+        {loadError && <p className="form-error" role="alert">Не удалось обновить списки музыки.</p>}
+      </section>
+
+      <section className="poker-panel form-stack" aria-labelledby="music-queue">
+        <h2 className="text-lg font-bold" id="music-queue">Очередь игроков</h2>
+        {library.queue.length === 0 && <p className="muted">Очередь пуста.</p>}
+        <ol className="form-stack">
+          {library.queue.map((track) => (
+            <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 p-3" key={track.id}>
+              <div className="min-w-0">
+                <p className="break-words font-bold">{trackName(track)}</p>
+                <p className="muted text-sm">{[track.nickname, track.id === current?.requestId ? "Играет" : track.playable ? null : "Нужен аудиофайл"].filter(Boolean).join(" · ")}</p>
+              </div>
+              <div className="button-row">
+                {!track.playable && track.url && <a className="gold-outline-button" href={track.url} target="_blank" rel="noopener noreferrer">Открыть в Яндексе</a>}
+                {track.id !== current?.requestId && <button className="ghost-button" type="button" onClick={() => void updateList("skip", track.id)}>Убрать</button>}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="poker-panel form-stack" aria-labelledby="music-playlist">
+        <h2 className="text-lg font-bold" id="music-playlist">Фоновый плейлист</h2>
+        <form className="form-stack" onSubmit={upload}>
+          <label>
+            Аудиофайлы MP3 или M4A, до 20 МБ каждый
+            <input accept=".mp3,.m4a,audio/mpeg,audio/mp4" disabled={uploading} multiple name="files" onChange={(event) => setFileCount(event.target.files?.length ?? 0)} required type="file" />
+          </label>
+          {fileCount === 1 && (
+            <>
+              <label>Название трека <input disabled={uploading} maxLength={300} name="title" placeholder="Из имени файла" /></label>
+              <label>Ссылка на этот трек в Яндекс Музыке <input disabled={uploading} maxLength={2048} name="yandexUrl" placeholder="Необязательно, для заказа через /music" type="url" /></label>
+            </>
+          )}
+          <div className="button-row"><button className="gold-outline-button" disabled={uploading || fileCount === 0} type="submit">{uploading ? "Загрузка…" : "Добавить в плейлист"}</button></div>
+        </form>
+
+        {library.playlist.length > 0 ? (
+          <ol className="form-stack">
+            {library.playlist.map((track, index) => (
+              <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 p-3" key={track.id}>
+                <span className="min-w-0 break-words">{index + 1}. {trackName(track)}</span>
+                <button className="ghost-button" type="button" onClick={() => void updateList("remove", track.id)}>Убрать из плейлиста</button>
+              </li>
+            ))}
+          </ol>
+        ) : <p className="muted">Добавьте музыку, которая будет играть между заказами.</p>}
+      </section>
+    </div>
+  );
+}

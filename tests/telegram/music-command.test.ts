@@ -3,16 +3,13 @@ import type { Update } from "grammy/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSupabase } from "../debts/fake-supabase";
 
-const catalog = vi.hoisted(() => ({ search: vi.fn(), resolve: vi.fn() }));
-vi.mock("@/lib/music/yandex-catalog", () => ({
-  searchYandexTracks: catalog.search,
-  resolveYandexTrack: catalog.resolve,
-}));
+const jobs = vi.hoisted(() => [] as Array<() => Promise<void>>);
+vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => jobs.push(task) }));
 
 const { registerMusicCommand } = await import("@/lib/client-bot/music-command");
 const tracks = [
-  { title: "Группа крови", artist: "КИНО", url: "https://music.yandex.ru/album/1/track/10" },
-  { title: "Группа крови (Live)", artist: "КИНО", url: "https://music.yandex.ru/album/2/track/20" },
+  { id: "00000000-0000-4000-8000-000000000010", title: "Группа крови", artist: "КИНО", yandex_track_id: "10", in_playlist: true },
+  { id: "00000000-0000-4000-8000-000000000020", title: "Группа крови (Live)", artist: "КИНО", yandex_track_id: "20", in_playlist: true },
 ];
 const testers = [511564749, 384428007];
 const botInfo = {
@@ -27,12 +24,15 @@ function setup() {
   const db = fakeSupabase({
     client_bot_users: testers.map((id) => ({ id: "club-" + id, telegram_id: id })),
     music_track_prizes: [],
+    music_audio_tracks: tracks.map((track) => ({ ...track })),
   });
   const bot = new Bot("100:unit-test", { botInfo });
   bot.api.config.use(async (_previous, method, payload) => {
     calls.push({ method, payload: payload as Record<string, unknown> });
-    return { ok: true, result: true } as never;
+    return { ok: true, result: method === "getFile" ? { file_path: "music/file_1.mp3" } : true } as never;
   });
+  const upload = vi.fn(async () => ({ error: null }));
+  Object.defineProperty(db.client, "storage", { value: { from: () => ({ upload }) } });
   registerMusicCommand(bot, () => db.client);
 
   let sequence = 0;
@@ -73,17 +73,32 @@ function setup() {
     return keyboard.inline_keyboard.flat().map((button) => button.callback_data);
   }
 
-  return { db, calls, send, click, botMessage, lastReply, choices };
+  async function sendAudio(id: number, replyTo: ReturnType<typeof botMessage>) {
+    sequence++;
+    await bot.handleUpdate({
+      update_id: sequence,
+      message: { message_id: sequence, date: 1796250000, chat: chat(id), from: user(id), reply_to_message: replyTo,
+        audio: { file_id: "audio-id", file_unique_id: "unique-id", title: "Заказ-файл", performer: "Игрок",
+          duration: 60, file_name: "request.mp3", mime_type: "audio/mpeg", file_size: 20 },
+      },
+    });
+    for (const job of jobs.splice(0)) await job();
+  }
+  return { db, calls, send, click, botMessage, lastReply, choices, sendAudio, upload };
 }
 
 describe("Telegram /music", () => {
   beforeEach(() => {
     vi.stubEnv("CLIENT_TELEGRAM_WEBHOOK_SECRET", "test-webhook-secret");
-    catalog.search.mockReset().mockResolvedValue(tracks);
-    catalog.resolve.mockReset().mockImplementation(async (url: string) => tracks.find((track) => track.url === url) ?? null);
+    vi.stubEnv("CLIENT_TELEGRAM_BOT_TOKEN", "test-bot-token");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(Uint8Array.from([73, 68, 51, ...Array(17).fill(0)]))));
+    jobs.length = 0;
   });
 
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
 
   it("prompts for a track, shows matches, and saves only the confirmed result once", async () => {
     const tester = testers[0];
@@ -92,7 +107,6 @@ describe("Telegram /music", () => {
     const prompt = lastReply();
     expect(prompt?.reply_markup).toMatchObject({ force_reply: true });
     await send(tester, "Кино Группа крови", botMessage(tester, 99, String(prompt?.text)));
-    expect(catalog.search).toHaveBeenCalledWith("Кино Группа крови");
     expect(lastReply()?.text).toContain("2. КИНО — Группа крови (Live)");
     expect(db.tables.music_track_prizes).toHaveLength(0);
 
@@ -101,7 +115,7 @@ describe("Telegram /music", () => {
     await click(tester, data);
     await click(tester, data);
     expect(db.tables.music_track_prizes).toHaveLength(1);
-    expect(db.tables.music_track_prizes[0]).toMatchObject({ account_id: "club-" + tester, track_url: tracks[1].url });
+    expect(db.tables.music_track_prizes[0]).toMatchObject({ account_id: "club-" + tester, audio_track_id: tracks[1].id });
     expect(calls.at(-1)).toMatchObject({ method: "editMessageText", payload: { text: expect.stringContaining("в очередь клуба") } });
   });
 
@@ -109,11 +123,24 @@ describe("Telegram /music", () => {
     const tester = testers[1];
     const { db, send, click, choices } = setup();
     for (const [index, track] of tracks.entries()) {
-      await send(tester, "/music " + track.url);
+      await send(tester, "/music https://music.yandex.ru/track/" + track.yandex_track_id);
       await click(tester, choices()[0], 50 + index);
     }
-    expect(catalog.search).not.toHaveBeenCalled();
-    expect(db.tables.music_track_prizes.map((row) => row.track_url)).toEqual(tracks.map((track) => track.url));
+    expect(db.tables.music_track_prizes.map((row) => row.audio_track_id)).toEqual(tracks.map((track) => track.id));
+  });
+
+  it("queues a file from Telegram even when no Yandex track is available", async () => {
+    const tester = testers[0];
+    const { db, send, lastReply, sendAudio, botMessage, upload } = setup();
+    await send(tester, "/music Неизвестный трек");
+    const prompt = String(lastReply()?.text);
+    expect(prompt).toContain("нет аудиофайла");
+    await sendAudio(tester, botMessage(tester, 99, prompt));
+    expect(upload).toHaveBeenCalledWith(expect.stringMatching(/\.mp3$/), expect.any(Buffer), { contentType: "audio/mpeg", upsert: true });
+    const asset = db.tables.music_audio_tracks.find((row) => row.title === "Заказ-файл");
+    expect(asset).toMatchObject({ in_playlist: false, artist: "Игрок" });
+    expect(db.tables.music_track_prizes[0]).toMatchObject({ audio_track_id: asset?.id, account_id: "club-" + tester });
+    expect(lastReply()?.text).toContain("в очередь клуба");
   });
 
   it("ignores unsolicited titles and rejects unauthorized or forwarded choices", async () => {
@@ -121,7 +148,6 @@ describe("Telegram /music", () => {
     await send(22, "/music Кино");
     await send(testers[0], "Кино Группа крови");
     expect(calls).toHaveLength(0);
-    expect(catalog.search).not.toHaveBeenCalled();
 
     await send(testers[0], "/music Кино");
     const data = choices()[0];
