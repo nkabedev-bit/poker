@@ -33,6 +33,8 @@ import { getFinalTableSize, readTableFormats } from "@/lib/tables/seating";
 import { BlindsTable } from "@/components/public/blinds-table";
 import { ChipCountBreak } from "@/components/public/chip-count-break";
 import { RaffleStrip } from "@/components/public/raffle-strip";
+import { RegistrationPointsOverlay } from "@/components/public/registration-points-overlay";
+import { isRegistrationAnnouncementVisible } from "@/lib/timer/registration-announcement";
 import { KnockoutOverlay } from "@/components/public/knockout-overlay";
 import { ModeRulesScreen } from "@/components/public/mode-rules-screen";
 import { TableMergeOverlay } from "@/components/public/table-merge-overlay";
@@ -1152,6 +1154,7 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
       {/* Last, and so on top of everything: a player going out is the newest thing that
           has happened in the room, and it holds the board for five seconds. */}
       <KnockoutOverlay banners={state.extras.knockouts} />
+      {isRegistrationAnnouncementVisible(state, now) && <RegistrationPointsOverlay extras={state.extras} />}
     </main>
   );
 }

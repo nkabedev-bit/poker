@@ -35,6 +35,7 @@ type PublicStateRpc = {
     paused_remaining_seconds: number | null;
     registration_closes_at: string | null;
     finished_at: string | null;
+    event_id?: string | null;
   };
   blindLevels: Array<{
     id: string;
@@ -182,11 +183,13 @@ export async function loadPublicState(
   if (!data) return null;
 
   const state = data as PublicStateRpc;
-  const { data: extras } = await supabase
-    .from("tournament_extras")
-    .select("data")
-    .eq("tournament_id", state.tournament.id)
-    .maybeSingle();
+  const [{ data: extras }, { data: event, error: eventError }] = await Promise.all([
+    supabase.from("tournament_extras").select("data").eq("tournament_id", state.tournament.id).maybeSingle(),
+    state.timerState.event_id
+      ? supabase.from("tournament_events").select("late_entry_stage, late_entry_until").eq("id", state.timerState.event_id).maybeSingle()
+      : { data: null, error: null },
+  ]);
+  if (eventError) console.error("Failed to read the screen's late registration stage", eventError);
 
   const merged = mergeTournamentExtras(extras?.data);
 
@@ -236,6 +239,8 @@ export async function loadPublicState(
     timerState: mapTimerState(state.timerState),
     blindLevels: state.blindLevels.map(mapBlindLevel),
     extras: { ...merged, players },
+    lateEntryStage: event?.late_entry_stage ?? undefined,
+    lateEntryUntil: event?.late_entry_until ?? undefined,
     version,
   };
 }

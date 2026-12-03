@@ -2998,6 +2998,67 @@ p {
   font-weight: 800;
 }
 
+.public-points-overlay {
+  z-index: 31;
+  gap: clamp(16px, 5vh, 60px);
+  background-color: #060000;
+}
+
+.public-points-overlay .public-break-overlay__notice {
+  margin: 0;
+  font-size: clamp(24px, min(7vh, 6.2vw), 120px);
+  text-transform: uppercase;
+}
+
+.public-points-overlay__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(6px, 1.2vh, 20px) clamp(10px, 2vw, 32px);
+  width: min(94%, 84rem);
+  margin: 0;
+  padding: 0;
+}
+
+.public-points-overlay__stats div {
+  border: 1px solid rgb(201 168 76 / 0.35);
+  border-radius: clamp(8px, 1vw, 20px);
+  background: rgb(12 3 2 / 0.68);
+  padding: clamp(6px, 1.2vh, 18px) clamp(8px, 2vw, 32px);
+}
+
+.public-points-overlay__stats dt {
+  margin: 0;
+  color: rgb(255 255 255 / 0.8);
+  font-size: clamp(13px, min(3vh, 3vw), 40px);
+  font-weight: 700;
+}
+
+.public-points-overlay__stats dd {
+  margin: 0;
+  color: #e9c07a;
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+}
+
+.public-points-overlay__stats dd {
+  font-size: clamp(32px, min(13vh, 10vw), 160px);
+  line-height: 1.15;
+}
+
+@media (max-aspect-ratio: 3 / 4) {
+  .public-points-overlay__stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .public-points-overlay__stats div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-inline: 16px;
+    text-align: left;
+  }
+}
+
 @keyframes public-break-overlay-in {
   from {
     opacity: 0;
