@@ -1,5 +1,5 @@
 import { Bot } from "grammy";
-import type { Message, Update } from "grammy/types";
+import type { Update } from "grammy/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSupabase } from "../debts/fake-supabase";
 
@@ -15,7 +15,6 @@ const tracks = [
   { title: "Группа крови (Live)", artist: "КИНО", url: "https://music.yandex.ru/album/2/track/20" },
 ];
 const testers = [511564749, 384428007];
-type BotMessage = Message.TextMessage & { reply_to_message: undefined };
 const botInfo = {
   id: 100, is_bot: true as const, username: "test_bot", first_name: "Bot",
   can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false,
@@ -43,10 +42,10 @@ function setup() {
   function user(id: number) {
     return { id, is_bot: false, first_name: "Player" };
   }
-  function botMessage(id: number, messageId: number, text: string): BotMessage {
+  function botMessage(id: number, messageId: number, text: string) {
     return { message_id: messageId, date: 1796250000, chat: chat(id), from: botInfo, text, reply_to_message: undefined };
   }
-  function send(id: number, text: string, replyTo?: BotMessage) {
+  function send(id: number, text: string, replyTo?: ReturnType<typeof botMessage>) {
     const command = /^\/music\b/.test(text);
     const update: Update = {
       update_id: ++sequence,
