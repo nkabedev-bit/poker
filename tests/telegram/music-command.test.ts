@@ -31,6 +31,7 @@ function setup() {
     client_bot_users: testers.map((id) => ({ id: "club-" + id, telegram_id: id })),
     music_track_prizes: [],
     music_audio_tracks: tracks.map((track) => ({ ...track })),
+    music_catalog_tracks: tracks.map((track) => ({ ...track })),
   });
   const bot = new Bot("100:unit-test", { botInfo });
   bot.api.config.use(async (_previous, method, payload) => {

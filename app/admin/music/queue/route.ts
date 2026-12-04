@@ -1,29 +1,35 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { hasMusicAdminSession } from "@/lib/music/admin-session";
-import { readMusicPlaylist } from "@/lib/music/audio";
+import { readMusicPlaybackSettings, readMusicPlaylist, resolveMusicPlaylistId } from "@/lib/music/playlists";
 import { parseYandexTrackUrl } from "@/lib/music/yandex-tracks";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { readAllPages } from "@/lib/supabase/read-all-pages";
 
 const commandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("next"), deviceId: z.uuid(), finished: z.uuid().nullable(), skip: z.boolean() }),
   z.object({ action: z.literal("ping"), deviceId: z.uuid() }),
   z.object({ action: z.literal("stop"), deviceId: z.uuid() }),
   z.object({ action: z.literal("skip"), id: z.uuid() }),
-  z.object({ action: z.literal("remove"), id: z.guid() }),
+  z.object({ action: z.literal("remove"), id: z.guid(), playlistId: z.uuid().optional() }),
+  z.object({ action: z.literal("createPlaylist"), name: z.string().trim().min(1).max(100) }),
+  z.object({ action: z.literal("activatePlaylist"), playlistId: z.uuid() }),
+  z.object({ action: z.literal("shuffle"), enabled: z.boolean() }),
 ]);
 
 function errorResponse(error: string, status: number) {
   return NextResponse.json({ error }, { status });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   if (!await hasMusicAdminSession()) return errorResponse("Войдите в админку.", 401);
 
   try {
     const supabase = createSupabaseAdminClient();
-    const [playlist, requests] = await Promise.all([
-      readMusicPlaylist(supabase),
+    const [settings, playlists, requests] = await Promise.all([
+      readMusicPlaybackSettings(supabase),
+      readAllPages<{ id: string; name: string }>((from, to) => supabase.from("music_playlists")
+        .select("id, name").order("created_at").order("id").range(from, to)),
       supabase.from("music_track_prizes")
         .select("id, track_url, track_title, track_artist, audio_track_id, client_bot_users(display_name)")
         .not("submitted_at", "is", null)
@@ -31,6 +37,9 @@ export async function GET() {
         .order("submitted_at").order("id").limit(100),
     ]);
     if (requests.error) throw requests.error;
+    const requestedPlaylist = new URL(request.url).searchParams.get("playlistId");
+    const playlistId = playlists.find(({ id }) => id === requestedPlaylist)?.id ?? settings.active_playlist_id;
+    const playlist = await readMusicPlaylist(supabase, playlistId);
 
     const queue = requests.data.map((row) => {
       const account = Array.isArray(row.client_bot_users) ? row.client_bot_users[0] : row.client_bot_users;
@@ -43,7 +52,11 @@ export async function GET() {
         nickname: account?.display_name ?? null,
       };
     });
-    return NextResponse.json({ playlist, queue }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({
+      playlist, playlistId, playlists, queue,
+      activePlaylistId: settings.active_playlist_id,
+      shuffleEnabled: settings.shuffle_enabled,
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Could not load music queue", error);
     return errorResponse("Не удалось загрузить музыку.", 503);
@@ -89,8 +102,36 @@ export async function POST(request: Request) {
         break;
       }
       case "remove": {
-        const { error } = await supabase.from("music_audio_tracks").update({ in_playlist: false })
-          .eq("id", input.id);
+        const playlistId = await resolveMusicPlaylistId(supabase, input.playlistId);
+        if (!playlistId) return errorResponse("Плейлист не найден.", 404);
+        const { error } = await supabase.from("music_playlist_tracks").delete()
+          .eq("playlist_id", playlistId).eq("track_id", input.id);
+        if (error) throw error;
+        break;
+      }
+      case "createPlaylist": {
+        const { data, error } = await supabase.from("music_playlists").insert({ name: input.name }).select("id").single();
+        if (error?.code === "23505") return errorResponse("Плейлист с таким названием уже есть.", 409);
+        if (error) throw error;
+        return NextResponse.json({ id: data.id }, { status: 201 });
+      }
+      case "activatePlaylist": {
+        const playlistId = await resolveMusicPlaylistId(supabase, input.playlistId);
+        if (!playlistId) return errorResponse("Плейлист не найден.", 404);
+        const { error } = await supabase.from("music_playback_state").update({
+          active_playlist_id: playlistId,
+          last_playlist_track_id: null,
+          last_playlist_position: null,
+          shuffle_played: [],
+        }).eq("singleton", true).neq("active_playlist_id", playlistId);
+        if (error) throw error;
+        break;
+      }
+      case "shuffle": {
+        const { error } = await supabase.from("music_playback_state").update({
+          shuffle_enabled: input.enabled,
+          shuffle_played: [],
+        }).eq("singleton", true).neq("shuffle_enabled", input.enabled);
         if (error) throw error;
         break;
       }

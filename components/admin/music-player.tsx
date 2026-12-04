@@ -1,18 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Shuffle } from "lucide-react";
 import { yandexPlaylistBatchSize } from "@/lib/music/yandex-tracks";
 
 type Track = { id: string; title: string; artist: string | null };
 type NowPlaying = Track & { requestId: string | null; token: string };
 type QueueEntry = { id: string; title: string | null; artist: string | null; nickname: string | null; playable: boolean; url: string | null };
-type Library = { playlist: Track[]; queue: QueueEntry[] };
+type Playlist = { id: string; name: string };
+type Library = {
+  playlist: Track[];
+  playlistId: string | null;
+  playlists: Playlist[];
+  activePlaylistId: string | null;
+  shuffleEnabled: boolean;
+  queue: QueueEntry[];
+};
 type Feedback = { text: string; error?: boolean };
 type PlaylistImportResult = { added: number; existing: number; unavailable: number; failed: number };
 
 const endpoint = "/admin/music/queue";
 const playlistEndpoint = "/api/admin/music/yandex-playlist";
-const emptyLibrary: Library = { playlist: [], queue: [] };
+const emptyLibrary: Library = {
+  playlist: [], playlistId: null, playlists: [], activePlaylistId: null, shuffleEnabled: false, queue: [],
+};
 
 class MusicRequestError extends Error {
   constructor(message: string, public readonly status: number) {
@@ -51,18 +62,25 @@ export function MusicPlayer() {
   const [importing, setImporting] = useState(false);
   const [importNotice, setImportNotice] = useState<Feedback | null>(null);
   const [fileCount, setFileCount] = useState(0);
+  const [editingLibrary, setEditingLibrary] = useState(false);
+  const [settingsNotice, setSettingsNotice] = useState<Feedback | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
   const device = useRef<string | null>(null);
   const selection = useRef<NowPlaying | null>(null);
   const switching = useRef(false);
   const latestRefresh = useRef<AbortController | null>(null);
+  const editedPlaylistId = useRef<string | null>(null);
+  const editingDisabled = editingLibrary || importing || uploading;
+  const activePlaylist = library.playlists.find(({ id }) => id === library.activePlaylistId);
 
   const refresh = useCallback(async () => {
     latestRefresh.current?.abort();
     const controller = new AbortController();
     latestRefresh.current = controller;
     try {
-      const response = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
+      const selected = editedPlaylistId.current;
+      const url = selected ? `${endpoint}?playlistId=${encodeURIComponent(selected)}` : endpoint;
+      const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
       if (!response.ok || response.redirected) throw new Error();
       const data = await response.json() as Library;
       if (!controller.signal.aborted) {
@@ -170,7 +188,8 @@ export function MusicPlayer() {
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (uploading || importing) return;
+    const playlistId = library.playlistId;
+    if (editingDisabled || !playlistId) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const files = data.getAll("files").filter((file): file is File => file instanceof File && file.size > 0);
@@ -183,6 +202,7 @@ export function MusicPlayer() {
       try {
         const body = new FormData();
         body.set("file", file);
+        body.set("playlistId", playlistId);
         if (files.length === 1) {
           body.set("title", data.get("title") ?? "");
           body.set("yandexUrl", data.get("yandexUrl") ?? "");
@@ -208,7 +228,8 @@ export function MusicPlayer() {
 
   async function importPlaylist(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (importing || uploading) return;
+    const playlistId = library.playlistId;
+    if (editingDisabled || !playlistId) return;
     const url = String(new FormData(event.currentTarget).get("playlistUrl") ?? "").trim();
     if (!url) return;
 
@@ -228,6 +249,7 @@ export function MusicPlayer() {
         const batch = await send<PlaylistImportResult>({
           action: "add",
           trackIds: trackIds.slice(offset, offset + yandexPlaylistBatchSize),
+          playlistId,
         }, options);
         counts.added += batch.added;
         counts.existing += batch.existing;
@@ -256,10 +278,51 @@ export function MusicPlayer() {
 
   async function updateList(action: "skip" | "remove", id: string) {
     try {
-      await send({ action, id });
+      await send(action === "remove" ? { action, id, playlistId: library.playlistId } : { action, id });
       void refresh();
     } catch (error) {
       setNotice({ text: error instanceof Error ? error.message : "Не удалось обновить список.", error: true });
+    }
+  }
+
+  async function changePlaylistSettings(
+    input: { action: "createPlaylist"; name: string } | { action: "activatePlaylist"; playlistId: string } | { action: "shuffle"; enabled: boolean },
+  ) {
+    setEditingLibrary(true);
+    setSettingsNotice(null);
+    try {
+      const result = await send<{ id?: string }>(input);
+      if (input.action === "createPlaylist" && result.id) {
+        editedPlaylistId.current = result.id;
+        setImportNotice(null);
+      }
+      await refresh();
+      return true;
+    } catch (error) {
+      setSettingsNotice({ text: error instanceof Error ? error.message : "Не удалось изменить настройки музыки.", error: true });
+      return false;
+    } finally {
+      setEditingLibrary(false);
+    }
+  }
+
+  async function createPlaylist(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const name = String(new FormData(form).get("name") ?? "").trim();
+    if (!name || editingDisabled) return;
+    if (await changePlaylistSettings({ action: "createPlaylist", name })) form.reset();
+  }
+
+  async function selectPlaylist(playlistId: string) {
+    editedPlaylistId.current = playlistId;
+    setEditingLibrary(true);
+    setSettingsNotice(null);
+    setImportNotice(null);
+    try {
+      await refresh();
+    } finally {
+      setEditingLibrary(false);
     }
   }
 
@@ -270,6 +333,7 @@ export function MusicPlayer() {
         <div>
           <p className="font-bold">{current ? trackName(current) : "Плеер остановлен"}</p>
           {current && <p className="muted">{current.requestId ? "Трек игрока" : "Фоновый плейлист"}</p>}
+          {activePlaylist && <p className="muted text-sm">Активный плейлист — {activePlaylist.name}</p>}
         </div>
         <audio
           className="w-full"
@@ -288,6 +352,15 @@ export function MusicPlayer() {
               <button className="ghost-button" type="button" disabled={busy} onClick={() => void stop()}>Остановить</button>
             </>
           )}
+          <button
+            aria-pressed={library.shuffleEnabled}
+            className={library.shuffleEnabled ? "gold-outline-button" : "ghost-button"}
+            disabled={editingDisabled || !library.activePlaylistId}
+            onClick={() => void changePlaylistSettings({ action: "shuffle", enabled: !library.shuffleEnabled })}
+            type="button"
+          >
+            <Shuffle aria-hidden="true" size={16} /> Вперемешку
+          </button>
         </div>
         <p className="muted text-sm">Выберите колонку в настройках звука телефона или ноутбука. Заказы игроков звучат между песнями плейлиста.</p>
         {notice && <p className={notice.error ? "form-error" : "muted"} role={notice.error ? "alert" : "status"}>{notice.text}</p>}
@@ -314,14 +387,41 @@ export function MusicPlayer() {
       </section>
 
       <section className="poker-panel form-stack" aria-labelledby="music-playlist">
-        <h2 className="text-lg font-bold" id="music-playlist">Фоновый плейлист</h2>
+        <h2 className="text-lg font-bold" id="music-playlist">Фоновые плейлисты</h2>
+        <label>
+          Плейлист
+          <select disabled={editingDisabled || !library.playlistId} onChange={(event) => void selectPlaylist(event.target.value)} value={library.playlistId ?? ""}>
+            {library.playlists.map(({ id, name }) => (
+              <option key={id} value={id}>{name}{id === library.activePlaylistId ? " (активный)" : ""}</option>
+            ))}
+          </select>
+        </label>
+        {library.playlistId && library.playlistId !== library.activePlaylistId && (
+          <div className="button-row">
+            <button
+              className="gold-outline-button"
+              disabled={editingDisabled}
+              onClick={() => {
+                if (library.playlistId) void changePlaylistSettings({ action: "activatePlaylist", playlistId: library.playlistId });
+              }}
+              type="button"
+            >Включить плейлист</button>
+          </div>
+        )}
+        <form className="form-stack" onSubmit={createPlaylist}>
+          <label>Название нового плейлиста <input disabled={editingDisabled} maxLength={100} name="name" required /></label>
+          <div className="button-row">
+            <button className="gold-outline-button" disabled={editingDisabled || !library.playlistId} type="submit">Создать плейлист</button>
+          </div>
+        </form>
+        {settingsNotice && <p className="form-error" role="alert">{settingsNotice.text}</p>}
         <form className="form-stack" onSubmit={importPlaylist}>
           <label>
             Ссылка на плейлист Яндекс Музыки
-            <input disabled={importing || uploading} maxLength={2048} name="playlistUrl" placeholder="https://music.yandex.ru/playlists/…" required type="url" />
+            <input disabled={editingDisabled || !library.playlistId} maxLength={2048} name="playlistUrl" placeholder="https://music.yandex.ru/playlists/…" required type="url" />
           </label>
           <div className="button-row">
-            <button className="gold-outline-button" disabled={importing || uploading} type="submit">
+            <button className="gold-outline-button" disabled={editingDisabled || !library.playlistId} type="submit">
               {importing ? "Импорт плейлиста…" : "Импортировать из Яндекс Музыки"}
             </button>
           </div>
@@ -330,7 +430,7 @@ export function MusicPlayer() {
         <form className="form-stack" onSubmit={upload}>
           <label>
             Аудиофайлы MP3 или M4A, до 20 МБ каждый
-            <input accept=".mp3,.m4a,audio/mpeg,audio/mp4" disabled={uploading || importing} multiple name="files" onChange={(event) => setFileCount(event.target.files?.length ?? 0)} required type="file" />
+            <input accept=".mp3,.m4a,audio/mpeg,audio/mp4" disabled={editingDisabled || !library.playlistId} multiple name="files" onChange={(event) => setFileCount(event.target.files?.length ?? 0)} required type="file" />
           </label>
           {fileCount === 1 && (
             <>
@@ -338,7 +438,7 @@ export function MusicPlayer() {
               <label>Ссылка на этот трек в Яндекс Музыке <input disabled={uploading} maxLength={2048} name="yandexUrl" placeholder="Необязательно, для заказа через /music" type="url" /></label>
             </>
           )}
-          <div className="button-row"><button className="gold-outline-button" disabled={uploading || importing || fileCount === 0} type="submit">{uploading ? "Загрузка…" : "Добавить в плейлист"}</button></div>
+          <div className="button-row"><button className="gold-outline-button" disabled={editingDisabled || !library.playlistId || fileCount === 0} type="submit">{uploading ? "Загрузка…" : "Добавить в плейлист"}</button></div>
         </form>
 
         {library.playlist.length > 0 ? (
@@ -346,7 +446,7 @@ export function MusicPlayer() {
             {library.playlist.map((track, index) => (
               <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 p-3" key={track.id}>
                 <span className="min-w-0 break-words">{index + 1}. {trackName(track)}</span>
-                <button className="ghost-button" type="button" onClick={() => void updateList("remove", track.id)}>Убрать из плейлиста</button>
+                <button className="ghost-button" disabled={editingDisabled} type="button" onClick={() => void updateList("remove", track.id)}>Убрать из плейлиста</button>
               </li>
             ))}
           </ol>

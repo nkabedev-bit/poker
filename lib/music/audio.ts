@@ -92,8 +92,8 @@ export async function saveMusicAudio(supabase: SupabaseClient, input: {
   if (error) throw error;
 }
 
-export function readMusicPlaylist(supabase: SupabaseClient) {
-  return readAllPages<MusicTrack>((from, to) => supabase.from("music_audio_tracks")
+export function readMusicCatalog(supabase: SupabaseClient) {
+  return readAllPages<MusicTrack>((from, to) => supabase.from("music_catalog_tracks")
     .select("id, title, artist, yandex_track_id")
-    .eq("in_playlist", true).order("created_at").order("id").range(from, to));
+    .order("created_at").order("id").range(from, to));
 }

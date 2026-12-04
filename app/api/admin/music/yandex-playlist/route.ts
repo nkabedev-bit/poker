@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { hasMusicAdminSession } from "@/lib/music/admin-session";
 import { saveMusicAudio, yandexMusicAssetId } from "@/lib/music/audio";
+import { addMusicPlaylistTrack, resolveMusicPlaylistId } from "@/lib/music/playlists";
 import { downloadYandexTrack, hasYandexMusicToken, readYandexPlaylist } from "@/lib/music/yandex-catalog";
 import { parseYandexPlaylistUrl, yandexPlaylistBatchSize } from "@/lib/music/yandex-tracks";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -13,6 +14,7 @@ const commandSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("add"),
     trackIds: z.array(z.string().regex(/^\d{1,20}$/)).min(1).max(yandexPlaylistBatchSize),
+    playlistId: z.uuid().optional(),
   }),
 ]);
 
@@ -25,17 +27,28 @@ function failure(error: string, status: number) {
   return NextResponse.json({ error }, { status });
 }
 
-async function addTracks(trackIds: string[]) {
+async function addTracks(trackIds: string[], selectedId?: string) {
   const supabase = createSupabaseAdminClient();
+  const playlistId = await resolveMusicPlaylistId(supabase, selectedId);
+  if (!playlistId) return null;
   const ids = [...new Set(trackIds)];
   const { data: saved, error } = await supabase.from("music_audio_tracks")
-    .select("id, in_playlist, yandex_track_id").in("yandex_track_id", ids);
+    .select("id, yandex_track_id").in("yandex_track_id", ids);
   if (error) throw error;
 
-  const active = new Set(saved.filter((row) => row.in_playlist).map((row) => row.yandex_track_id));
   const savedIds = new Set(saved.map((row) => row.id));
+  const existingTracks = new Set<string>();
+  if (savedIds.size) {
+    const { data: members, error } = await supabase.from("music_playlist_tracks")
+      .select("track_id").eq("playlist_id", playlistId).in("track_id", [...savedIds]);
+    if (error) throw error;
+    const memberIds = new Set(members.map(({ track_id }) => track_id));
+    for (const row of saved) {
+      if (memberIds.has(row.id)) existingTracks.add(row.yandex_track_id);
+    }
+  }
   const prepared = await Promise.all(ids.map(async (trackId): Promise<PreparedTrack> => {
-    if (active.has(trackId)) return { state: "existing" };
+    if (existingTracks.has(trackId)) return { state: "existing" };
     const id = yandexMusicAssetId(trackId);
     if (savedIds.has(id)) return { state: "ready", id, download: null };
     try {
@@ -48,7 +61,6 @@ async function addTracks(trackIds: string[]) {
   }));
 
   const result = { added: 0, existing: 0, unavailable: 0, failed: 0 };
-  let lastAddedAt = 0;
   for (const track of prepared) {
     if (track.state !== "ready") {
       result[track.state]++;
@@ -70,11 +82,7 @@ async function addTracks(trackIds: string[]) {
       }
 
       // Downloads run in parallel, and the tracks enter the player in playlist order.
-      lastAddedAt = Math.max(Date.now(), lastAddedAt + 1);
-      const { data: added, error } = await supabase.from("music_audio_tracks")
-        .update({ in_playlist: true, created_at: new Date(lastAddedAt).toISOString() })
-        .eq("id", track.id).eq("in_playlist", false).select("id").maybeSingle();
-      if (error) throw error;
+      const added = await addMusicPlaylistTrack(supabase, playlistId, track.id);
       result[added ? "added" : "existing"]++;
     } catch (error) {
       console.error("Could not add Yandex Music playlist track", track.id, error);
@@ -95,7 +103,10 @@ export async function POST(request: Request) {
   if (!hasYandexMusicToken()) return failure("Подключите аккаунт Яндекс Музыки на сервере.", 503);
 
   try {
-    if (parsed.data.action === "add") return NextResponse.json(await addTracks(parsed.data.trackIds));
+    if (parsed.data.action === "add") {
+      const result = await addTracks(parsed.data.trackIds, parsed.data.playlistId);
+      return result ? NextResponse.json(result) : failure("Плейлист не найден.", 404);
+    }
     const reference = parseYandexPlaylistUrl(parsed.data.url);
     if (!reference) return failure("Вставьте ссылку на плейлист из Яндекс Музыки.", 400);
     const playlist = await readYandexPlaylist(reference);

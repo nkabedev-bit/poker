@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { hasMusicAdminSession } from "@/lib/music/admin-session";
 import { maxMusicBytes, MusicFileError, saveMusicAudio } from "@/lib/music/audio";
+import { addMusicPlaylistTrack, resolveMusicPlaylistId } from "@/lib/music/playlists";
 import { parseYandexTrackUrl } from "@/lib/music/yandex-tracks";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -29,14 +31,21 @@ export async function POST(request: Request) {
       throw new MusicFileError("Выберите аудиофайл до 20 МБ.");
     }
 
-    await saveMusicAudio(createSupabaseAdminClient(), {
-      id: randomUUID(),
+    const selected = z.uuid().optional().safeParse(form.get("playlistId") ?? undefined);
+    if (!selected.success) throw new MusicFileError("Выберите плейлист.");
+    const supabase = createSupabaseAdminClient();
+    const playlistId = await resolveMusicPlaylistId(supabase, selected.data);
+    if (!playlistId) return NextResponse.json({ error: "Плейлист не найден." }, { status: 404 });
+    const id = randomUUID();
+    await saveMusicAudio(supabase, {
+      id,
       bytes: Buffer.from(await file.arrayBuffer()),
       name: file.name,
       title: String(form.get("title") ?? ""),
-      inPlaylist: true,
+      inPlaylist: false,
       yandexTrackId: track?.trackId,
     });
+    await addMusicPlaylistTrack(supabase, playlistId, id);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof MusicFileError) return NextResponse.json({ error: error.message }, { status: 400 });

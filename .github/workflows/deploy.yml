@@ -84,6 +84,8 @@ jobs:
         run: |
           docker save club-app:latest "club-app:${GITHUB_SHA::7}" | gzip -1 \
             | ssh -i ~/.ssh/deploy_key "$TARGET" 'gunzip | docker load'
+          ssh -i ~/.ssh/deploy_key "$TARGET" 'docker exec -i supabase-db psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1' \
+            < supabase/migrations/20261204000200_music_playlists.sql
           # The three newest builds stay for a quick rollback:
           #   docker tag club-app:<sha> club-app:latest && docker compose up -d --no-deps app
           ssh -i ~/.ssh/deploy_key "$TARGET" '

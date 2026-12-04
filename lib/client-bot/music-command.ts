@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { InlineKeyboard, type Bot, type Context } from "grammy";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { safeAnswerCallbackQuery, safeEditMessageText } from "@/lib/client-bot/callback-query";
-import { maxMusicBytes, MusicFileError, musicId, readMusicBytes, readMusicPlaylist, saveMusicAudio, yandexMusicAssetId, type MusicTrack } from "@/lib/music/audio";
+import { maxMusicBytes, MusicFileError, musicId, readMusicBytes, readMusicCatalog, saveMusicAudio, yandexMusicAssetId, type MusicTrack } from "@/lib/music/audio";
 import { downloadYandexTrack, hasYandexMusicToken, searchYandexCatalog } from "@/lib/music/yandex-catalog";
 import { parseYandexTrackUrl } from "@/lib/music/yandex-tracks";
 import { telegramApiRoot } from "@/lib/telegram/bot-client";
@@ -68,7 +68,7 @@ async function offerTracks(ctx: Context, value: string, secret: string, fromId: 
   }
 
   try {
-    const playlist = await readMusicPlaylist(getSupabase());
+    const playlist = await readMusicCatalog(getSupabase());
     const terms = words(input);
     const localMatches = playlist.filter((track) => {
       if (link) return track.yandex_track_id === link.trackId;
@@ -274,8 +274,8 @@ export function registerMusicCommand(bot: Bot<Context>, getSupabase: () => Supab
         return;
       }
 
-      const { data: track, error } = await supabase.from("music_audio_tracks")
-        .select("id, title, artist").eq("id", trackId).eq("in_playlist", true).maybeSingle();
+      const { data: track, error } = await supabase.from("music_catalog_tracks")
+        .select("id, title, artist").eq("id", trackId).maybeSingle();
       if (error) throw error;
       if (!track) {
         await askForTrack(ctx, "Этот трек убрали из фонового плейлиста. Можно прислать файл.");

@@ -52,9 +52,13 @@ it("reads personal and shared Yandex playlists only for a club admin", async () 
 });
 
 it("adds tracks in order, reuses cached audio and can retry a partial import", async () => {
-  const db = fakeSupabase({ music_audio_tracks: [
-    { id: yandexMusicAssetId("22"), in_playlist: false, yandex_track_id: "22", created_at: "2026-10-01" },
-  ] });
+  const playlistId = "00000000-0000-4000-8000-000000000001";
+  const otherPlaylistId = "00000000-0000-4000-8000-000000000002";
+  const db = fakeSupabase({
+    music_playlists: [{ id: playlistId }, { id: otherPlaylistId }],
+    music_audio_tracks: [{ id: yandexMusicAssetId("22"), yandex_track_id: "22" }],
+    music_playlist_tracks: [],
+  });
   const upload = vi.fn(async () => ({ error: null }));
   Object.defineProperty(db.client, "storage", { value: { from: () => ({ upload }) } });
   mocks.createSupabase.mockReturnValue(db.client);
@@ -62,17 +66,20 @@ it("adds tracks in order, reuses cached audio and can retry a partial import", a
     bytes: Buffer.from("ID3example-mp3"),
     track: { id, title: "Трек", artist: null },
   });
-  const batch = { action: "add", trackIds: ["11", "22", "33"] };
+  const batch = { action: "add", trackIds: ["11", "22", "33"], playlistId };
   expect(await (await POST(request(batch))).json()).toEqual({ added: 2, existing: 0, unavailable: 1, failed: 0 });
   expect(mocks.download.mock.calls.map(([id]) => id)).toEqual(["11", "33"]);
-  const first = db.tables.music_audio_tracks.find((row) => row.yandex_track_id === "11")!;
-  const second = db.tables.music_audio_tracks.find((row) => row.yandex_track_id === "22")!;
-  expect(first.in_playlist).toBe(true);
-  expect(second.in_playlist).toBe(true);
-  expect(String(first.created_at) < String(second.created_at)).toBe(true);
+  expect(db.tables.music_playlist_tracks.map((row) => row.track_id)).toEqual([
+    yandexMusicAssetId("11"), yandexMusicAssetId("22"),
+  ]);
 
   expect(await (await POST(request(batch))).json()).toEqual({ added: 0, existing: 2, unavailable: 1, failed: 0 });
+  expect(await (await POST(request({ ...batch, trackIds: ["11"], playlistId: otherPlaylistId }))).json())
+    .toEqual({ added: 1, existing: 0, unavailable: 0, failed: 0 });
   expect(upload).toHaveBeenCalledTimes(1);
-  expect((await updateQueue(request({ action: "remove", id: yandexMusicAssetId("11") }))).status).toBe(200);
-  expect(first.in_playlist).toBe(false);
+  expect((await updateQueue(request({ action: "remove", id: yandexMusicAssetId("11"), playlistId }))).status).toBe(200);
+  expect(db.tables.music_playlist_tracks).toMatchObject([
+    { playlist_id: playlistId, track_id: yandexMusicAssetId("22") },
+    { playlist_id: otherPlaylistId, track_id: yandexMusicAssetId("11") },
+  ]);
 });
