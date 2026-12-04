@@ -150,6 +150,8 @@ async function takeUpDuoInvite(ctx: Context, token: string) {
   }
 }
 
+registerMusicCommand(bot, getAdminSupabase);
+
 bot.on("message", async (ctx) => {
   await upsertClientBotUser(ctx);
   await sendWelcome(ctx);
@@ -260,8 +262,6 @@ async function answerPassRefusal(ctx: Context, answer: PassRefusalAnswer) {
     await ctx.reply("Не получилось записать ответ. Нажмите кнопку ещё раз чуть позже.");
   }
 }
-
-registerMusicCommand(bot, getAdminSupabase);
 
 // Menus from before the mini-app take-over may still be sitting in old chats. Answer
 // the callback so Telegram stops spinning, then point the player at the app.
