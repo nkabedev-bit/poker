@@ -69,6 +69,15 @@ jobs:
           ssh -i ~/.ssh/deploy_key "$TARGET" 'docker exec -i supabase-db psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1' \
             < supabase/migrations/20261202010300_tournament_payment_method.sql
 
+      - name: Configure Yandex Music
+        env:
+          TARGET: deploy@${{ vars.DEPLOY_HOST }}
+          YANDEX_MUSIC_TOKEN: ${{ secrets.YANDEX_MUSIC_TOKEN }}
+        run: |
+          [ -n "$YANDEX_MUSIC_TOKEN" ] || exit 0
+          script=$(python3 -c 'import shlex, sys; print(shlex.quote(sys.stdin.read()))' < deploy/app/set-yandex-music-token.py)
+          printf '%s' "$YANDEX_MUSIC_TOKEN" | ssh -i ~/.ssh/deploy_key "$TARGET" "sudo -n python3 -c $script"
+
       - name: Ship and restart
         env:
           TARGET: deploy@${{ vars.DEPLOY_HOST }}
@@ -93,3 +102,43 @@ jobs:
               sleep 2
             done
             docker logs --tail 50 club-app; exit 1'
+
+      - name: Check an authorized Yandex Music track
+        env:
+          TARGET: deploy@${{ vars.DEPLOY_HOST }}
+          VERIFY_YANDEX_MUSIC: ${{ secrets.YANDEX_MUSIC_TOKEN != '' }}
+        run: |
+          [ "$VERIFY_YANDEX_MUSIC" = true ] || exit 0
+          ssh -i ~/.ssh/deploy_key "$TARGET" 'docker exec -i club-app python3 -' <<'PY'
+          import os, runpy
+          from urllib.parse import urljoin, urlsplit
+
+          import requests
+          from yandex_music import Client
+
+          try:
+              catalog = runpy.run_path("lib/music/yandex-catalog.py")["catalog_request"]
+              track = catalog(Client(os.environ["YANDEX_MUSIC_TOKEN"]), {"operation": "audio", "trackId": "38633712"})
+              if not track:
+                  raise ValueError("No full MP3")
+              url = track["url"]
+              for _ in range(4):
+                  host = urlsplit(url)
+                  if host.scheme != "https" or not host.hostname or not host.hostname.endswith((".yandex.net", ".yandex.ru")):
+                      raise ValueError("Unexpected audio host")
+                  with requests.get(url, stream=True, allow_redirects=False, timeout=8) as response:
+                      if response.is_redirect:
+                          url = urljoin(url, response.headers["Location"])
+                          continue
+                      if response.status_code != 200:
+                          raise ValueError("Audio response failed")
+                      header = response.raw.read(12)
+                      if not (header.startswith(b"ID3") or (len(header) > 2 and header[0] == 255 and header[1] & 224 == 224)):
+                          raise ValueError("Unexpected audio response")
+                      break
+              else:
+                  raise ValueError("Too many redirects")
+          except Exception as error:
+              raise SystemExit(f"Yandex Music playback check failed: {type(error).__name__}")
+          print("Yandex Music full MP3 verified from the club server")
+          PY

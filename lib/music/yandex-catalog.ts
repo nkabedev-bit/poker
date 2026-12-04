@@ -10,6 +10,7 @@ const catalogTrack = z.object({
   artist: z.string().max(300).nullable(),
 });
 const catalogAudio = catalogTrack.extend({ url: z.url() }).nullable();
+const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 
 type CatalogRequest = { operation: "search"; query: string } | { operation: "lookup" | "audio"; trackId: string };
 
@@ -46,17 +47,27 @@ export async function searchYandexCatalog(input: { query: string } | { trackId: 
 export async function downloadYandexTrack(trackId: string) {
   const track = catalogAudio.parse(await requestCatalog({ operation: "audio", trackId }));
   if (!track) return null;
+  if (track.id !== trackId) throw new Error("Unexpected Yandex Music track");
 
-  const url = new URL(track.url);
-  if (track.id !== trackId || url.protocol !== "https:" || url.port || url.username || url.password
-    || !/\.yandex\.(net|ru)$/.test(url.hostname)) throw new Error("Unexpected Yandex Music download");
+  let url = new URL(track.url);
+  const signal = AbortSignal.timeout(20_000);
+  for (let redirects = 0; ; redirects++) {
+    if (url.protocol !== "https:" || url.port || url.username || url.password
+      || !/\.yandex\.(net|ru)$/.test(url.hostname)) throw new Error("Unexpected Yandex Music download");
+    const response = await fetch(url, { cache: "no-store", redirect: "manual", signal })
+      .catch(() => { throw new Error("Yandex Music download failed"); });
+    if (response.status === 200) {
+      const bytes = await readMusicBytes(response);
+      return { track: { id: track.id, title: track.title, artist: track.artist }, bytes };
+    }
 
-  const response = await fetch(url, {
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(20_000),
-  }).catch(() => { throw new Error("Yandex Music download failed"); });
-  if (response.status !== 200) throw new Error(`Yandex Music download returned ${response.status}`);
-  const bytes = await readMusicBytes(response);
-  return { track: { id: track.id, title: track.title, artist: track.artist }, bytes };
+    await response.body?.cancel();
+    const location = response.headers.get("location");
+    if (!location || !redirectStatuses.has(response.status) || redirects === 3) {
+      throw new Error(`Yandex Music download returned ${response.status}`);
+    }
+    const destination = URL.parse(location, url);
+    if (!destination) throw new Error("Unexpected Yandex Music download redirect");
+    url = destination;
+  }
 }
