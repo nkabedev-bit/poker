@@ -15,6 +15,28 @@ export type MusicTrack = {
 
 export class MusicFileError extends Error {}
 
+export async function readMusicBytes(response: Response) {
+  if (!response.body) throw new Error("Missing audio response body");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxMusicBytes) {
+        await reader.cancel();
+        throw new MusicFileError("Файл должен быть до 20 МБ.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, size);
+}
+
 export function readMusicFormat(bytes: Buffer, name: string) {
   if (bytes.length < 12 || bytes.length > maxMusicBytes) {
     throw new MusicFileError("Загрузите аудиофайл размером до 20 МБ.");

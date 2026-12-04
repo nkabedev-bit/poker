@@ -33,10 +33,18 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
+COPY lib/music/requirements.txt /tmp/music-requirements.txt
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-venv \
+    && python3 -m venv /opt/music-python \
+    && /opt/music-python/bin/pip install --no-cache-dir -r /tmp/music-requirements.txt \
+    && rm -rf /var/lib/apt/lists/* /tmp/music-requirements.txt
+ENV PATH="/opt/music-python/bin:${PATH}"
 COPY --from=builder --chown=node:node /app/public ./public
 RUN mkdir .next && chown node:node .next
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+COPY lib/music/yandex-catalog.py ./lib/music/yandex-catalog.py
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

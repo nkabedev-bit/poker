@@ -5,6 +5,12 @@ import { fakeSupabase } from "../debts/fake-supabase";
 
 const jobs = vi.hoisted(() => [] as Array<() => Promise<void>>);
 vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => jobs.push(task) }));
+const catalog = vi.hoisted(() => ({ search: vi.fn(), download: vi.fn() }));
+vi.mock("@/lib/music/yandex-catalog", () => ({
+  hasYandexMusicToken: () => Boolean(process.env.YANDEX_MUSIC_TOKEN),
+  searchYandexCatalog: catalog.search,
+  downloadYandexTrack: catalog.download,
+}));
 
 const { registerMusicCommand } = await import("@/lib/client-bot/music-command");
 const tracks = [
@@ -56,14 +62,15 @@ function setup() {
     };
     return bot.handleUpdate(update);
   }
-  function click(id: number, data: string, messageId = 50) {
-    return bot.handleUpdate({
+  async function click(id: number, data: string, messageId = 50) {
+    await bot.handleUpdate({
       update_id: ++sequence,
       callback_query: {
         id: "callback-" + sequence, chat_instance: "test", from: user(id), data,
         message: botMessage(id, messageId, "Какой трек поставить?"),
       },
     });
+    for (const job of jobs.splice(0)) await job();
   }
   function lastReply() {
     return calls.filter(({ method }) => method === "sendMessage").at(-1)?.payload;
@@ -91,7 +98,10 @@ describe("Telegram /music", () => {
   beforeEach(() => {
     vi.stubEnv("CLIENT_TELEGRAM_WEBHOOK_SECRET", "test-webhook-secret");
     vi.stubEnv("CLIENT_TELEGRAM_BOT_TOKEN", "test-bot-token");
+    vi.stubEnv("YANDEX_MUSIC_TOKEN", "");
     vi.stubGlobal("fetch", vi.fn(async () => new Response(Uint8Array.from([73, 68, 51, ...Array(17).fill(0)]))));
+    catalog.search.mockReset();
+    catalog.download.mockReset();
     jobs.length = 0;
   });
 
@@ -141,6 +151,50 @@ describe("Telegram /music", () => {
     expect(asset).toMatchObject({ in_playlist: false, artist: "Игрок" });
     expect(db.tables.music_track_prizes[0]).toMatchObject({ audio_track_id: asset?.id, account_id: "club-" + tester });
     expect(lastReply()?.text).toContain("в очередь клуба");
+  });
+
+  it("downloads a confirmed Yandex result once and reuses it for later orders", async () => {
+    vi.stubEnv("YANDEX_MUSIC_TOKEN", "test-music-token");
+    const track = { id: "98765", title: "Зелёные волны", artist: "Zivert" };
+    const bytes = Buffer.concat([Buffer.from("ID3"), Buffer.alloc(17)]);
+    catalog.search.mockResolvedValue([track]);
+    catalog.download.mockResolvedValue({ track, bytes });
+    const { db, send, click, choices, lastReply, upload } = setup();
+    await send(testers[0], "/music Zivert Зелёные волны");
+    expect(catalog.search).toHaveBeenLastCalledWith({ query: "Zivert Зелёные волны" });
+    expect(lastReply()?.text).toContain("Zivert — Зелёные волны");
+    expect(catalog.download).not.toHaveBeenCalled();
+
+    const [choice] = choices();
+    expect(Buffer.byteLength(choice)).toBeLessThanOrEqual(64);
+    await click(testers[1], choice);
+    expect(catalog.download).not.toHaveBeenCalled();
+    await click(testers[0], choice);
+    await click(testers[0], choice);
+    expect(db.tables.music_track_prizes).toHaveLength(1);
+    expect(catalog.download).toHaveBeenCalledExactlyOnceWith(track.id);
+    const asset = db.tables.music_audio_tracks.find((row) => row.yandex_track_id === track.id);
+    expect(asset).toMatchObject({ title: track.title, artist: track.artist, in_playlist: false });
+    expect(db.tables.music_track_prizes[0]).toMatchObject({ audio_track_id: asset?.id });
+
+    await send(testers[1], "/music https://music.yandex.ru/album/42/track/98765");
+    expect(catalog.search).toHaveBeenLastCalledWith({ trackId: track.id });
+    await click(testers[1], choices()[0]);
+    expect(db.tables.music_track_prizes).toHaveLength(2);
+    expect(catalog.download).toHaveBeenCalledTimes(1);
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a file upload when the Yandex result has no full MP3", async () => {
+    vi.stubEnv("YANDEX_MUSIC_TOKEN", "test-music-token");
+    catalog.search.mockResolvedValue([{ id: "456", title: "Трек", artist: null }]);
+    catalog.download.mockResolvedValue(null);
+    const { db, send, click, choices, lastReply, upload } = setup();
+    await send(testers[0], "/music https://music.yandex.ru/track/456");
+    await click(testers[0], choices()[0]);
+    expect(lastReply()?.text).toContain("Пришлите аудиофайл");
+    expect(db.tables.music_track_prizes).toHaveLength(0);
+    expect(upload).not.toHaveBeenCalled();
   });
 
   it("ignores unsolicited titles and rejects unauthorized or forwarded choices", async () => {

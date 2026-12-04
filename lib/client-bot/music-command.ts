@@ -5,7 +5,8 @@ import { after } from "next/server";
 import { InlineKeyboard, type Bot, type Context } from "grammy";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { safeAnswerCallbackQuery, safeEditMessageText } from "@/lib/client-bot/callback-query";
-import { maxMusicBytes, MusicFileError, readMusicPlaylist, saveMusicAudio, type MusicTrack } from "@/lib/music/audio";
+import { maxMusicBytes, MusicFileError, readMusicBytes, readMusicPlaylist, saveMusicAudio, type MusicTrack } from "@/lib/music/audio";
+import { downloadYandexTrack, hasYandexMusicToken, searchYandexCatalog } from "@/lib/music/yandex-catalog";
 import { parseYandexTrackUrl } from "@/lib/music/yandex-tracks";
 import { telegramApiRoot } from "@/lib/telegram/bot-client";
 
@@ -27,16 +28,20 @@ function signTrack(testerId: number, trackId: string, secret: string) {
 }
 
 function readSelection(input: string, testerId: number, secret: string) {
-  const match = /^music:([a-f0-9-]{36}):([\w-]{12})$/.exec(input);
+  const match = /^music:([a-f0-9-]{36}|y:\d{1,20}):([\w-]{12})$/.exec(input);
   if (!match) return null;
   const [, trackId, signature] = match;
   const expected = signTrack(testerId, trackId, secret);
   return timingSafeEqual(Buffer.from(signature), Buffer.from(expected)) ? trackId : null;
 }
 
-function submissionId(chatId: number, messageId: number, kind: "catalog" | "file") {
-  const digest = createHash("sha256").update(`telegram:music:${kind}:${chatId}:${messageId}`).digest("hex");
+function musicId(key: string) {
+  const digest = createHash("sha256").update(key).digest("hex");
   return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
+}
+
+function submissionId(chatId: number, messageId: number, kind: "catalog" | "file") {
+  return musicId(`telegram:music:${kind}:${chatId}:${messageId}`);
 }
 
 function askForTrack(ctx: Context, message?: string) {
@@ -70,14 +75,33 @@ async function offerTracks(ctx: Context, value: string, secret: string, fromId: 
   try {
     const playlist = await readMusicPlaylist(getSupabase());
     const terms = words(input);
-    const matches = playlist.filter((track) => {
+    const localMatches = playlist.filter((track) => {
       if (link) return track.yandex_track_id === link.trackId;
       const name = words(trackName(track)).join(" ");
       return terms.length > 0 && terms.every((term) => name.includes(term));
     }).slice(0, 5);
+    const matches = localMatches.map((track) => ({ id: track.id, artist: track.artist, title: track.title }));
+    const searchCatalog = hasYandexMusicToken() && (link ? matches.length === 0 : matches.length < 5);
+    if (searchCatalog) {
+      try {
+        const catalog = await searchYandexCatalog(link ? { trackId: link.trackId } : { query: input });
+        const seen = new Set(localMatches.map((track) => track.yandex_track_id));
+        for (const track of catalog) {
+          if (matches.length === 5) break;
+          if (seen.has(track.id)) continue;
+          seen.add(track.id);
+          matches.push({ ...track, id: `y:${track.id}` });
+        }
+      } catch (error) {
+        if (matches.length === 0) throw error;
+        console.error("Yandex Music search failed", error);
+      }
+    }
 
     if (matches.length === 0) {
-      await askForTrack(ctx, "В плейлисте клуба нет аудиофайла этого трека. Его можно прислать файлом.");
+      await askForTrack(ctx, searchCatalog
+        ? "Трек не найден. Можно прислать ссылку на него или аудиофайл."
+        : "В плейлисте клуба нет аудиофайла этого трека. Его можно прислать файлом.");
       return;
     }
 
@@ -123,26 +147,47 @@ async function downloadMusic(filePath: string) {
     redirect: "error",
     signal: AbortSignal.timeout(20_000),
   }).catch(() => { throw new Error("Telegram file download failed"); });
-  if (!response.ok || !response.body) throw new Error(`Telegram file download returned ${response.status}`);
+  if (!response.ok) throw new Error(`Telegram file download returned ${response.status}`);
+  return readMusicBytes(response);
+}
 
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
+async function queueYandexTrack(ctx: Context, getSupabase: () => SupabaseClient, trackId: string, id: string, telegramId: number) {
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maxMusicBytes) {
-        await reader.cancel();
-        throw new MusicFileError("Файл должен быть до 20 МБ.");
-      }
-      chunks.push(value);
+    const supabase = getSupabase();
+    const userId = await accountId(supabase, telegramId);
+    if (!userId) {
+      await ctx.reply("Сначала откройте профиль клуба через /start.");
+      return;
     }
-  } finally {
-    reader.releaseLock();
+    const existing = await supabase.from("music_track_prizes").select("id")
+      .eq("submission_id", id).maybeSingle();
+    if (existing.error) throw existing.error;
+    if (!existing.data) {
+      const audioId = musicId(`yandex:music:${trackId}`);
+      const saved = await supabase.from("music_audio_tracks")
+        .select("id, title, artist").eq("id", audioId).maybeSingle();
+      if (saved.error) throw saved.error;
+      let track = saved.data as Pick<MusicTrack, "id" | "title" | "artist"> | null;
+      if (!track) {
+        const download = await downloadYandexTrack(trackId);
+        if (!download) {
+          await askForTrack(ctx, "Яндекс не отдаёт полную версию этого трека. Пришлите аудиофайл.");
+          return;
+        }
+        track = { id: audioId, title: download.track.title, artist: download.track.artist };
+        await saveMusicAudio(supabase, {
+          ...track, artist: track.artist ?? undefined, bytes: download.bytes,
+          name: `${trackId}.mp3`, inPlaylist: false, yandexTrackId: trackId,
+        });
+      }
+      await enqueueTrack(supabase, { id, userId, track });
+    }
+    await safeEditMessageText(ctx, confirmationText, { inline_keyboard: [] });
+  } catch (error) {
+    console.error("Could not queue Yandex Music track", error);
+    await askForTrack(ctx, error instanceof MusicFileError ? error.message
+      : "Не удалось получить аудио из Яндекса. Можно прислать файл или выбрать другой трек.");
   }
-  return Buffer.concat(chunks, size);
 }
 
 export function registerMusicCommand(bot: Bot<Context>, getSupabase: () => SupabaseClient) {
@@ -219,9 +264,16 @@ export function registerMusicCommand(bot: Bot<Context>, getSupabase: () => Supab
     }
 
     await safeAnswerCallbackQuery(ctx);
+    const id = submissionId(ctx.chat.id, ctx.callbackQuery.message.message_id, "catalog");
+    const telegramId = ctx.from.id;
+    if (trackId.startsWith("y:")) {
+      after(() => queueYandexTrack(ctx, getSupabase, trackId.slice(2), id, telegramId));
+      return;
+    }
+
     try {
       const supabase = getSupabase();
-      const userId = await accountId(supabase, ctx.from.id);
+      const userId = await accountId(supabase, telegramId);
       if (!userId) {
         await ctx.reply("Сначала откройте профиль клуба через /start.");
         return;
@@ -235,7 +287,7 @@ export function registerMusicCommand(bot: Bot<Context>, getSupabase: () => Supab
         return;
       }
 
-      await enqueueTrack(supabase, { id: submissionId(ctx.chat.id, ctx.callbackQuery.message.message_id, "catalog"), userId, track });
+      await enqueueTrack(supabase, { id, userId, track });
       await safeEditMessageText(ctx, confirmationText, { inline_keyboard: [] });
     } catch (error) {
       console.error("Could not queue Telegram music request", error);
