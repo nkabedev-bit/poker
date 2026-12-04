@@ -1,11 +1,11 @@
 import "server-only";
 
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { InlineKeyboard, type Bot, type Context } from "grammy";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { safeAnswerCallbackQuery, safeEditMessageText } from "@/lib/client-bot/callback-query";
-import { maxMusicBytes, MusicFileError, readMusicBytes, readMusicPlaylist, saveMusicAudio, type MusicTrack } from "@/lib/music/audio";
+import { maxMusicBytes, MusicFileError, musicId, readMusicBytes, readMusicPlaylist, saveMusicAudio, yandexMusicAssetId, type MusicTrack } from "@/lib/music/audio";
 import { downloadYandexTrack, hasYandexMusicToken, searchYandexCatalog } from "@/lib/music/yandex-catalog";
 import { parseYandexTrackUrl } from "@/lib/music/yandex-tracks";
 import { telegramApiRoot } from "@/lib/telegram/bot-client";
@@ -33,11 +33,6 @@ function readSelection(input: string, testerId: number, secret: string) {
   const [, trackId, signature] = match;
   const expected = signTrack(testerId, trackId, secret);
   return timingSafeEqual(Buffer.from(signature), Buffer.from(expected)) ? trackId : null;
-}
-
-function musicId(key: string) {
-  const digest = createHash("sha256").update(key).digest("hex");
-  return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
 }
 
 function submissionId(chatId: number, messageId: number, kind: "catalog" | "file") {
@@ -163,7 +158,7 @@ async function queueYandexTrack(ctx: Context, getSupabase: () => SupabaseClient,
       .eq("submission_id", id).maybeSingle();
     if (existing.error) throw existing.error;
     if (!existing.data) {
-      const audioId = musicId(`yandex:music:${trackId}`);
+      const audioId = yandexMusicAssetId(trackId);
       const saved = await supabase.from("music_audio_tracks")
         .select("id, title, artist").eq("id", audioId).maybeSingle();
       if (saved.error) throw saved.error;

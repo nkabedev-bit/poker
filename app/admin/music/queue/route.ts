@@ -10,7 +10,7 @@ const commandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("ping"), deviceId: z.uuid() }),
   z.object({ action: z.literal("stop"), deviceId: z.uuid() }),
   z.object({ action: z.literal("skip"), id: z.uuid() }),
-  z.object({ action: z.literal("remove"), id: z.uuid() }),
+  z.object({ action: z.literal("remove"), id: z.guid() }),
 ]);
 
 function errorResponse(error: string, status: number) {

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAllPages } from "@/lib/supabase/read-all-pages";
 
@@ -14,6 +15,15 @@ export type MusicTrack = {
 };
 
 export class MusicFileError extends Error {}
+
+export function musicId(key: string) {
+  const digest = createHash("sha256").update(key).digest("hex");
+  return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
+}
+
+export function yandexMusicAssetId(trackId: string) {
+  return musicId(`yandex:music:${trackId}`);
+}
 
 export async function readMusicBytes(response: Response) {
   if (!response.body) throw new Error("Missing audio response body");

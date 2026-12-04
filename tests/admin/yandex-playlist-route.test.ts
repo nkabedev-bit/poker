@@ -1,0 +1,78 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { fakeSupabase } from "../debts/fake-supabase";
+
+const mocks = vi.hoisted(() => ({
+  hasSession: vi.fn(),
+  hasToken: vi.fn(),
+  readPlaylist: vi.fn(),
+  download: vi.fn(),
+  createSupabase: vi.fn(),
+}));
+vi.mock("@/lib/music/admin-session", () => ({ hasMusicAdminSession: mocks.hasSession }));
+vi.mock("@/lib/music/yandex-catalog", () => ({
+  hasYandexMusicToken: mocks.hasToken,
+  readYandexPlaylist: mocks.readPlaylist,
+  downloadYandexTrack: mocks.download,
+}));
+vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: mocks.createSupabase }));
+
+const { POST } = await import("@/app/api/admin/music/yandex-playlist/route");
+const { POST: updateQueue } = await import("@/app/admin/music/queue/route");
+const { yandexMusicAssetId } = await import("@/lib/music/audio");
+
+function request(input: object, site = "same-origin") {
+  return new Request("https://pokerptz.ru/api/admin/music/yandex-playlist", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Sec-Fetch-Site": site },
+    body: JSON.stringify(input),
+  });
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.hasSession.mockResolvedValue(true);
+  mocks.hasToken.mockReturnValue(true);
+});
+
+it("reads personal and shared Yandex playlists only for a club admin", async () => {
+  const playlist = { title: "Музыка клуба", trackIds: ["11", "22"] };
+  mocks.readPlaylist.mockResolvedValue(playlist);
+  const shared = { action: "read", url: "https://music.yandex.ru/playlists/lk.12345-abcde?utm_source=share" };
+  expect(await (await POST(request(shared))).json()).toEqual(playlist);
+  expect(mocks.readPlaylist).toHaveBeenLastCalledWith({ uuid: "lk.12345-abcde" });
+
+  const personal = { action: "read", url: "https://music.yandex.ru/users/test-owner/playlists/1033" };
+  expect((await POST(request(personal))).status).toBe(200);
+  expect(mocks.readPlaylist).toHaveBeenLastCalledWith({ owner: "test-owner", kind: "1033" });
+  expect((await POST(request({ ...personal, url: "https://music.yandex.ru/track/1" }))).status).toBe(400);
+  expect((await POST(request(shared, "cross-site"))).status).toBe(403);
+  mocks.hasSession.mockResolvedValue(false);
+  expect((await POST(request(shared))).status).toBe(401);
+  expect(mocks.readPlaylist).toHaveBeenCalledTimes(2);
+});
+
+it("adds tracks in order, reuses cached audio and can retry a partial import", async () => {
+  const db = fakeSupabase({ music_audio_tracks: [
+    { id: yandexMusicAssetId("22"), in_playlist: false, yandex_track_id: "22", created_at: "2026-10-01" },
+  ] });
+  const upload = vi.fn(async () => ({ error: null }));
+  Object.defineProperty(db.client, "storage", { value: { from: () => ({ upload }) } });
+  mocks.createSupabase.mockReturnValue(db.client);
+  mocks.download.mockImplementation(async (id: string) => id === "33" ? null : {
+    bytes: Buffer.from("ID3example-mp3"),
+    track: { id, title: "Трек", artist: null },
+  });
+  const batch = { action: "add", trackIds: ["11", "22", "33"] };
+  expect(await (await POST(request(batch))).json()).toEqual({ added: 2, existing: 0, unavailable: 1, failed: 0 });
+  expect(mocks.download.mock.calls.map(([id]) => id)).toEqual(["11", "33"]);
+  const first = db.tables.music_audio_tracks.find((row) => row.yandex_track_id === "11")!;
+  const second = db.tables.music_audio_tracks.find((row) => row.yandex_track_id === "22")!;
+  expect(first.in_playlist).toBe(true);
+  expect(second.in_playlist).toBe(true);
+  expect(String(first.created_at) < String(second.created_at)).toBe(true);
+
+  expect(await (await POST(request(batch))).json()).toEqual({ added: 0, existing: 2, unavailable: 1, failed: 0 });
+  expect(upload).toHaveBeenCalledTimes(1);
+  expect((await updateQueue(request({ action: "remove", id: yandexMusicAssetId("11") }))).status).toBe(200);
+  expect(first.in_playlist).toBe(false);
+});

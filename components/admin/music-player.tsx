@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { yandexPlaylistBatchSize } from "@/lib/music/yandex-tracks";
 
 type Track = { id: string; title: string; artist: string | null };
 type NowPlaying = Track & { requestId: string | null; token: string };
 type QueueEntry = { id: string; title: string | null; artist: string | null; nickname: string | null; playable: boolean; url: string | null };
 type Library = { playlist: Track[]; queue: QueueEntry[] };
 type Feedback = { text: string; error?: boolean };
+type PlaylistImportResult = { added: number; existing: number; unavailable: number; failed: number };
 
 const endpoint = "/admin/music/queue";
+const playlistEndpoint = "/api/admin/music/yandex-playlist";
 const emptyLibrary: Library = { playlist: [], queue: [] };
 
 class MusicRequestError extends Error {
@@ -17,12 +20,15 @@ class MusicRequestError extends Error {
   }
 }
 
-async function send<T>(input: Record<string, string | boolean | null>, keepalive = false) {
-  const response = await fetch(endpoint, {
+async function send<T>(
+  input: Record<string, string | string[] | boolean | null>,
+  options: { endpoint?: string; keepalive?: boolean } = {},
+) {
+  const response = await fetch(options.endpoint ?? endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
-    keepalive,
+    keepalive: options.keepalive,
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || response.redirected) {
@@ -42,6 +48,8 @@ export function MusicPlayer() {
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importNotice, setImportNotice] = useState<Feedback | null>(null);
   const [fileCount, setFileCount] = useState(0);
   const audio = useRef<HTMLAudioElement>(null);
   const device = useRef<string | null>(null);
@@ -84,7 +92,7 @@ export function MusicPlayer() {
     }, 10_000);
     const leave = () => {
       const deviceId = device.current;
-      if (deviceId) void send({ action: "stop", deviceId }, true).catch(() => {});
+      if (deviceId) void send({ action: "stop", deviceId }, { keepalive: true }).catch(() => {});
     };
     window.addEventListener("pagehide", leave);
     window.addEventListener("focus", refresh);
@@ -162,7 +170,7 @@ export function MusicPlayer() {
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (uploading) return;
+    if (uploading || importing) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const files = data.getAll("files").filter((file): file is File => file instanceof File && file.size > 0);
@@ -196,6 +204,54 @@ export function MusicPlayer() {
     if (count === files.length) setNotice({ text: `Загружено треков: ${count}.` });
     setUploading(false);
     void refresh();
+  }
+
+  async function importPlaylist(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (importing || uploading) return;
+    const url = String(new FormData(event.currentTarget).get("playlistUrl") ?? "").trim();
+    if (!url) return;
+
+    setImporting(true);
+    setImportNotice({ text: "Открываю плейлист в Яндекс Музыке…" });
+    const counts: PlaylistImportResult = { added: 0, existing: 0, unavailable: 0, failed: 0 };
+    const options = { endpoint: playlistEndpoint };
+    try {
+      const { title, trackIds } = await send<{ title: string; trackIds: string[] }>({ action: "read", url }, options);
+      if (!trackIds.length) {
+        setImportNotice({ text: `Плейлист «${title}» пуст.` });
+        return;
+      }
+
+      for (let offset = 0; offset < trackIds.length; offset += yandexPlaylistBatchSize) {
+        setImportNotice({ text: `«${title}» — обработано ${offset} из ${trackIds.length}. Оставьте страницу открытой.` });
+        const batch = await send<PlaylistImportResult>({
+          action: "add",
+          trackIds: trackIds.slice(offset, offset + yandexPlaylistBatchSize),
+        }, options);
+        counts.added += batch.added;
+        counts.existing += batch.existing;
+        counts.unavailable += batch.unavailable;
+        counts.failed += batch.failed;
+        if (offset === 0 && batch.added) void refresh();
+      }
+
+      setImportNotice({
+        text: [
+          `«${title}» — добавлено ${counts.added} из ${trackIds.length}.`,
+          counts.existing ? `Уже были в плейлисте — ${counts.existing}.` : "",
+          counts.unavailable ? `Недоступно в Яндексе — ${counts.unavailable}.` : "",
+          counts.failed ? `Ошибок загрузки — ${counts.failed}. Повторите импорт по той же ссылке.` : "",
+        ].filter(Boolean).join(" "),
+        error: counts.failed > 0,
+      });
+    } catch (error) {
+      const message = error instanceof MusicRequestError ? error.message : "Импорт прервался. Повторите его по той же ссылке.";
+      setImportNotice({ text: `${message}${counts.added ? ` Уже добавлено ${counts.added}.` : ""}`, error: true });
+    } finally {
+      setImporting(false);
+      void refresh();
+    }
   }
 
   async function updateList(action: "skip" | "remove", id: string) {
@@ -259,10 +315,22 @@ export function MusicPlayer() {
 
       <section className="poker-panel form-stack" aria-labelledby="music-playlist">
         <h2 className="text-lg font-bold" id="music-playlist">Фоновый плейлист</h2>
+        <form className="form-stack" onSubmit={importPlaylist}>
+          <label>
+            Ссылка на плейлист Яндекс Музыки
+            <input disabled={importing || uploading} maxLength={2048} name="playlistUrl" placeholder="https://music.yandex.ru/playlists/…" required type="url" />
+          </label>
+          <div className="button-row">
+            <button className="gold-outline-button" disabled={importing || uploading} type="submit">
+              {importing ? "Импорт плейлиста…" : "Импортировать из Яндекс Музыки"}
+            </button>
+          </div>
+          {importNotice && <p className={importNotice.error ? "form-error" : "muted"} role={importNotice.error ? "alert" : "status"}>{importNotice.text}</p>}
+        </form>
         <form className="form-stack" onSubmit={upload}>
           <label>
             Аудиофайлы MP3 или M4A, до 20 МБ каждый
-            <input accept=".mp3,.m4a,audio/mpeg,audio/mp4" disabled={uploading} multiple name="files" onChange={(event) => setFileCount(event.target.files?.length ?? 0)} required type="file" />
+            <input accept=".mp3,.m4a,audio/mpeg,audio/mp4" disabled={uploading || importing} multiple name="files" onChange={(event) => setFileCount(event.target.files?.length ?? 0)} required type="file" />
           </label>
           {fileCount === 1 && (
             <>
@@ -270,7 +338,7 @@ export function MusicPlayer() {
               <label>Ссылка на этот трек в Яндекс Музыке <input disabled={uploading} maxLength={2048} name="yandexUrl" placeholder="Необязательно, для заказа через /music" type="url" /></label>
             </>
           )}
-          <div className="button-row"><button className="gold-outline-button" disabled={uploading || fileCount === 0} type="submit">{uploading ? "Загрузка…" : "Добавить в плейлист"}</button></div>
+          <div className="button-row"><button className="gold-outline-button" disabled={uploading || importing || fileCount === 0} type="submit">{uploading ? "Загрузка…" : "Добавить в плейлист"}</button></div>
         </form>
 
         {library.playlist.length > 0 ? (

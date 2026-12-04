@@ -4,6 +4,7 @@ import sys
 from urllib.parse import urlsplit
 
 from yandex_music import Client
+from yandex_music.exceptions import NotFoundError
 
 
 def describe(track):
@@ -16,6 +17,22 @@ def playable(track):
 
 
 def catalog_request(client, request):
+    if request["operation"] == "playlist":
+        reference = request["reference"]
+        try:
+            playlist = (
+                client.playlist(reference["uuid"], timeout=8)
+                if "uuid" in reference
+                else client.users_playlists(reference["kind"], reference["owner"], timeout=8)
+            )
+        except NotFoundError:
+            return None
+        if not playlist:
+            return None
+        ids = (str(entry.id) for entry in playlist.tracks or [])
+        track_ids = list(dict.fromkeys(id_ for id_ in ids if id_.isascii() and id_.isdecimal() and len(id_) <= 20))
+        return {"title": (playlist.title or "Плейлист Яндекс Музыки")[:300], "trackIds": track_ids}
+
     if "query" in request:
         search = client.search(request["query"], type_="track", timeout=4)
         tracks = search.tracks.results if search and search.tracks else []
