@@ -160,6 +160,33 @@ const TICKET_TITLES: Record<HeldTicket, string> = {
   regular: "Обычный",
 };
 
+const CANCELLATION_COPY = {
+  signup: {
+    action: "Отменить запись",
+    description: "Ваше место освободится. Если решите сыграть, нужно будет записаться заново.",
+    keep: "Оставить запись",
+    title: "Отменить запись?",
+  },
+  waitlist: {
+    action: "Выйти из листа ожидания",
+    description: "Вы покинете очередь и перестанете получать уведомления о свободном месте.",
+    keep: "Остаться в очереди",
+    title: "Выйти из листа ожидания?",
+  },
+  offer: {
+    action: "Отказаться от места",
+    description: "Место больше не будет за вами закреплено, и вы покинете очередь.",
+    keep: "Оставить место",
+    title: "Отказаться от места?",
+  },
+  reserved: {
+    action: "Не смогу прийти",
+    description: "Клуб освободит отложенный для вас билет.",
+    keep: "Оставить билет",
+    title: "Отказаться от отложенного билета?",
+  },
+};
+
 function seatsLabel(left: number | null) {
   if (left === null) return "Места есть";
   return left > 0 ? `Осталось ${left}` : "Мест нет";
@@ -219,6 +246,7 @@ export default function ClientEventPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [answering, setAnswering] = useState(false);
+  const cancellationDialog = useRef<HTMLDialogElement>(null);
   // The moment right after a seat is taken: the stamp thuds onto the ticket and the
   // suits go up. Only then — a page opened on an old sign-up shows the stamp at rest.
   const [celebrating, setCelebrating] = useState(false);
@@ -713,6 +741,26 @@ export default function ClientEventPage() {
   // Nothing to sign up with: the screen says why instead of offering a choice of tickets.
   const signupClosed = Boolean(event.lateEntryStage) && !stillAhead;
   const signupGated = Boolean(seasonTopBlock) || signupNotOpen || signupClosed;
+  const canCancel = !signupBan && (event.signedUp
+    ? !event.cancellationClosed
+    : Boolean(event.reservedTicket || event.waitlisted));
+  const cancellation = event.signedUp
+    ? CANCELLATION_COPY.signup
+    : event.reservedTicket
+      ? CANCELLATION_COPY.reserved
+      : !signupClosed && queuedTicket && event.waitlistOfferExpiresAt
+        ? CANCELLATION_COPY.offer
+        : CANCELLATION_COPY.waitlist;
+  const cancelButton = canCancel ? (
+    <GhostButton
+      aria-haspopup="dialog"
+      disabled={submitting}
+      type="button"
+      onClick={() => cancellationDialog.current?.showModal()}
+    >
+      {cancellation.action}
+    </GhostButton>
+  ) : null;
   const featureLines = event.featuresText
     .split("\n")
     .map((line) => line.trim())
@@ -1254,9 +1302,7 @@ export default function ClientEventPage() {
                 {/* Sat down at a table, or out already: the seat is being played in. */}
                 {event.cancellationClosed ? null : (
                   <>
-                    <GhostButton disabled={submitting} onClick={() => void toggleSignup(false)}>
-                      Отменить запись
-                    </GhostButton>
+                    {cancelButton}
                     <p className="px-2 text-center text-[12px] text-club-faint">
                       {needsPartner
                         ? "Напарник не сможет прийти. Билет 1+1 остался за вами — позовите другого."
@@ -1270,11 +1316,7 @@ export default function ClientEventPage() {
             ) : signupClosed ? (
               <>
                 <InfoNote>Поздняя регистрация закрыта.</InfoNote>
-                {event.reservedTicket || event.waitlisted ? (
-                  <GhostButton disabled={submitting} onClick={() => void toggleSignup(false)}>
-                    {event.reservedTicket ? "Не смогу прийти" : "Выйти из листа ожидания"}
-                  </GhostButton>
-                ) : null}
+                {cancelButton}
               </>
             ) : event.reservedTicket ? (
               // The club promised this seat to somebody who asked ahead; all that is left is
@@ -1296,9 +1338,7 @@ export default function ClientEventPage() {
                 >
                   {reservedPartnerMissing ? "Укажите напарника" : "Подтвердить участие"}
                 </PrimaryButton>
-                <GhostButton disabled={submitting} onClick={() => void toggleSignup(false)}>
-                  Не смогу прийти
-                </GhostButton>
+                {cancelButton}
               </>
             ) : queuedTicket && event.waitlistOfferExpiresAt ? (
               // The queue reached them and the place is held for nobody else until the half
@@ -1315,9 +1355,7 @@ export default function ClientEventPage() {
                 >
                   {queuedPartnerMissing ? "Укажите напарника" : `Записаться · ${TICKET_TITLES[queuedTicket]}`}
                 </PrimaryButton>
-                <GhostButton disabled={submitting} onClick={() => void toggleSignup(false)}>
-                  Отказаться от места
-                </GhostButton>
+                {cancelButton}
               </>
             ) : event.waitlisted ? (
               <>
@@ -1328,9 +1366,7 @@ export default function ClientEventPage() {
                     Когда дойдёт до вас, сообщим и полчаса будем держать место за вами.
                   </span>
                 </div>
-                <GhostButton disabled={submitting} onClick={() => void toggleSignup(false)}>
-                  Выйти из листа ожидания
-                </GhostButton>
+                {cancelButton}
               </>
             ) : event.seatGivenAway ? (
               // They did not come and the desk gave their place to somebody waiting. Saying
@@ -1421,6 +1457,48 @@ export default function ClientEventPage() {
           </div>
         </div>
       </div>
+      {canCancel ? (
+        <dialog
+          key={eventId}
+          ref={cancellationDialog}
+          aria-describedby="signup-cancellation-description"
+          aria-labelledby="signup-cancellation-title"
+          aria-modal="true"
+          className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-[420px] animate-none! overflow-y-auto rounded-[24px] border border-club-line bg-club-surface p-0 text-club-text shadow-2xl backdrop:bg-black/70"
+          role="alertdialog"
+          onClick={(click) => {
+            if (click.target === click.currentTarget) click.currentTarget.close();
+          }}
+        >
+          <div className="flex flex-col gap-3 p-5 sm:p-6">
+            <h2 className="font-display text-[22px] font-semibold" id="signup-cancellation-title">
+              {cancellation.title}
+            </h2>
+            <p className="text-[14px] leading-relaxed text-club-muted" id="signup-cancellation-description">
+              {cancellation.description}
+            </p>
+            <div className="mt-2 flex flex-col gap-2">
+              <GhostButton
+                className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-club-gold"
+                type="button"
+                onClick={() => cancellationDialog.current?.close()}
+              >
+                {cancellation.keep}
+              </GhostButton>
+              <PrimaryButton
+                className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-club-gold"
+                type="button"
+                onClick={() => {
+                  cancellationDialog.current?.close();
+                  void toggleSignup(false);
+                }}
+              >
+                {cancellation.action}
+              </PrimaryButton>
+            </div>
+          </div>
+        </dialog>
+      ) : null}
     </div>
   );
 }
