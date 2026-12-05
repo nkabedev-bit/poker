@@ -105,6 +105,8 @@ export function resolveMedalKey(settings: {
   tournamentFormat?: string | null;
   tournamentPreset?: string | null;
 }): MedalKey | null {
+  if (settings.tournamentFormat === "shotout") return null;
+
   const preset = settings.tournamentPreset?.trim();
   if (preset) return isMedalKey(preset) ? preset : null;
 

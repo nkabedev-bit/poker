@@ -161,6 +161,7 @@ export function SettingsForm({
   const [tournamentFormat, setTournamentFormat] = useState<TournamentFormat>(
     settings.tournamentFormat ?? "regular",
   );
+  const isShotout = tournamentFormat === "shotout";
   const [maxAddons, setMaxAddons] = useState(settings.maxAddons);
   const [bountyMode, setBountyMode] = useState<BountyMode>(
     settings.isBounty ? settings.bountyType : "off",
@@ -310,8 +311,29 @@ export function SettingsForm({
             <option value="phoenix">PHOENIX</option>
             <option value="deepstack">DEEP STACK</option>
             <option value="freeroll">FREEROLL</option>
+            <option value="shotout">Shotout</option>
           </select>
         </label>
+        {isShotout && (
+          <>
+            <label>
+              Блайнды финала Shotout
+              <select name="shotoutFinalTemplate" defaultValue={settings.shotoutFinal?.templateId ?? ""} required>
+                <option value="" disabled>Выберите шаблон</option>
+                {extras.blindTemplates.map((template) => (
+                  <option key={template.id} value={template.id}>{template.name}</option>
+                ))}
+              </select>
+              {extras.blindTemplates.length === 0 && (
+                <span className="field-help">Сохраните шаблон на странице «Блайнды».</span>
+              )}
+            </label>
+            <label>
+              Стек на игрока в финале
+              <input name="shotoutFinalStack" type="number" min={1} max={2147483647} defaultValue={settings.shotoutFinal?.stack} required />
+            </label>
+          </>
+        )}
         <label>
           🎯 Баунти
           <select
@@ -330,7 +352,12 @@ export function SettingsForm({
         </label>
         <label>
           Количество столов
-          <input name="tablesCount" type="number" min={1} defaultValue={settings.tablesCount} />
+          {isShotout ? (
+            <select name="tablesCount" defaultValue={settings.tablesCount === 3 ? 3 : 4}>
+              <option value={3}>3</option>
+              <option value={4}>4</option>
+            </select>
+          ) : <input name="tablesCount" type="number" min={1} defaultValue={settings.tablesCount} />}
         </label>
         <label>
           Формат стола

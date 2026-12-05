@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   }
 
   const extras = await loadTournamentExtras(t.id, auth.supabase);
-  if (!extras.settings.addonEnabled) {
+  if (!extras.settings.addonEnabled || extras.shotoutFinalStartedAt) {
     return NextResponse.json({ error: "Addons disabled" }, { status: 400 });
   }
 

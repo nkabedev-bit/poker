@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   hasPublicEnv: vi.fn(),
   loadPublicStateVersion: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock("@/lib/env", () => ({ hasPublicEnv: mocks.hasPublicEnv }));
 vi.mock("@/lib/public-state", () => ({ loadPublicStateVersion: mocks.loadPublicStateVersion }));
-vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({}) }));
+vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock("next/server", () => ({
   NextResponse: {
     json: (body: unknown, init?: ResponseInit) => Response.json(body, init),
@@ -25,6 +26,7 @@ describe("GET /api/public-state/[token]/pulse", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.hasPublicEnv.mockReturnValue(true);
+    mocks.rpc.mockResolvedValue({ data: false, error: null });
   });
 
   it("answers with the screen's fingerprint, never from a cache", async () => {
@@ -36,6 +38,7 @@ describe("GET /api/public-state/[token]/pulse", () => {
     expect(await response.json()).toEqual({ version: "a|b|c|3:d" });
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(mocks.loadPublicStateVersion).toHaveBeenCalledWith(expect.anything(), "token-1");
+    expect(mocks.rpc).toHaveBeenCalledWith("start_shotout_final", { p_public_token: "token-1" });
   });
 
   it("answers 404 for a screen that does not exist", async () => {

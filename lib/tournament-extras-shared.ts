@@ -141,6 +141,8 @@ export function mergeTournamentExtras(value: unknown): TournamentExtras {
       ? input.raffleHistory.filter(isRaffle)
       : [],
     tableMerge: readTableMerge(input.tableMerge),
+    shotoutFinalStartedAt: typeof input.shotoutFinalStartedAt === "string" ? input.shotoutFinalStartedAt : null,
+    shotoutFinalChipBank: typeof input.shotoutFinalChipBank === "number" ? input.shotoutFinalChipBank : null,
     chipCount: readChipCount(input.chipCount),
     // Only ever the last few: the screen announces what it has not announced yet, and
     // an evening's worth of them would ride along in every copy of the extras.

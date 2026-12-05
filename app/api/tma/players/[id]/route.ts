@@ -102,6 +102,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   const id = (await params).id;
   const extras = await loadTournamentExtras(t.id, auth.supabase);
+  const shotout = extras.settings.tournamentFormat === "shotout";
 
   if (action === "restore_player") {
     const player = extras.players.find((item) => item.id === id);
@@ -115,6 +116,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const reentryMode = getRestoreReentryMode(body.reentry);
     if (!reentryMode) {
       return NextResponse.json({ error: "Unknown reentry mode" }, { status: 400 });
+    }
+    if (extras.shotoutFinalStartedAt && (player.shotoutTablePlace !== 1 || reentryMode !== "none")) {
+      return NextResponse.json({ error: "Первый этап и ре-энтри Shotout уже завершены" }, { status: 409 });
     }
 
     // Refuse an impossible re-entry before anything is rolled back, so a rejected
@@ -197,7 +201,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     const isProgressiveBounty = extras.settings.bountyType === "progressive";
-    const { data: updatedPlayers, error: rpcError } = await auth.supabase.rpc("cancel_player_elimination", {
+    const { data: updatedPlayers, error: rpcError } = await auth.supabase.rpc(shotout ? "cancel_shotout_elimination" : "cancel_player_elimination", {
       p_tournament_id: t.id,
       p_eliminated_id: id,
       p_finish_place: typedLog.finish_place,
@@ -210,6 +214,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       p_victim_progressive: getProgressiveKnockoutsBefore(typedLog),
     });
 
+    if (rpcError && shotout) {
+      await auth.supabase.from("bounty_log").update({ cancelled: false }).eq("id", typedLog.id);
+      if (rpcError.code === "PT409") return NextResponse.json({ error: rpcError.message }, { status: 409 });
+    }
     if (rpcError) throw rpcError;
 
     const playersList = updatedPlayers as TournamentPlayer[];
@@ -236,7 +244,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         const mysteryPoints = Number(typedLog.mystery_bounty_points ?? 0) || 0;
 
         const { data: rpcResult, error: recordError } = await auth.supabase.rpc(
-          "record_player_elimination",
+          shotout ? "record_shotout_elimination" : "record_player_elimination",
           {
             p_tournament_id: t.id,
             p_eliminated_id: id,
@@ -480,7 +488,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   }
 
-  if (!extras.settings.addonEnabled) {
+  if (!extras.settings.addonEnabled || extras.shotoutFinalStartedAt) {
     return NextResponse.json({ error: "Addons disabled" }, { status: 400 });
   }
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { hasPublicEnv } from "@/lib/env";
 import { loadPublicStateVersion } from "@/lib/public-state";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { tryStartShotoutFinal } from "@/lib/tma/shotout";
 
 /**
  * Whether anything on a screen has changed, as one short fingerprint.
@@ -22,7 +23,9 @@ export async function GET(
   }
 
   try {
-    const version = await loadPublicStateVersion(createSupabaseAdminClient(), token);
+    const supabase = createSupabaseAdminClient();
+    await tryStartShotoutFinal(supabase, { publicToken: token });
+    const version = await loadPublicStateVersion(supabase, token);
 
     if (!version) {
       return NextResponse.json({ error: "Public screen not found" }, { status: 404 });

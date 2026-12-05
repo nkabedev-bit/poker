@@ -47,6 +47,9 @@ async function breakTableUp(
   if (!context) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
   const { settings } = context.extras;
+  if (settings.tournamentFormat === "shotout") {
+    return NextResponse.json({ error: "В Shotout админ может пересадить игрока вручную. Столы играют до своего победителя." }, { status: 409 });
+  }
   const tablesCount = Math.max(1, Number(settings.tablesCount ?? 1));
   const plan = planTableBreak({
     formats: readTableFormats(settings.maxPlayersPerTable, context.extras.tableFormats, tablesCount),

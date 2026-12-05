@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { join } from "path";
 import { z } from "zod";
-import { saveDemoExtras, saveDemoTournamentSettings } from "@/lib/demo-overrides";
+import { loadDemoPublicState, saveDemoExtras, saveDemoTournamentSettings } from "@/lib/demo-overrides";
 import { parseLogoDataUrl, prepareLogoImage, type LogoUploadPayload } from "@/lib/admin/logo-upload";
 import { hasPublicEnv } from "@/lib/env";
 import { findPresetPtsTemplates } from "@/lib/pts-rating";
@@ -13,8 +13,10 @@ import { broadcastPublicState } from "@/lib/realtime/broadcast";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadTournamentExtras } from "@/lib/tournament-extras";
 import { MAX_ADDON_CHIPS } from "@/lib/timer/addons";
+import { templateLevelsWithAntes } from "@/lib/timer/ante";
 import { blindAlertSounds } from "@/lib/timer/blind-alert";
-import type { TournamentExtras, TournamentPresetName } from "@/lib/timer/types";
+import { isTournamentUnderway } from "@/lib/timer/calculate";
+import type { TimerStatus, TournamentExtras, TournamentPresetName } from "@/lib/timer/types";
 import { extname } from "path";
 
 const SOUND_STORAGE_BUCKET = "tournament-sounds";
@@ -52,7 +54,9 @@ const settingsSchema = z.object({
   reentryEnabled: z.enum(["yes", "no"]).default("no"),
   startingStack: z.coerce.number().int().positive(),
   tablesCount: z.coerce.number().int().positive(),
-  tournamentFormat: z.enum(["regular", "phoenix", "deepstack", "freeroll"]).default("regular"),
+  tournamentFormat: z.enum(["regular", "phoenix", "deepstack", "freeroll", "shotout"]).default("regular"),
+  shotoutFinalStack: z.coerce.number().int().positive().max(2147483647).optional(),
+  shotoutFinalTemplate: z.string().min(1).optional(),
   tournamentPreset: z
     .enum(["phoenix", "deepstack", "bounty", "progressive", "mystery", "freeroll", "lastchance"])
     .or(z.literal(""))
@@ -61,7 +65,35 @@ const settingsSchema = z.object({
   registrationMinutes: z.coerce.number().int().min(0).max(1440),
   blindAlertSeconds: z.coerce.number().int().min(1).max(300).default(10),
   blindAlertSound: z.enum(blindAlertSounds).default("standard"),
-}).refine((settings) => !settings.addonEnabled || settings.addonChips !== undefined);
+}).refine((settings) => !settings.addonEnabled || settings.addonChips !== undefined)
+  .refine((settings) => settings.tournamentFormat !== "shotout" || (
+    [3, 4].includes(settings.tablesCount) && settings.shotoutFinalStack && settings.shotoutFinalTemplate
+  ));
+
+function readShotoutSettings(settings: z.output<typeof settingsSchema>, extras: TournamentExtras) {
+  if (settings.tournamentFormat !== "shotout") return {};
+
+  const template = extras.blindTemplates.find(({ id }) => id === settings.shotoutFinalTemplate);
+  if (!template || template.levels[0]?.isBreak !== false || !settings.shotoutFinalStack) {
+    redirect("/admin/settings?error=shotout_template");
+  }
+
+  return {
+    shotoutFinal: {
+      stack: settings.shotoutFinalStack,
+      templateId: template.id,
+      levels: templateLevelsWithAntes(template),
+    },
+  };
+}
+
+function changesShotoutSetup(settings: z.output<typeof settingsSchema>, extras: TournamentExtras) {
+  const saved = extras.settings;
+  if (settings.tournamentFormat !== "shotout" && saved.tournamentFormat !== "shotout") return false;
+
+  return settings.tournamentFormat !== saved.tournamentFormat || settings.tablesCount !== saved.tablesCount ||
+    settings.shotoutFinalStack !== saved.shotoutFinal?.stack || settings.shotoutFinalTemplate !== saved.shotoutFinal?.templateId;
+}
 
 type SoundUpload = {
   bytes: Buffer;
@@ -160,6 +192,8 @@ export async function updateTournamentSettings(formData: FormData) {
     startingStack: formData.get("startingStack"),
     tablesCount: formData.get("tablesCount"),
     tournamentFormat: formData.get("tournamentFormat") ?? "regular",
+    shotoutFinalStack: formData.get("shotoutFinalStack") ?? undefined,
+    shotoutFinalTemplate: formData.get("shotoutFinalTemplate") ?? undefined,
     tournamentPreset: formData.get("tournamentPreset") ?? "",
     registrationMinutes: formData.get("registrationMinutes"),
     blindAlertSeconds: formData.get("blindAlertSeconds"),
@@ -175,6 +209,11 @@ export async function updateTournamentSettings(formData: FormData) {
   };
 
   if (!hasPublicEnv()) {
+    const { extras: existingExtras, timerState } = await loadDemoPublicState();
+    if (changesShotoutSetup(parsed.data, existingExtras) && isTournamentUnderway(timerState.status)) {
+      redirect("/admin/settings?error=shotout_running");
+    }
+    const shotoutSettings = readShotoutSettings(parsed.data, existingExtras);
     let logoUrl = parsed.data.logoUrl || null;
     let customSoundUrl: string | null = null;
     let customSoundName: string | null = null;
@@ -206,16 +245,13 @@ export async function updateTournamentSettings(formData: FormData) {
       registrationMinutes: parsed.data.registrationMinutes,
     });
 
-    // We need the old extras to avoid overwriting existing custom sounds if not uploaded new
-    const oldExtras = (await import("@/lib/demo-overrides")).loadDemoPublicState().then(res => res.extras);
-    const existingExtras = await oldExtras;
-
     const finalSoundUrl = customSoundUrl || existingExtras.settings.blindAlertCustomSoundUrl;
     const finalSoundName = customSoundName || existingExtras.settings.blindAlertCustomSoundName;
 
     await saveDemoExtras({
       settings: {
         ...addonSettings,
+        ...shotoutSettings,
         addonMinutes: parsed.data.addonMinutes,
         addonPrice: parsed.data.addonPrice,
         buyIn: parsed.data.buyIn,
@@ -257,6 +293,14 @@ export async function updateTournamentSettings(formData: FormData) {
   if (!tournament) {
     redirect("/admin/settings?error=no_tournament");
   }
+
+  const existingExtras = await loadTournamentExtras(tournament.id, supabase);
+  if (changesShotoutSetup(parsed.data, existingExtras)) {
+    const { data: timer, error } = await supabase.from("timer_state").select("status").eq("tournament_id", tournament.id).single();
+    if (error) throw error;
+    if (isTournamentUnderway(timer.status as TimerStatus)) redirect("/admin/settings?error=shotout_running");
+  }
+  const shotoutSettings = readShotoutSettings(parsed.data, existingExtras);
 
   let logoUrl = parsed.data.logoUrl || null;
   const logo = await getLogoUpload(formData);
@@ -312,7 +356,6 @@ export async function updateTournamentSettings(formData: FormData) {
     })
     .eq("id", tournament.id);
 
-  const existingExtras = await loadTournamentExtras(tournament.id, supabase);
   const finalSoundUrl = customSoundUrl || existingExtras.settings.blindAlertCustomSoundUrl;
   const finalSoundName = customSoundName || existingExtras.settings.blindAlertCustomSoundName;
 
@@ -320,6 +363,7 @@ export async function updateTournamentSettings(formData: FormData) {
     p_tournament_id: tournament.id,
     p_settings: {
       ...addonSettings,
+      ...shotoutSettings,
       addonMinutes: parsed.data.addonMinutes,
       addonPrice: parsed.data.addonPrice,
       buyIn: parsed.data.buyIn,

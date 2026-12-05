@@ -21,7 +21,7 @@ export type BountyType = "standard" | "mystery" | "dealer" | "wanted" | "progres
 // addons, 3 regular re-entries. Both disable the double (x2) re-entry option. FREEROLL
 // plays like a regular tournament and only differs in money: the entry ticket is free,
 // so nothing is charged for it in the finance sheet.
-export type TournamentFormat = "regular" | "phoenix" | "deepstack" | "freeroll";
+export type TournamentFormat = "regular" | "phoenix" | "deepstack" | "freeroll" | "shotout";
 
 // The seven tournaments the club runs. Picking one prefills the settings below, and the
 // choice is kept: it names the tournament type, which is what decides the medal its
@@ -113,6 +113,10 @@ export type TournamentPlayer = {
   progressiveKnockouts?: number;
   status: "active" | "eliminated";
   finishPlace: number | null;
+  shotoutExitOrder?: number;
+  shotoutTable?: number;
+  shotoutTablePlace?: number;
+  shotoutOpeningBountyChips?: number;
   registrationNumber?: number | null;
   /**
    * Numbers this player was called by earlier tonight, kept so that a number handed back
@@ -216,6 +220,8 @@ export type TournamentExtras = {
   raffle: Raffle | null;
   /** Set while the room is being reseated, so every screen says so and the clock waits. */
   tableMerge: TableMerge | null;
+  shotoutFinalStartedAt?: string | null;
+  shotoutFinalChipBank?: number | null;
   /** The stacks counted on a break, table by table; written by save_table_chip_count. */
   chipCount?: ChipCount | null;
   /**
@@ -270,6 +276,11 @@ export type TournamentExtras = {
     sheetsSessionStartedAt: string | null;
     statsCountedAt: string | null;
     tablesCount: number;
+    shotoutFinal?: {
+      stack: number;
+      templateId: string;
+      levels: BlindTemplateLevel[];
+    } | null;
     tournamentPreset: TournamentPresetName | null;
     tournamentFormat: TournamentFormat;
   };
@@ -289,6 +300,7 @@ export type TournamentExtras = {
       bountyPoints: number;
       bountyType: BountyType;
       pointsGuarantee: number;
+      shotoutTables?: number;
       sessionStartedAt: string | null;
     };
   };

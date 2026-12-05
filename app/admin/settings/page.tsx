@@ -11,8 +11,9 @@ import { loadAdminState } from "@/lib/admin-state";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const state = await loadAdminState();
+  const { error } = await searchParams;
 
   if (!state) {
     return <div className="poker-panel">Турнир не найден.</div>;
@@ -20,6 +21,12 @@ export default async function SettingsPage() {
 
   return (
     <div className="settings-stack">
+      {error === "shotout_template" && (
+        <p role="alert" className="poker-panel">Выберите шаблон финала, который начинается с игрового уровня.</p>
+      )}
+      {error === "shotout_running" && (
+        <p role="alert" className="poker-panel">Формат Shotout, число столов, блайнды и стек финала задаются до старта турнира.</p>
+      )}
       <SettingsForm
         action={updateTournamentSettings}
         extras={state.extras}

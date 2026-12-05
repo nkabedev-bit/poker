@@ -25,6 +25,7 @@ export function getFinishTournamentExtrasPatch(
     // A reseating left open at the finish would greet the next tournament on its screens.
     tableMerge: null,
     chipCount: null,
+    ...(extras?.settings.tournamentFormat === "shotout" ? { shotoutFinalStartedAt: null, shotoutFinalChipBank: null } : {}),
     // The last knockouts of the evening belong to it; the next game announces its own.
     knockouts: [],
     // Chairs brought to a table tonight are not tomorrow's: the next game starts from the

@@ -24,6 +24,8 @@ import { calculateItp, countItpPlayers } from "@/lib/itp";
 import { DEALER_KNOCKOUT_POINTS, getProgressiveHeadPoints, WANTED_KNOCKOUT_POINTS } from "@/lib/pts-rating";
 import { resolveReentryEligibility } from "@/lib/tma/reentry-eligibility";
 import { loadTimerContext } from "@/lib/tma/timer-context";
+import { tryStartShotoutFinal } from "@/lib/tma/shotout";
+import { getShotoutScoring } from "@/lib/timer/shotout";
 import { adjustFreeEntries } from "@/lib/free-entries/adjust";
 import { offerPassForNextSignup } from "@/lib/free-entries/pass-offer";
 import { finalizeTournamentPasses } from "@/lib/free-entries/winner-pass";
@@ -249,7 +251,8 @@ export async function POST(request: Request) {
       ? Number(killersWithBountyChips.reduce((total, killer) => total + killer.mysteryPoints, 0).toFixed(2))
       : mysteryBountyPoints;
 
-    const { data: rpcResult, error: rpcError } = await auth.supabase.rpc("record_player_elimination", {
+    const shotout = extras.settings.tournamentFormat === "shotout";
+    const { data: rpcResult, error: rpcError } = await auth.supabase.rpc(shotout ? "record_shotout_elimination" : "record_player_elimination", {
       p_tournament_id: t.id,
       p_eliminated_id: eliminated_id,
       p_killers: killersWithBountyChips,
@@ -261,6 +264,7 @@ export async function POST(request: Request) {
       p_progressive: isProgressiveBounty,
     });
 
+    if (rpcError?.code === "PT409") return NextResponse.json({ error: rpcError.message }, { status: 409 });
     if (rpcError) throw rpcError;
 
     const { players: updatedPlayers, finishPlace, tournamentFinished } = rpcResult as {
@@ -387,6 +391,10 @@ export async function POST(request: Request) {
       reentry_double: reentryDouble,
     });
 
+    if (shotout && !extras.shotoutFinalStartedAt && await tryStartShotoutFinal(auth.supabase, { tournamentId: t.id })) {
+      await broadcastPublicState(t.public_token);
+    }
+
     // Tell the hall. After the response: the admin at the door is tapping through a
     // queue of players, and the screen's announcement must not make them wait for it.
     after(async () => {
@@ -398,7 +406,7 @@ export async function POST(request: Request) {
             : { data: null, error: null },
         ]);
         if (eventError) console.error("Failed to read the points bubble's late registration stage", eventError);
-        const pointsBubblePlaces = eventError ? null : getPointsBubblePlaces({
+        const pointsBubblePlaces = shotout || eventError ? null : getPointsBubblePlaces({
           blindLevels,
           extras: { players: updatedPlayers, settings: extras.settings },
           finishPlace,
@@ -409,7 +417,9 @@ export async function POST(request: Request) {
           timerState,
         });
         const placePoints = finishPlace && !usesReentry
-          ? calculateItp(extras.settings.pointsGuarantee, countItpPlayers(updatedPlayers)).placePoints[finishPlace - 1]
+          ? (shotout
+            ? getShotoutScoring(updatedPlayers, extras.settings.pointsGuarantee, extras.settings.tablesCount).pointsByPlace.get(finishPlace)
+            : calculateItp(extras.settings.pointsGuarantee, countItpPlayers(updatedPlayers)).placePoints[finishPlace - 1])
           : undefined;
         const banner = buildKnockoutBanner({
           findAvatar: (player) => avatars.find(player).url,

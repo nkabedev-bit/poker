@@ -110,6 +110,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const typedLog = log as BountyLog;
     const extras = await loadTournamentExtras(t.id, auth.supabase);
+    const shotout = extras.settings.tournamentFormat === "shotout";
+    if (extras.shotoutFinalStartedAt && extras.players.find((player) => player.id === typedLog.eliminated_id)?.shotoutTablePlace !== 1) {
+      return NextResponse.json({ error: "Первый этап Shotout уже завершён" }, { status: 409 });
+    }
     const isProgressiveBounty = extras.settings.bountyType === "progressive";
     const body = await request.json().catch(() => ({}));
 
@@ -119,7 +123,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await revokeMysteryPasses(auth.supabase, typedLog, extras.players);
     }
 
-    const { data: updatedPlayersResult, error: rpcError } = await auth.supabase.rpc("cancel_player_elimination", {
+    const { data: updatedPlayersResult, error: rpcError } = await auth.supabase.rpc(shotout ? "cancel_shotout_elimination" : "cancel_player_elimination", {
       p_tournament_id: t.id,
       p_eliminated_id: typedLog.eliminated_id,
       p_finish_place: typedLog.finish_place,
@@ -132,6 +136,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       p_victim_progressive: getProgressiveKnockoutsBefore(typedLog),
     });
 
+    if (rpcError?.code === "PT409") return NextResponse.json({ error: rpcError.message }, { status: 409 });
     if (rpcError) throw rpcError;
 
     const updatedPlayers = updatedPlayersResult as TournamentPlayer[];

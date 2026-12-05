@@ -100,7 +100,9 @@ export async function saveTournamentResults({
     title,
     tournament_id: tournamentId,
   }));
-  const finalTableSize = getFinalTableSize(extras.settings.maxPlayersPerTable);
+  const finalTableSize = extras.settings.tournamentFormat === "shotout"
+    ? extras.settings.tablesCount
+    : getFinalTableSize(extras.settings.maxPlayersPerTable);
   const optionalColumns = {
     // How deep a finish made the final table that evening: 9 at 9 max, 10 at 10 max.
     final_table_size: () => finalTableSize,

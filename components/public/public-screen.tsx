@@ -34,6 +34,7 @@ import { BlindsTable } from "@/components/public/blinds-table";
 import { ChipCountBreak } from "@/components/public/chip-count-break";
 import { RaffleStrip } from "@/components/public/raffle-strip";
 import { RegistrationPointsOverlay } from "@/components/public/registration-points-overlay";
+import { isShotoutFinalAnnouncementVisible } from "@/lib/timer/shotout";
 import { isRegistrationAnnouncementVisible } from "@/lib/timer/registration-announcement";
 import { KnockoutOverlay } from "@/components/public/knockout-overlay";
 import { ModeRulesScreen } from "@/components/public/mode-rules-screen";
@@ -849,6 +850,7 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
   const totalChips = getPublicChipBankTotal(state);
   const averageStack = getPublicAverageStack(totalChips, activePlayers.length);
   const registrationAnnouncementVisible = isRegistrationAnnouncementVisible(state, now);
+  const shotoutFinalVisible = isShotoutFinalAnnouncementVisible(state, now);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -993,7 +995,9 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
           ) : null}
           <div>
             <h1>{state.tournament.name}</h1>
-            <p>🏆 ПОКЕРНЫЙ ТУРНИР</p>
+            <p>{state.extras.settings.tournamentFormat === "shotout"
+              ? `Shotout · ${state.extras.shotoutFinalStartedAt ? "Финальный стол" : "Первый этап"}`
+              : "🏆 ПОКЕРНЫЙ ТУРНИР"}</p>
           </div>
         </div>
         <div className="public-center-title">
@@ -1154,8 +1158,10 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
       ) : null}
       {/* Last, and so on top of everything: a player going out is the newest thing that
           has happened in the room, and it holds the board for five seconds. */}
-      <KnockoutOverlay banners={state.extras.knockouts} suspended={registrationAnnouncementVisible} />
-      {registrationAnnouncementVisible && <RegistrationPointsOverlay extras={state.extras} />}
+      <KnockoutOverlay banners={state.extras.knockouts} suspended={registrationAnnouncementVisible || shotoutFinalVisible} />
+      {(registrationAnnouncementVisible || shotoutFinalVisible) && (
+        <RegistrationPointsOverlay extras={state.extras} shotoutFinal={shotoutFinalVisible} />
+      )}
     </main>
   );
 }

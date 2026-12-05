@@ -24,12 +24,11 @@ export function countItpPlayers(players: readonly TournamentPlayer[]) {
   return getItpParticipants(players).length;
 }
 
-export function calculateItp(guarantee: number, playerCount: number) {
+export function calculateItp(guarantee: number, playerCount: number, scoringPlaces = Math.floor(playerCount / 2)) {
   const baseline = BigInt(GUARANTEE_FIELD_SIZE);
   const integerFund = (BigInt(guarantee) * BigInt(Math.max(GUARANTEE_FIELD_SIZE, playerCount)) +
     baseline / BigInt(2)) / baseline;
   const fund = Number(integerFund);
-  const scoringPlaces = Math.floor(playerCount / 2);
   if (scoringPlaces === 0) return { fund, placePoints: [] };
 
   // Keep the podium weights and interpolate the remaining places on the baseline

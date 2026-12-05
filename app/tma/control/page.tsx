@@ -22,6 +22,7 @@ export default function TMAControlPage() {
   const [state, setState] = useState<{
     /** The tables somebody is playing at, for the desk to choose one to break. */
     activeTables?: ActiveTable[];
+    shotoutStage?: "qualifying" | "final";
     raffle: Raffle | null;
     raffleHistory?: Raffle[];
     tableMerge: TableMerge | null;
@@ -242,7 +243,11 @@ export default function TMAControlPage() {
 
       {/* Offered while there is a game to stop — and always while the room is being
           reseated, so the announcement can be taken back off the screens. */}
-      {tournamentActive || merging ? (
+      {state.shotoutStage ? (
+        <p className="tma-hint tma-hint--pad">
+          {state.shotoutStage === "final" ? "Shotout · Финальный стол" : "Shotout · Первый этап. Каждый стол играет до одного победителя."}
+        </p>
+      ) : tournamentActive || merging ? (
         <>
           <SectionLabel
             meta={state.activeTables?.length ? `играют ${state.activeTables.length} стол.` : undefined}

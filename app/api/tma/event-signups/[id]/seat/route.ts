@@ -58,6 +58,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const signupStatus = String((signup as { status?: unknown }).status ?? "");
 
   const extras = await loadTournamentExtras(t.id, auth.supabase);
+  if (extras.shotoutFinalStartedAt) {
+    return NextResponse.json({ error: "Поздняя регистрация закрыта: идёт финал Shotout" }, { status: 409 });
+  }
   const tablesCount = Math.max(1, Number(extras.settings.tablesCount ?? 1));
   if (!Number.isInteger(tableNumber) || tableNumber < 1 || tableNumber > tablesCount) {
     return NextResponse.json({ error: "Выберите номер стола" }, { status: 400 });

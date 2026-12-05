@@ -55,6 +55,32 @@ describe("re-entry settings UI", () => {
     expect(screen.getByLabelText<HTMLInputElement>(/кол-во ре-энтри/i).value).toBe("1");
   });
 
+  it("submits the number of tables, final blind template and final stack for Shotout", () => {
+    const { container } = render(
+      <SettingsForm
+        action={vi.fn()}
+        extras={mergeTournamentExtras({
+          blindTemplates: [{ id: "shotout-final", levels: [blindLevel], name: "Финал" }],
+        })}
+        publicUrl="/screen/demo"
+        tournament={tournament}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Формат турнира"), { target: { value: "shotout" } });
+    const tables = screen.getByLabelText<HTMLSelectElement>("Количество столов");
+    expect(Array.from(tables.options, ({ value }) => value)).toEqual(["3", "4"]);
+    fireEvent.change(tables, { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText(/блайнды финала shotout/i), { target: { value: "shotout-final" } });
+    fireEvent.change(screen.getByLabelText("Стек на игрока в финале"), { target: { value: "50000" } });
+
+    const formData = new FormData(container.querySelector("form")!);
+    expect(formData.get("tournamentFormat")).toBe("shotout");
+    expect(formData.get("tablesCount")).toBe("4");
+    expect(formData.get("shotoutFinalTemplate")).toBe("shotout-final");
+    expect(formData.get("shotoutFinalStack")).toBe("50000");
+  });
+
   it("autofills every field when the PHOENIX preset is picked", () => {
     render(
       <SettingsForm

@@ -28,6 +28,7 @@ type PlayersResponse = {
   doubleReentryAvailable?: boolean;
   reentryEnabled?: boolean;
   tablesCount?: number;
+  shotout?: boolean;
 };
 
 // The prize deck the dealer reads off the card, in the order the questions are asked.
@@ -69,6 +70,7 @@ export default function TMAEliminationsPage() {
   const [maxReentries, setMaxReentries] = useState(1);
   const [ptsBountyPoints, setPtsBountyPoints] = useState(0);
   const [tablesCount, setTablesCount] = useState(1);
+  const [shotout, setShotout] = useState(false);
   const [tableFilter, setTableFilter] = useState("");
   const [step, setStep] = useState<0 | 1 | 2 | 3 | 4>(0);
   
@@ -102,6 +104,7 @@ export default function TMAEliminationsPage() {
     setDoubleReentryAvailable(Boolean(data.doubleReentryAvailable));
     setReentryEnabled(Boolean(data.reentryEnabled));
     setTablesCount(Math.max(1, Number(data.tablesCount ?? 1)));
+    setShotout(Boolean(data.shotout));
     setPlayers(data.players || []);
   }, []);
 
@@ -536,18 +539,19 @@ export default function TMAEliminationsPage() {
 
         {tables.map((tableNumber) => {
           const atTable = listed.filter((player) => (Number(player.table) || 0) === tableNumber);
+          const waiting = shotout && activePlayers.filter((player) => Number(player.table) === tableNumber).length === 1;
 
           return (
             <div key={tableNumber} className="tma-card tma-card--flush">
               <div className="tma-card__head">
                 <span>{tableNumber ? `Стол ${tableNumber}` : "Без стола"}</span>
-                <span className="tma-card__head-meta">{atTable.length} игр.</span>
+                <span className="tma-card__head-meta">{waiting ? "Остался один игрок" : `${atTable.length} игр.`}</span>
               </div>
               {atTable.map((p) => (
                 <button
                   key={p.id}
                   className="tma-row"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || waiting || (shotout && !tableNumber)}
                   type="button"
                   onClick={() => {
                     if (!isSubmitting) startElimination(p);
@@ -612,7 +616,7 @@ export default function TMAEliminationsPage() {
       .filter(
         (p) =>
           p.id !== eliminatedPlayer?.id &&
-          (!selectedTableNumber || p.table === eliminatedPlayer?.table) &&
+          (!(shotout || selectedTableNumber) || p.table === eliminatedPlayer?.table) &&
           p.name.toLowerCase().includes(search.toLowerCase()),
       )
       // Whoever knocked the player out sat at the same table, so its players come first.

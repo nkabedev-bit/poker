@@ -69,6 +69,13 @@ jobs:
           ssh -i ~/.ssh/deploy_key "$TARGET" 'docker exec -i supabase-db psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1' \
             < supabase/migrations/20261202010300_tournament_payment_method.sql
 
+      - name: Apply Shotout migration
+        env:
+          TARGET: deploy@${{ vars.DEPLOY_HOST }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "$TARGET" 'docker exec -i supabase-db psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -f -' \
+            < supabase/migrations/20261205000100_shotout.sql
+
       - name: Configure Yandex Music
         env:
           TARGET: deploy@${{ vars.DEPLOY_HOST }}

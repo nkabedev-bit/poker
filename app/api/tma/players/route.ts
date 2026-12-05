@@ -68,7 +68,7 @@ export async function GET(request: Request) {
   }));
 
   const now = new Date();
-  const reentryAvailable = extras.settings.reentryEnabled
+  const reentryAvailable = extras.settings.reentryEnabled && !extras.shotoutFinalStartedAt
     ? isReentryAvailable(timerState, blindLevels, now)
     : false;
   const currentLevel =
@@ -84,7 +84,7 @@ export async function GET(request: Request) {
     isBounty: extras.settings.isBounty,
     bountyType: extras.settings.bountyType ?? "standard",
     addonChips: readAddonChips(extras.settings.addonChips),
-    addonEnabled: extras.settings.addonEnabled,
+    addonEnabled: extras.settings.addonEnabled && !extras.shotoutFinalStartedAt,
     maxAddons: extras.settings.maxAddons,
     maxReentries: extras.settings.maxReentries,
     players: extras.players || [],
@@ -98,6 +98,7 @@ export async function GET(request: Request) {
       extras.settings.tablesCount,
     ),
     tablesCount: extras.settings.tablesCount,
+    ...(extras.settings.tournamentFormat === "shotout" ? { shotout: true } : {}),
     reentryAvailable,
     doubleReentryAvailable,
     reentryEnabled: extras.settings.reentryEnabled,
@@ -125,6 +126,9 @@ export async function POST(request: Request) {
   if (!name) return NextResponse.json({ error: "Name is required" }, { status: 400 });
 
   const extras = await loadTournamentExtras(t.id, auth.supabase);
+  if (extras.shotoutFinalStartedAt) {
+    return NextResponse.json({ error: "Поздняя регистрация закрыта: идёт финал Shotout" }, { status: 409 });
+  }
 
   // A chair the desk named when it typed the player in. Nothing above this point knows
   // the room, so the table and the seat are checked against it here.

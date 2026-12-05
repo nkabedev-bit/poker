@@ -7,6 +7,7 @@ import type {
 import { calculateItp, countItpPlayers } from "@/lib/itp";
 import { REGISTRATION_NUMBERS_PER_EVENING } from "@/lib/player-registration-number";
 import { isTournamentPresetName } from "@/lib/timer/tournament-presets";
+import { getShotoutScoring } from "@/lib/timer/shotout";
 
 /** Size of the saved PTS place templates. Live ITP standings can be longer. */
 export const PTS_PLACE_COUNT = 40;
@@ -61,6 +62,7 @@ export type PtsBountyTemplate = {
 export type PtsSettings = Pick<TournamentExtras["pts"], "bountyPoints" | "placePoints"> & {
   bountyType?: TournamentExtras["settings"]["bountyType"];
   pointsGuarantee?: number;
+  shotoutTables?: number;
 };
 
 export function getTournamentPtsSettings({ settings, pts }: Pick<TournamentExtras, "settings" | "pts">) {
@@ -68,6 +70,7 @@ export function getTournamentPtsSettings({ settings, pts }: Pick<TournamentExtra
     bountyPoints: settings.isBounty && settings.bountyType === "standard" ? pts.bountyPoints : 0,
     bountyType: settings.bountyType,
     pointsGuarantee: settings.pointsGuarantee,
+    ...(settings.tournamentFormat === "shotout" ? { shotoutTables: settings.tablesCount } : {}),
   };
 }
 
@@ -82,6 +85,7 @@ export type PtsStandingRow = {
   mysteryPoints: number | null;
   place: number;
   playerName: string;
+  playerId?: string;
   points: number | null;
 };
 
@@ -309,7 +313,10 @@ export function buildPtsStandingsRows(
   pts: Partial<PtsSettings>,
 ): PtsStandingRow[] {
   const usesItp = pts.pointsGuarantee !== undefined;
-  const placePoints = usesItp
+  const groupedPoints = pts.shotoutTables
+    ? getShotoutScoring(players, pts.pointsGuarantee ?? 0, pts.shotoutTables).pointsByPlace
+    : null;
+  const placePoints = usesItp && !groupedPoints
     ? calculateItp(pts.pointsGuarantee ?? 0, countItpPlayers(players)).placePoints
     : normalizePlacePoints(pts.placePoints);
   const bountyPoints = Number.isFinite(Number(pts.bountyPoints)) ? Number(pts.bountyPoints) : 0;
@@ -337,7 +344,7 @@ export function buildPtsStandingsRows(
     points: null,
   });
   const playerRow = (player: TournamentPlayer, place: number) => {
-    const placePts = placePoints[place - 1] ?? 0;
+    const placePts = (groupedPoints ? groupedPoints.get(place) : placePoints[place - 1]) ?? 0;
     const bountyPts = Number(((player.bountyCount || 0) * bountyPoints).toFixed(2));
     const mysteryPts = Number((player.mysteryBountyPoints || 0).toFixed(2));
     return {
@@ -348,6 +355,15 @@ export function buildPtsStandingsRows(
       points: isMystery ? Number(placePts.toFixed(2)) : Number((placePts + bountyPts).toFixed(2)),
     };
   };
+
+  if (groupedPoints) {
+    const rows = placedPlayers.map((player) => ({
+      ...playerRow(player, player.finishPlace!), playerId: player.id,
+    }));
+    return [...rows, ...Array.from({ length: Math.max(0, placesCount - rows.length) }, (_, index) =>
+      emptyRow(rows.length + index + 1),
+    )];
+  }
 
   if (usesItp) {
     const playersByPlace = new Map(placedPlayers.map((player) => [player.finishPlace, player]));

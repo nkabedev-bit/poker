@@ -25,6 +25,34 @@ function player(overrides: Partial<TournamentPlayer> = {}): TournamentPlayer {
 
 const PTS = { bountyPoints: 10, bountyType: "standard" as const, placePoints: [100, 80, 60] };
 
+it.each([3, 4])("pools ITP for the 2nd to 5th places at %i Shotout tables", (tables) => {
+  const players = Array.from({ length: tables }, (_, table) => Array.from({ length: 6 }, (_, index) => {
+    const tablePlace = index + 1;
+    return player({
+      name: `Стол ${table + 1} · ${tablePlace}`,
+      table: tablePlace === 1 ? 1 : table + 1,
+      seat: tablePlace,
+      shotoutTable: table + 1,
+      shotoutTablePlace: tablePlace,
+      finishPlace: tablePlace === 1 ? table + 1 : index * tables + 1,
+    });
+  })).flat();
+  const rows = buildTournamentResultRows(players, { pointsGuarantee: 10000, shotoutTables: tables });
+
+  expect(rows).toHaveLength(tables * 6);
+  expect(rows.slice(0, tables).map(({ place }) => place)).toEqual(
+    Array.from({ length: tables }, (_, index) => index + 1),
+  );
+  for (let index = 1; index < 5; index++) {
+    const group = rows.filter(({ place }) => place === index * tables + 1);
+    expect(group).toHaveLength(tables);
+    expect(new Set(group.map(({ points }) => points)).size).toBe(1);
+    expect(group[0].points).toBeGreaterThan(0);
+  }
+  expect(rows.slice(-tables).every(({ points }) => points === 0)).toBe(true);
+  expect(rows.reduce((sum, { points }) => sum + points, 0)).toBeCloseTo(10000, 1);
+});
+
 describe("buildTournamentResultRows", () => {
   // "Раньше блайндов": the roster keeps players in the order the desk sat them down.
   it("remembers how early each player sat down", () => {

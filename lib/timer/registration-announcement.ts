@@ -1,6 +1,7 @@
 import { DEFAULT_LATE_ENTRY_STAGE, lateEntryStageOptions } from "@/lib/events/late-entry";
 import { calculateItp, countItpPlayers } from "@/lib/itp";
 import { getLevelDuration, isTournamentUnderway } from "@/lib/timer/calculate";
+import { getShotoutScoring } from "@/lib/timer/shotout";
 import type { PublicTournamentState, TournamentExtras } from "@/lib/timer/types";
 
 const ANNOUNCEMENT_DURATION_MS = 10_000;
@@ -31,7 +32,7 @@ function getRegistrationEnd({ blindLevels, lateEntryStage, lateEntryUntil, timer
 }
 
 export function isRegistrationAnnouncementVisible(state: PublicTournamentState, now: Date) {
-  if (!isTournamentUnderway(state.timerState.status)) return false;
+  if (!isTournamentUnderway(state.timerState.status) || state.extras.shotoutFinalStartedAt) return false;
   const endedAt = getRegistrationEnd(state);
   if (endedAt === null) return false;
 
@@ -40,6 +41,10 @@ export function isRegistrationAnnouncementVisible(state: PublicTournamentState, 
 }
 
 export function getRegistrationAnnouncementPoints({ players, settings }: TournamentExtras) {
+  if (settings.tournamentFormat === "shotout") {
+    const { fund, paidPlaces } = getShotoutScoring(players, settings.pointsGuarantee, settings.tablesCount);
+    return { fund, paidPlaces };
+  }
   const { fund, placePoints } = calculateItp(settings.pointsGuarantee, countItpPlayers(players));
   return {
     fund: placePoints.length > 0 ? fund : 0,

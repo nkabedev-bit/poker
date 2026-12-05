@@ -12,6 +12,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadDemoPublicState, saveDemoExtras, saveDemoTimerState, saveDemoTournamentSettings } from "@/lib/demo-overrides";
 import { getEffectiveTimerState, getLevelDuration, isTournamentUnderway } from "@/lib/timer/calculate";
 import { getFinishTournamentExtrasPatch } from "@/lib/timer/lifecycle";
+import { tryStartShotoutFinal } from "@/lib/tma/shotout";
 import { loadTournamentExtras, saveTournamentExtras } from "@/lib/tournament-extras";
 import type { BlindLevel, TimerState } from "@/lib/timer/types";
 
@@ -260,6 +261,11 @@ export async function closeRegistration() {
     .from("tournaments")
     .update({ registration_status: "closed" })
     .eq("id", context.tournament.id);
+
+  const extras = await loadTournamentExtras(context.tournament.id, supabase);
+  if (extras.settings.tournamentFormat === "shotout") {
+    await tryStartShotoutFinal(createSupabaseAdminClient(), { tournamentId: context.tournament.id });
+  }
 
   await broadcastPublicState(context.tournament.public_token);
   revalidatePath("/admin/timer");
