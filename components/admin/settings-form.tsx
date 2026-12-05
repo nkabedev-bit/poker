@@ -6,7 +6,7 @@ import { findPresetPtsTemplates } from "@/lib/pts-rating";
 import { TABLE_FORMATS } from "@/lib/tables/seating";
 import { MAX_ADDON_CHIPS } from "@/lib/timer/addons";
 import { blindAlertSounds } from "@/lib/timer/blind-alert";
-import { TOURNAMENT_PRESET_LABELS } from "@/lib/timer/tournament-presets";
+import { isTournamentPresetName, TOURNAMENT_PRESET_LABELS, TOURNAMENT_PRESET_NAMES } from "@/lib/timer/tournament-presets";
 import type {
   BlindAlertSound,
   BountyType,
@@ -35,6 +35,7 @@ const maxLogoSize = 4 * 1024 * 1024;
 const maxSoundSize = 1024 * 1024;
 
 type BountyMode = "off" | BountyType;
+type TournamentType = TournamentPresetName | "regular" | "shotout";
 
 type PresetPrices = {
   /** The ordinary ticket. */
@@ -158,10 +159,6 @@ export function SettingsForm({
   const [addonEnabled, setAddonEnabled] = useState(settings.addonEnabled);
   const [addonChips, setAddonChips] = useState(String(settings.addonChips || ""));
   const [maxReentries, setMaxReentries] = useState(settings.maxReentries);
-  const [tournamentFormat, setTournamentFormat] = useState<TournamentFormat>(
-    settings.tournamentFormat ?? "regular",
-  );
-  const isShotout = tournamentFormat === "shotout";
   const [maxAddons, setMaxAddons] = useState(settings.maxAddons);
   const [bountyMode, setBountyMode] = useState<BountyMode>(
     settings.isBounty ? settings.bountyType : "off",
@@ -171,28 +168,41 @@ export function SettingsForm({
   // free now, and a price left over from the last game would bill this one wrong.
   const [buyIn, setBuyIn] = useState(settings.buyIn);
   const [duoBuyIn, setDuoBuyIn] = useState(settings.duoBuyIn);
-  // The picked type is saved with the tournament: it names the game (and so the medal its
-  // winner earns), while the fields below stay free to edit afterwards.
-  const [presetName, setPresetName] = useState<string>(settings.tournamentPreset ?? "");
-  // Only a type picked here can apply its saved standard bounty template.
-  const [presetPicked, setPresetPicked] = useState(false);
-  const presetBounty = presetPicked && presetName && bountyMode === "standard"
-    ? findPresetPtsTemplates(extras.pts, presetName as TournamentPresetName).bounty
+  const [selectedType, setSelectedType] = useState<TournamentType | null>(null);
+  const savedFormat = settings.tournamentFormat ?? "regular";
+  const savedPreset = isTournamentPresetName(settings.tournamentPreset) ? settings.tournamentPreset : null;
+  // Earlier versions let the desk pick a preset and then override the playing rules.
+  const hasSavedOverride = savedFormat !== "shotout" && savedPreset !== null &&
+    tournamentPresets[savedPreset].tournamentFormat !== savedFormat;
+  const savedType = savedFormat === "shotout" ? savedFormat : savedPreset ?? savedFormat;
+  const currentType = selectedType ?? (hasSavedOverride ? "saved" : savedType);
+  const presetName = selectedType === null ? savedPreset : isTournamentPresetName(selectedType) ? selectedType : null;
+  const tournamentFormat = isTournamentPresetName(selectedType)
+    ? tournamentPresets[selectedType].tournamentFormat
+    : selectedType ?? savedFormat;
+  const isShotout = tournamentFormat === "shotout";
+  const presetBounty = isTournamentPresetName(selectedType) && bountyMode === "standard"
+    ? findPresetPtsTemplates(extras.pts, selectedType).bounty
     : null;
 
-  function applyPreset(name: string) {
-    setPresetName(name);
-    setPresetPicked(true);
-    const preset = tournamentPresets[name as TournamentPresetName];
-    if (!preset) return;
+  function applyTournamentType(name: string) {
+    if (name === "regular" || name === "shotout") {
+      setSelectedType(name);
+      setBuyIn(CLUB_PRICES.buyIn);
+      setDuoBuyIn(CLUB_PRICES.duoBuyIn);
+      setBountyMode("off");
+      return;
+    }
+    if (!isTournamentPresetName(name)) return;
 
+    setSelectedType(name);
+    const preset = tournamentPresets[name];
     setAddonEnabled(preset.addonEnabled);
     setBountyMode(preset.bountyMode);
     setMaxAddons(preset.maxAddons);
     setMaxReentries(preset.maxReentries);
     setReentryEnabled(true);
     setStartingStack(preset.startingStack);
-    setTournamentFormat(preset.tournamentFormat);
     setBuyIn(preset.prices.buyIn);
     setDuoBuyIn(preset.prices.duoBuyIn);
   }
@@ -281,38 +291,24 @@ export function SettingsForm({
           ⚡ Тип турнира
           <select
             aria-label="Тип турнира"
-            name="tournamentPreset"
-            value={presetName}
-            onChange={(event) => applyPreset(event.target.value)}
+            value={currentType}
+            onChange={(event) => applyTournamentType(event.target.value)}
           >
-            <option value="">Не выбран</option>
-            {Object.keys(tournamentPresets).map((name) => (
-              <option key={name} value={name}>
-                {TOURNAMENT_PRESET_LABELS[name as TournamentPresetName]}
-              </option>
+            {hasSavedOverride && <option value="saved" disabled>Текущие настройки</option>}
+            <option value="regular">Обычный</option>
+            {TOURNAMENT_PRESET_NAMES.map((name) => (
+              <option key={name} value={name}>{TOURNAMENT_PRESET_LABELS[name]}</option>
             ))}
+            <option value="shotout">Shotout</option>
           </select>
+          <input type="hidden" name="tournamentPreset" value={presetName ?? ""} />
+          <input type="hidden" name="tournamentFormat" value={tournamentFormat} />
           {presetBounty ? (
             <>
               <input name="applyPresetPts" type="hidden" value="yes" />
               <span className="field-help">Шаблон обычного баунти — «{presetBounty.name}»</span>
             </>
           ) : null}
-        </label>
-        <label>
-          🏆 Формат турнира
-          <select
-            aria-label="Формат турнира"
-            name="tournamentFormat"
-            value={tournamentFormat}
-            onChange={(event) => setTournamentFormat(event.target.value as TournamentFormat)}
-          >
-            <option value="regular">Обычный</option>
-            <option value="phoenix">PHOENIX</option>
-            <option value="deepstack">DEEP STACK</option>
-            <option value="freeroll">FREEROLL</option>
-            <option value="shotout">Shotout</option>
-          </select>
         </label>
         {isShotout && (
           <>

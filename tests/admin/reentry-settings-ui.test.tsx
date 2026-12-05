@@ -67,7 +67,8 @@ describe("re-entry settings UI", () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText("Формат турнира"), { target: { value: "shotout" } });
+    expect(screen.queryByLabelText("Формат турнира")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Тип турнира"), { target: { value: "shotout" } });
     const tables = screen.getByLabelText<HTMLSelectElement>("Количество столов");
     expect(Array.from(tables.options, ({ value }) => value)).toEqual(["3", "4"]);
     fireEvent.change(tables, { target: { value: "4" } });
@@ -75,14 +76,60 @@ describe("re-entry settings UI", () => {
     fireEvent.change(screen.getByLabelText("Стек на игрока в финале"), { target: { value: "50000" } });
 
     const formData = new FormData(container.querySelector("form")!);
+    expect(formData.get("tournamentPreset")).toBe("");
     expect(formData.get("tournamentFormat")).toBe("shotout");
     expect(formData.get("tablesCount")).toBe("4");
     expect(formData.get("shotoutFinalTemplate")).toBe("shotout-final");
     expect(formData.get("shotoutFinalStack")).toBe("50000");
   });
 
-  it("autofills every field when the PHOENIX preset is picked", () => {
+  it("recognizes a saved Shotout even when an older tournament preset is still recorded", () => {
     render(
+      <SettingsForm
+        action={vi.fn()}
+        extras={mergeTournamentExtras({
+          blindTemplates: [{ id: "shotout-final", levels: [blindLevel], name: "Финал" }],
+          settings: {
+            tournamentFormat: "shotout",
+            tournamentPreset: "bounty",
+            shotoutFinal: { levels: [blindLevel], stack: 50000, templateId: "shotout-final" },
+          },
+        })}
+        publicUrl="/screen/demo"
+        tournament={tournament}
+      />,
+    );
+
+    expect(screen.getByLabelText<HTMLSelectElement>("Тип турнира").value).toBe("shotout");
+    expect(screen.getByLabelText<HTMLInputElement>("Стек на игрока в финале").value).toBe("50000");
+  });
+
+  it("keeps an older preset and separately chosen rules until the admin picks a new type", () => {
+    const { container } = render(
+      <SettingsForm
+        action={vi.fn()}
+        extras={mergeTournamentExtras({
+          settings: { tournamentFormat: "deepstack", tournamentPreset: "bounty" },
+        })}
+        publicUrl="/screen/demo"
+        tournament={tournament}
+      />,
+    );
+    const type = screen.getByLabelText<HTMLSelectElement>("Тип турнира");
+    const form = container.querySelector("form")!;
+
+    expect(type.selectedOptions[0].textContent).toBe("Текущие настройки");
+    expect(new FormData(form).get("tournamentPreset")).toBe("bounty");
+    expect(new FormData(form).get("tournamentFormat")).toBe("deepstack");
+
+    fireEvent.change(type, { target: { value: "regular" } });
+
+    expect(new FormData(form).get("tournamentPreset")).toBe("");
+    expect(new FormData(form).get("tournamentFormat")).toBe("regular");
+  });
+
+  it("autofills every field when the PHOENIX preset is picked", () => {
+    const { container } = render(
       <SettingsForm
         action={vi.fn()}
         extras={defaultTournamentExtras}
@@ -95,7 +142,9 @@ describe("re-entry settings UI", () => {
       target: { value: "phoenix" },
     });
 
-    expect(screen.getByLabelText<HTMLSelectElement>(/формат турнира/i).value).toBe("phoenix");
+    const formData = new FormData(container.querySelector("form")!);
+    expect(formData.get("tournamentFormat")).toBe("phoenix");
+    expect(formData.get("tournamentPreset")).toBe("phoenix");
     expect(screen.getByLabelText<HTMLSelectElement>(/тип баунти/i).value).toBe("off");
     expect(screen.getByLabelText<HTMLSelectElement>(/добавить аддон/i).value).toBe("no");
     expect(screen.getByLabelText<HTMLSelectElement>(/включить ре-энтри/i).value).toBe("yes");
@@ -130,7 +179,7 @@ describe("re-entry settings UI", () => {
   });
 
   it("autofills every field when the DEEP STACK preset is picked", () => {
-    render(
+    const { container } = render(
       <SettingsForm
         action={vi.fn()}
         extras={defaultTournamentExtras}
@@ -143,7 +192,7 @@ describe("re-entry settings UI", () => {
       target: { value: "deepstack" },
     });
 
-    expect(screen.getByLabelText<HTMLSelectElement>(/формат турнира/i).value).toBe("deepstack");
+    expect(new FormData(container.querySelector("form")!).get("tournamentFormat")).toBe("deepstack");
     expect(screen.getByLabelText<HTMLSelectElement>(/добавить аддон/i).value).toBe("no");
     expect(screen.getByLabelText<HTMLSelectElement>(/включить ре-энтри/i).value).toBe("yes");
     expect(screen.getByLabelText<HTMLInputElement>(/кол-во ре-энтри/i).value).toBe("3");
@@ -184,13 +233,13 @@ describe("re-entry settings UI", () => {
     });
 
     expect(screen.getByLabelText<HTMLSelectElement>(/тип баунти/i).value).toBe("progressive");
-    expect(screen.getByLabelText<HTMLSelectElement>(/формат турнира/i).value).toBe("regular");
+    expect(new FormData(container.querySelector("form")!).get("tournamentFormat")).toBe("regular");
     expect(screen.getByLabelText<HTMLSelectElement>(/добавить аддон/i).value).toBe("yes");
     expect(container.querySelector<HTMLInputElement>('input[name="startingStack"]')?.value).toBe("2000");
   });
 
   it("switches the format to FREEROLL when the freeroll preset is picked", () => {
-    render(
+    const { container } = render(
       <SettingsForm
         action={vi.fn()}
         extras={defaultTournamentExtras}
@@ -203,7 +252,7 @@ describe("re-entry settings UI", () => {
       target: { value: "freeroll" },
     });
 
-    expect(screen.getByLabelText<HTMLSelectElement>(/формат турнира/i).value).toBe("freeroll");
+    expect(new FormData(container.querySelector("form")!).get("tournamentFormat")).toBe("freeroll");
     expect(screen.getByLabelText<HTMLSelectElement>(/тип баунти/i).value).toBe("off");
   });
 
@@ -323,13 +372,13 @@ describe("the ticket prices of a preset", () => {
     cleanup();
   });
 
-  function renderSettings(prices: { buyIn: number; duoBuyIn: number }) {
+  function renderSettings(settings: Partial<typeof defaultTournamentExtras.settings>) {
     render(
       <SettingsForm
         action={vi.fn()}
         extras={{
           ...defaultTournamentExtras,
-          settings: { ...defaultTournamentExtras.settings, ...prices },
+          settings: { ...defaultTournamentExtras.settings, ...settings },
         }}
         publicUrl="/screen/demo"
         tournament={tournament}
@@ -352,10 +401,10 @@ describe("the ticket prices of a preset", () => {
     expect(prices()).toEqual({ buyIn: "0", duoBuyIn: "0" });
   });
 
-  it.each(["phoenix", "deepstack", "bounty", "progressive", "mystery", "lastchance"])(
+  it.each(["regular", "phoenix", "deepstack", "bounty", "progressive", "mystery", "lastchance", "shotout"])(
     "puts the club's prices back when %s is picked after a freeroll",
     (preset) => {
-      renderSettings({ buyIn: 0, duoBuyIn: 0 });
+      renderSettings({ buyIn: 0, duoBuyIn: 0, tournamentFormat: "freeroll", tournamentPreset: "freeroll" });
 
       fireEvent.change(screen.getByLabelText(/тип турнира/i), { target: { value: preset } });
 
@@ -437,10 +486,10 @@ describe("PTS of the picked tournament type", () => {
     expect(screen.queryByText(/Шаблон обычного баунти/)).toBeNull();
   });
 
-  it("sends no flag when the type is cleared", () => {
+  it("sends no flag when the ordinary type is picked", () => {
     const applyFlag = renderForm();
 
-    fireEvent.change(screen.getByLabelText(/тип турнира/i), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText(/тип турнира/i), { target: { value: "regular" } });
 
     expect(applyFlag()).toBeNull();
   });
