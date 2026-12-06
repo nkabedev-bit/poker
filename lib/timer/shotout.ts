@@ -1,6 +1,11 @@
-import { calculateItp, getItpParticipants } from "@/lib/itp";
+import { getItpParticipants } from "@/lib/itp";
 import { isTournamentUnderway } from "@/lib/timer/calculate";
 import type { PublicTournamentState, TournamentPlayer } from "@/lib/timer/types";
+
+const INCLUDED_ENTRIES = 40;
+const POINTS_PER_EXTRA_ENTRY = 100;
+const TABLE_PLACE_WEIGHTS = [200, 150, 100, 75, 50];
+const FINAL_BONUS_WEIGHTS = [400, 275, 175, 100];
 
 export function getShotoutScoring(
   players: readonly TournamentPlayer[],
@@ -8,28 +13,49 @@ export function getShotoutScoring(
   tablesCount: number,
 ) {
   const participants = getItpParticipants(players);
+  // Rebuys already include double re-entries. A double is still one new entry.
+  const entries = participants.reduce((total, player) =>
+    total + 1 + Math.max(0, Math.trunc(Number(player.rebuys) || 0)), 0);
+  const fund = guarantee + POINTS_PER_EXTRA_ENTRY * Math.max(0, entries - INCLUDED_ENTRIES);
   const tableSizes = new Map<number, number>();
   for (const player of participants) {
     const table = player.shotoutTable ?? player.table;
     if (table && table <= tablesCount) tableSizes.set(table, (tableSizes.get(table) ?? 0) + 1);
   }
 
-  const groupSizes = Array.from({ length: 4 }, (_, index) =>
-    [...tableSizes.values()].filter((count) => count >= index + 2).length,
-  );
-  const paidPlaces = tablesCount + groupSizes.reduce((sum, size) => sum + size, 0);
-  const { fund, placePoints } = calculateItp(guarantee, participants.length, paidPlaces);
-  const pointsByPlace = new Map(placePoints.slice(0, tablesCount).map((points, index) => [index + 1, points]));
-
-  let start = tablesCount;
-  for (const size of groupSizes) {
+  // Each finalist keeps the table win and adds the bonus for their final place.
+  const groups = FINAL_BONUS_WEIGHTS.slice(0, tablesCount).map((bonus, index) => ({
+    place: index + 1,
+    size: 1,
+    weight: TABLE_PLACE_WEIGHTS[0] + bonus,
+  }));
+  let nextPlace = tablesCount + 1;
+  for (let index = 1; index < TABLE_PLACE_WEIGHTS.length; index++) {
+    const size = [...tableSizes.values()].filter((count) => count > index).length;
     if (size === 0) break;
-    const total = placePoints.slice(start, start + size).reduce((sum, points) => sum + points, 0);
-    pointsByPlace.set(start + 1, Number((total / size).toFixed(2)));
-    start += size;
+    groups.push({ place: nextPlace, size, weight: TABLE_PLACE_WEIGHTS[index] });
+    nextPlace += size;
   }
 
-  return { fund, paidPlaces: guarantee > 0 ? paidPlaces : 0, pointsByPlace };
+  // The weights total 3250 with four full tables. Shorter fields scale the same
+  // weights across the places that can be awarded.
+  const totalWeight = BigInt(groups.reduce((sum, { size, weight }) => sum + size * weight, 0));
+  const integerFund = BigInt(fund);
+  const halfWeight = totalWeight / BigInt(2);
+  const pointsByPlace = new Map<number, number>([[1, 0]]);
+  let winnerPoints = fund;
+  let paidPlaces = 0;
+  for (const { place, size, weight } of groups.slice(1)) {
+    const points = Number((integerFund * BigInt(weight) + halfWeight) / totalWeight);
+    pointsByPlace.set(place, points);
+    winnerPoints -= points * size;
+    if (points > 0) paidPlaces += size;
+  }
+  // Give the champion the rounding remainder so tied table places stay equal.
+  pointsByPlace.set(1, winnerPoints);
+  if (winnerPoints > 0) paidPlaces++;
+
+  return { fund, paidPlaces, pointsByPlace };
 }
 
 export function isShotoutFinalAnnouncementVisible(state: PublicTournamentState, now: Date) {

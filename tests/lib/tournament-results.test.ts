@@ -5,6 +5,7 @@ import {
   getMonthRange,
   toMonthKey,
 } from "@/lib/results/tournament-results";
+import { getShotoutScoring } from "@/lib/timer/shotout";
 import type { TournamentPlayer } from "@/lib/timer/types";
 
 function player(overrides: Partial<TournamentPlayer> = {}): TournamentPlayer {
@@ -25,8 +26,8 @@ function player(overrides: Partial<TournamentPlayer> = {}): TournamentPlayer {
 
 const PTS = { bountyPoints: 10, bountyType: "standard" as const, placePoints: [100, 80, 60] };
 
-it.each([3, 4])("pools ITP for the 2nd to 5th places at %i Shotout tables", (tables) => {
-  const players = Array.from({ length: tables }, (_, table) => Array.from({ length: 6 }, (_, index) => {
+function shotoutPlayers(tableSizes: number[]) {
+  return tableSizes.flatMap((size, table) => Array.from({ length: size }, (_, index) => {
     const tablePlace = index + 1;
     return player({
       name: `Стол ${table + 1} · ${tablePlace}`,
@@ -34,23 +35,56 @@ it.each([3, 4])("pools ITP for the 2nd to 5th places at %i Shotout tables", (tab
       seat: tablePlace,
       shotoutTable: table + 1,
       shotoutTablePlace: tablePlace,
-      finishPlace: tablePlace === 1 ? table + 1 : index * tables + 1,
+      finishPlace: tablePlace === 1 ? table + 1 : tableSizes.reduce((rank, size) => rank + Math.min(size, index), 1),
     });
-  })).flat();
-  const rows = buildTournamentResultRows(players, { pointsGuarantee: 10000, shotoutTables: tables });
+  }));
+}
 
-  expect(rows).toHaveLength(tables * 6);
-  expect(rows.slice(0, tables).map(({ place }) => place)).toEqual(
-    Array.from({ length: tables }, (_, index) => index + 1),
+describe("Shotout results", () => {
+  it.each([
+    { guarantee: 3250, reentries: 0, fund: 3250, finalists: [600, 475, 375, 300], tablePlaces: [150, 100, 75, 50] },
+    { guarantee: 3250, reentries: 5, fund: 3750, finalists: [691, 548, 433, 346], tablePlaces: [173, 115, 87, 58] },
+    { guarantee: 6500, reentries: 5, fund: 7000, finalists: [1291, 1023, 808, 646], tablePlaces: [323, 215, 162, 108] },
+  ])("pays the full fund of $fund with a guarantee of $guarantee and $reentries re-entries", ({
+    guarantee, reentries, fund, finalists, tablePlaces,
+  }) => {
+    const players = shotoutPlayers([10, 10, 10, 10]);
+    for (const [index, entrant] of players.slice(0, reentries).entries()) {
+      entrant.rebuys = 1;
+      entrant.doubleRebuys = index === 0 ? 1 : 0;
+    }
+    players[0].addons = 2;
+    const rows = buildTournamentResultRows(players, { pointsGuarantee: guarantee, shotoutTables: 4 });
+
+    expect(rows.slice(0, 4).map(({ points }) => points)).toEqual(finalists);
+    expect(rows.slice(4, 20).map(({ points }) => points)).toEqual(tablePlaces.flatMap((points) => Array(4).fill(points)));
+    expect(rows.slice(20).every(({ points }) => points === 0)).toBe(true);
+    expect(rows.reduce((sum, { points }) => sum + points, 0)).toBe(fund);
+  });
+
+  it.each([[35, 0, 3250], [40, 1, 3350], [40, 10, 4250]])(
+    "calculates the fund at %i players and %i re-entries",
+    (playerCount, reentries, fund) => {
+      const players = shotoutPlayers([10, 10, 10, playerCount - 30]);
+      players[0].rebuys = reentries;
+      players.push(player({ status: "active", table: null, rebuys: 1 }));
+
+      expect(getShotoutScoring(players, 3250, 4)).toMatchObject({ fund, paidPlaces: 20 });
+    },
   );
-  for (let index = 1; index < 5; index++) {
-    const group = rows.filter(({ place }) => place === index * tables + 1);
-    expect(group).toHaveLength(tables);
-    expect(new Set(group.map(({ points }) => points)).size).toBe(1);
-    expect(group[0].points).toBeGreaterThan(0);
-  }
-  expect(rows.slice(-tables).every(({ points }) => points === 0)).toBe(true);
-  expect(rows.reduce((sum, { points }) => sum + points, 0)).toBeCloseTo(10000, 1);
+
+  it.each([{ tableSizes: [6, 6, 6] }, { tableSizes: [6, 4, 3, 5] }])("scales the same weights across $tableSizes seats", ({ tableSizes }) => {
+    const players = shotoutPlayers(tableSizes);
+    const rows = buildTournamentResultRows(players, { pointsGuarantee: 3250, shotoutTables: tableSizes.length });
+    for (let index = 1; index < 5; index++) {
+      const place = 1 + tableSizes.reduce((rank, size) => rank + Math.min(size, index), 0);
+      const group = rows.filter((row) => row.place === place);
+      expect(group).toHaveLength(tableSizes.filter((size) => size > index).length);
+      expect(new Set(group.map(({ points }) => points)).size).toBe(1);
+    }
+    expect(rows.filter(({ points }) => points > 0)).toHaveLength(tableSizes.reduce((count, size) => count + Math.min(size, 5), 0));
+    expect(rows.reduce((sum, { points }) => sum + points, 0)).toBe(3250);
+  });
 });
 
 describe("buildTournamentResultRows", () => {

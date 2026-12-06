@@ -285,7 +285,11 @@ export function SettingsForm({
             defaultValue={settings.pointsGuarantee}
             required
           />
-          <span className="field-help">Минимальный фонд ITP. После 40 игроков фонд растёт пропорционально полю.</span>
+          <span className="field-help">
+            {isShotout
+              ? "Минимальный фонд ITP. Каждый вход сверх 40 добавляет 100 очков. Ре-энтри входят в расчёт."
+              : "Минимальный фонд ITP. После 40 игроков фонд растёт пропорционально полю."}
+          </span>
         </label>
         <label>
           ⚡ Тип турнира
