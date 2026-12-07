@@ -1,9 +1,11 @@
+import { cleanDisplayName } from "./attendance";
 import { signupStatusLabels, type Filters, type SignupStatus } from "./filters";
 import { matchesPlayer, type Player } from "./report";
 
 export { signupStatusLabels, type SignupStatus };
 
 export const LATE_CANCELLATION_HOURS = 3;
+const PAST_EVENT_GRACE_MS = 6 * 3_600_000;
 
 export type SignupEventSummary = {
   event_id: string;
@@ -76,21 +78,38 @@ export function selectCancellations(
     && (!filters.game || (row.game_start !== null && Date.parse(row.game_start) === Date.parse(filters.game))));
 }
 
+export function isPastEvent(gameStart: string, nowMs = Date.now()): boolean {
+  return Date.parse(gameStart) + PAST_EVENT_GRACE_MS < nowMs;
+}
+
+export function isEffectiveNoShow(row: Pick<SignupEntry, "status" | "game_start">, nowMs = Date.now()): boolean {
+  if (row.status === "no_show") return true;
+  return row.status === "signed_up" && isPastEvent(row.game_start, nowMs);
+}
+
 export function isLateCancellation(row: SignupCancellation): boolean {
-  return row.hours_before_start !== null
-    && row.hours_before_start >= 0
-    && row.hours_before_start <= LATE_CANCELLATION_HOURS;
+  return row.hours_before_start !== null && row.hours_before_start <= LATE_CANCELLATION_HOURS;
 }
 
 export function signupsSummary(
   events: SignupEventSummary[],
   entries: SignupEntry[],
   cancellations: SignupCancellation[],
+  nowMs = Date.now(),
 ) {
   const eventsCount = events.length;
-  const totalSeats = events.reduce((acc, event) => acc + (event.max_players ?? 0), 0);
+  const cappedEvents = events.filter((event) => event.max_players !== null && event.max_players > 0);
+  const cappedEventIds = new Set(cappedEvents.map((event) => event.event_id));
+  const totalSeats = cappedEvents.reduce((acc, event) => acc + (event.max_players ?? 0), 0);
   const seatedCount = entries.filter((row) => row.status === "seated").length;
-  const noShowCount = entries.filter((row) => row.status === "no_show").length;
+  const cappedSeatedCount = entries.filter(
+    (row) => row.status === "seated" && cappedEventIds.has(row.event_id),
+  ).length;
+  const explicitNoShowCount = entries.filter((row) => row.status === "no_show").length;
+  const unseatedPastCount = entries.filter(
+    (row) => row.status === "signed_up" && isPastEvent(row.game_start, nowMs),
+  ).length;
+  const noShowCount = explicitNoShowCount + unseatedPastCount;
   const decided = seatedCount + noShowCount;
   const cancellationsCount = cancellations.length;
   const lateCancellationsCount = cancellations.filter(isLateCancellation).length;
@@ -99,9 +118,12 @@ export function signupsSummary(
     eventsCount,
     totalSeats,
     seatedCount,
-    fillRate: totalSeats > 0 ? seatedCount / totalSeats : null,
+    cappedSeatedCount,
+    fillRate: totalSeats > 0 ? cappedSeatedCount / totalSeats : null,
     showUpRate: decided > 0 ? seatedCount / decided : null,
     noShowCount,
+    explicitNoShowCount,
+    unseatedPastCount,
     noShowRate: decided > 0 ? noShowCount / decided : null,
     cancellationsCount,
     lateCancellationsCount,
@@ -145,7 +167,11 @@ export function ticketTypeBreakdown(rows: SignupEntry[]) {
     .sort((a, b) => b.count - a.count);
 }
 
-export function offenderBreakdown(entries: SignupEntry[], cancellations: SignupCancellation[]) {
+export function offenderBreakdown(
+  entries: SignupEntry[],
+  cancellations: SignupCancellation[],
+  nowMs = Date.now(),
+) {
   type Accumulator = {
     id: string | null;
     name: string;
@@ -162,7 +188,7 @@ export function offenderBreakdown(entries: SignupEntry[], cancellations: SignupC
     if (!item) {
       item = {
         id: row.account_id,
-        name: row.player_name,
+        name: cleanDisplayName(row.player_name),
         noShows: 0,
         lateCancellations: 0,
         totalCancellations: 0,
@@ -174,7 +200,7 @@ export function offenderBreakdown(entries: SignupEntry[], cancellations: SignupC
   };
 
   for (const entry of entries) {
-    if (entry.status === "no_show") touch(entry).noShows++;
+    if (isEffectiveNoShow(entry, nowMs)) touch(entry).noShows++;
     else if (entry.status === "seated") touch(entry).seated++;
   }
 

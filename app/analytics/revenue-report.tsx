@@ -1,4 +1,5 @@
 import { CalendarDays } from "lucide-react";
+import { cleanDisplayName } from "@/lib/analytics/attendance";
 import type { Filters } from "@/lib/analytics/filters";
 import { pageOf } from "@/lib/analytics/report";
 import {
@@ -137,8 +138,8 @@ export function RevenueReport({ filters, entries }: {
             <tr key={row.id}>
               <td className={styles.dateCell}>{timeLabel(row.game_start)}</td>
               <td>{row.account_id ? (
-                <DrillDown filters={filters} change={{ player: row.account_id, q: "" }}>{row.player_name}</DrillDown>
-              ) : row.player_name}</td>
+                <DrillDown filters={filters} change={{ player: row.account_id, q: "" }}>{cleanDisplayName(row.player_name)}</DrillDown>
+              ) : cleanDisplayName(row.player_name)}</td>
               <td><DrillDown filters={filters} change={{ game: gameId }}>{row.game_title}</DrillDown></td>
               <td>{prettyMoney(row.ticket_sum)}</td>
               <td>{extrasSum > 0 ? `${prettyMoney(extrasSum)}${extrasCount > 0 ? ` (${prettyNumber(extrasCount)})` : ""}` : "—"}</td>

@@ -429,7 +429,7 @@ describe("Signups, Show-up & Cancellations analytics", () => {
     expect(isLateCancellation(cancellations[1])).toBe(false);
     expect(isLateCancellation(cancellations[2])).toBe(true);
     expect(isLateCancellation({ ...cancellations[0], hours_before_start: 0 })).toBe(true);
-    expect(isLateCancellation({ ...cancellations[0], hours_before_start: -0.5 })).toBe(false);
+    expect(isLateCancellation({ ...cancellations[0], hours_before_start: -0.5 })).toBe(true);
     expect(isLateCancellation({ ...cancellations[0], hours_before_start: 3.1 })).toBe(false);
     expect(isLateCancellation({ ...cancellations[0], hours_before_start: null })).toBe(false);
   });
@@ -445,9 +445,12 @@ describe("Signups, Show-up & Cancellations analytics", () => {
       eventsCount: 1,
       totalSeats: 20,
       seatedCount: 2,
+      cappedSeatedCount: 2,
       fillRate: 0.1,
       showUpRate: 2 / 3,
       noShowCount: 1,
+      explicitNoShowCount: 1,
+      unseatedPastCount: 0,
       noShowRate: 1 / 3,
       cancellationsCount: 3,
       lateCancellationsCount: 2,

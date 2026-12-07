@@ -1,3 +1,4 @@
+import { cleanDisplayName } from "./attendance";
 import { reportDay, revenueCategoryLabels, shiftDay, type Filters, type RevenueCategory } from "./filters";
 import { matchesPlayer, type Player } from "./report";
 
@@ -159,7 +160,7 @@ export function revenuePlayerBreakdown(rows: RevenueEntry[]) {
       const summary = revenueSummary(items);
       return {
         id: items[0].account_id,
-        name: items[0].player_name,
+        name: cleanDisplayName(items[0].player_name),
         games: items.length,
         billed: summary.billed,
         collected: summary.collected,
