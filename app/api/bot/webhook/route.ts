@@ -18,6 +18,7 @@ import {
   buildBirthdayDigestMessage,
 } from "@/lib/admin-bot/messages";
 import { buildRoleChangedReply, parseRoleCommand, ROLE_COMMAND_HELP } from "@/lib/admin-bot/role-command";
+import { notifyStaffAvailability } from "@/lib/admin-bot/staff-availability";
 import {
   buildWebPasswordSavedReply,
   parseWebPasswordCommand,
@@ -46,6 +47,11 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30; // max 30s timeout
 
 const bot = createBot(process.env.TELEGRAM_BOT_TOKEN || "mock");
+
+bot.on("poll_answer", async (ctx) => {
+  await notifyStaffAvailability(getAdminSupabase(), ctx.pollAnswer, ctx.update.update_id,
+    (chatId, message) => ctx.api.sendMessage(chatId, message));
+});
 
 bot.command("start", async (ctx) => {
   const adminId = ctx.from?.id;

@@ -20,6 +20,11 @@ select cron.schedule('birthday-notify', '0 21 * * *', format(
     url := 'http://club-app:3000/api/cron/birthday-notify',
     headers := jsonb_build_object('Authorization', 'Bearer %s', 'Content-Type', 'application/json')
   ); $cmd$, :'secret'));
+select cron.schedule('staff-availability', '0,5,10 9 * * 1', format(
+  $cmd$ select net.http_post(
+    url := 'http://club-app:3000/api/cron/staff-availability',
+    headers := jsonb_build_object('Authorization', 'Bearer %s', 'Content-Type', 'application/json')
+  ); $cmd$, :'secret'));
 select cron.schedule('cleanup-cron-run-details', '30 3 * * *',
   $$ delete from cron.job_run_details where end_time < now() - interval '7 days' $$);
 select jobname, schedule from cron.job order by jobname;
