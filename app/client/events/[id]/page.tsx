@@ -895,7 +895,7 @@ export default function ClientEventPage() {
                 </>
               ) : null}
             </section>
-          ) : stillAhead && (signups.players.length > 0 || signups.waitlist.length > 0) ? (
+          ) : !signupNotOpen && stillAhead && (signups.players.length > 0 || signups.waitlist.length > 0) ? (
             <div className="order-3">
               <WhoIsComing players={signups.players} waitlist={signups.waitlist} />
             </div>
