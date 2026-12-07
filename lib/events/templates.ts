@@ -104,6 +104,7 @@ export function applyEventTemplate(
     freeEntryForWomen: false,
     // A template is the club's ordinary evening, where a pass is welcome.
     freePassExcluded: false,
+    inviteOnly: false,
     isPublished: false,
     lateEntryStage: template.lateEntryStage ?? null,
     lateEntryUntil,

@@ -5,6 +5,7 @@ import {
   readPublishAt,
   toEventDraft,
 } from "@/lib/events/input";
+import { mapEventRow, toEventRow } from "@/lib/events/types";
 
 function parse(overrides: Record<string, unknown> = {}) {
   return eventInputSchema.parse({
@@ -78,6 +79,14 @@ describe("event input", () => {
   it("only enables free entry for women when the poster checkbox is set", () => {
     expect(toEventDraft(parse()).freeEntryForWomen).toBe(false);
     expect(toEventDraft(parse({ freeEntryForWomen: true })).freeEntryForWomen).toBe(true);
+  });
+
+  it("stores invitation-only signup independently of publication", () => {
+    const row = toEventRow(toEventDraft(parse({ inviteOnly: true })));
+
+    expect(row).toMatchObject({ invite_only: true, is_published: false });
+    expect(mapEventRow({ ...row, is_published: true }).inviteOnly).toBe(true);
+    expect(mapEventRow({}).inviteOnly).toBe(false);
   });
 
   // Saving the poster again after its sign-ups opened must not be refused.

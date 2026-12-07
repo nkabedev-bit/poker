@@ -236,6 +236,8 @@ async function answerFromQueue(
     return { kind: "left_queue" };
   }
 
+  if (event.inviteOnly) return { kind: "closed" };
+
   // The same doors the app keeps shut on a sign-up: a ban for late cancellations, a debt.
   const bannedUntil = await readSignupBan(supabase, player.id);
   if (isSignupBanned(bannedUntil)) {

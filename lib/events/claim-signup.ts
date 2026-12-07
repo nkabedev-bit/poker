@@ -22,7 +22,9 @@ export const SIGNUP_CLOSED = "closed" as const;
 
 export function isEventRegistrationClosed(error: unknown) {
   return typeof error === "object" && error !== null &&
-    (error as { message?: unknown }).message === "Event registration is closed";
+    ["Event registration is closed", "Event registration is by invitation only"].includes(
+      String((error as { message?: unknown }).message ?? ""),
+    );
 }
 
 /** The pass the player chose went to another of their games by the time the write landed. */

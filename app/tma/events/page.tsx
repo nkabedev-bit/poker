@@ -28,7 +28,7 @@ import {
   type TournamentEvent,
 } from "@/lib/events/types";
 import { describeAnnouncedSeats } from "@/lib/events/seats";
-import { formatSignupOpensPill } from "@/lib/events/signup-gates";
+import { formatSignupOpensPill, INVITE_ONLY_PILL } from "@/lib/events/signup-gates";
 import type { Reservation } from "@/lib/events/reservations";
 import { toOwnOriginMediaUrl } from "@/lib/media/own-origin-url";
 import { shrinkPhoto } from "@/lib/media/shrink-photo";
@@ -61,6 +61,7 @@ const EMPTY_DRAFT = {
   featuresText: "",
   freeEntryForWomen: false,
   freePassExcluded: false,
+  inviteOnly: false,
   id: "",
   isPublished: false,
   lateEntryStage: DEFAULT_LATE_ENTRY_STAGE,
@@ -90,6 +91,7 @@ function toDraft(event: EventRow): Draft {
     featuresText: event.featuresText,
     freeEntryForWomen: event.freeEntryForWomen,
     freePassExcluded: event.freePassExcluded,
+    inviteOnly: event.inviteOnly,
     id: event.id,
     isPublished: event.isPublished,
     lateEntryStage: event.lateEntryStage ?? (event.lateEntryUntil ? "legacy" : ""),
@@ -310,6 +312,7 @@ export default function TMAEventsPage() {
         featuresText: draft.featuresText,
         freeEntryForWomen: draft.freeEntryForWomen,
         freePassExcluded: draft.freePassExcluded,
+        inviteOnly: draft.inviteOnly,
         isPublished: draft.isPublished,
         lateEntryStage: draft.lateEntryStage,
         lateEntryUntil: draft.lateEntryStage === "legacy" ? draft.lateEntryUntil : "",
@@ -500,6 +503,12 @@ export default function TMAEventsPage() {
         {/* A satellite: the poster goes up ahead of time, sign-ups open at a set hour, and
             the players who reach the final on points cannot take a seat. */}
         <SectionLabel title="Запись" />
+        <ToggleRow
+          checked={draft.inviteOnly}
+          label="Закрытая афиша"
+          onChange={(checked) => update({ inviteOnly: checked })}
+        />
+        <p className="tma-hint">После публикации афишу увидят все игроки. Участие по приглашению.</p>
         <div className="tma-card">
           <Field
             hint={
@@ -616,7 +625,7 @@ export default function TMAEventsPage() {
 
         {/* Somebody writes days ahead asking for a seat. The ticket is held here, and
             the player hears about it the moment the poster goes up. */}
-        <SectionLabel meta="только резиденты" title="Отложенные билеты" />
+        <SectionLabel meta="только резиденты" title={draft.inviteOnly ? "Приглашения" : "Отложенные билеты"} />
         <div className="tma-card">
           {draft.id ? (
             <>
@@ -687,9 +696,13 @@ export default function TMAEventsPage() {
                   })
                 }
               >
-                Отложить билет
+                {draft.inviteOnly ? "Пригласить" : "Отложить билет"}
               </button>
-              <p className="tma-hint">Сообщение уйдёт, когда афишу опубликуют.</p>
+              <p className="tma-hint">
+                {draft.inviteOnly && draft.isPublished
+                  ? "После приглашения игрок сможет подтвердить участие."
+                  : "Сообщение уйдёт после публикации афиши."}
+              </p>
             </>
           ) : (
             <p className="tma-hint">Сохраните афишу — и сможете откладывать билеты.</p>
@@ -800,11 +813,12 @@ export default function TMAEventsPage() {
             {event.maxPlayers ? ` / ${event.maxPlayers}` : ""} записались
           </span>
 
-          {event.signupOpensAt || event.seasonTopExcluded || event.freePassExcluded || event.freeEntryForWomen ? (
+          {event.inviteOnly || event.signupOpensAt || event.seasonTopExcluded || event.freePassExcluded || event.freeEntryForWomen ? (
             <span className="tma-hint">
               {[
-                event.signupOpensAt ? formatSignupOpensPill(event.signupOpensAt) : null,
-                event.seasonTopExcluded ? `Без топ-${event.seasonTopExcluded} рейтинга` : null,
+                event.inviteOnly ? INVITE_ONLY_PILL : null,
+                !event.inviteOnly && event.signupOpensAt ? formatSignupOpensPill(event.signupOpensAt) : null,
+                !event.inviteOnly && event.seasonTopExcluded ? `Без топ-${event.seasonTopExcluded} рейтинга` : null,
                 event.freePassExcluded ? "Без проходок" : null,
                 event.freeEntryForWomen ? "Девушкам вход бесплатный" : null,
               ]

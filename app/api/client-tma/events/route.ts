@@ -114,12 +114,12 @@ export async function GET(request: Request) {
         // What the regular ticket costs this player by their status; null for the price list.
         statusBuyIn: getStatusBuyIn(event.buyIn, pricing?.tier),
         womenEntryWaived: isWomenEntryWaived(event, auth.user.gender),
-        waitlisted: status === "waitlist",
+        waitlisted: !event.inviteOnly && status === "waitlist",
         // A place is being held for them right now, and the bot's message only opens
         // the app: without this the card would look like any other evening they are
         // waiting on, and the half hour would run out on the wrong screen.
         waitlistOffered:
-          lateEntryWindow?.open !== false && status === "waitlist" && waitlistOfferIsLive(mine?.waitlistOfferExpiresAt ?? null, now),
+          !event.inviteOnly && lateEntryWindow?.open !== false && status === "waitlist" && waitlistOfferIsLive(mine?.waitlistOfferExpiresAt ?? null, now),
       };
     }),
     player: {

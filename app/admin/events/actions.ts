@@ -77,6 +77,7 @@ export async function saveTournamentEvent(formData: FormData) {
     featuresText: formData.get("featuresText"),
     freeEntryForWomen: formData.get("freeEntryForWomen") === "yes",
     freePassExcluded: formData.get("freePassExcluded") === "yes",
+    inviteOnly: formData.get("inviteOnly") === "yes",
     isPublished: formData.get("isPublished") === "yes",
     // Rendered only while the poster is a draft, so the field may not be in the form.
     publishAt: formData.get("publishAt") ?? "",
@@ -188,8 +189,11 @@ export async function reserveEventTicket(formData: FormData) {
   });
 
   if (outcome.error === "ambiguous") backWithError("Этот ник носят несколько игроков — уточните");
+  if (outcome.error === "closed") backWithError("Запись на этот турнир закрыта");
+  if (outcome.error === "event_not_found") backWithError("Афиша не найдена");
+  if (outcome.error === "full") backWithError("Все места для этого типа билета заняты");
   if (outcome.error === "not_found") backWithError("Не нашли резидента с таким ником");
-  if (outcome.error === "taken") backWithError("Игрок уже записался на этот турнир сам");
+  if (outcome.error === "taken") backWithError("Игрок уже записан на этот турнир");
 
   revalidatePath("/admin/events");
   redirect(`/admin/events?saved=${encodeURIComponent(`Билет отложен для ${nickname}`)}`);

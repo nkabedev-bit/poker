@@ -15,6 +15,7 @@ export type TournamentEvent = {
    */
   freePassExcluded: boolean;
   id: string;
+  inviteOnly: boolean;
   isPublished: boolean;
   lateEntryStage?: string | null;
   lateEntryUntil: string | null;
@@ -231,6 +232,7 @@ export function mapEventRow(row: Record<string, unknown>): TournamentEvent {
     freeEntryForWomen: row.free_entry_for_women === true,
     freePassExcluded: row.free_pass_excluded === true,
     id: String(row.id),
+    inviteOnly: row.invite_only === true,
     isPublished: Boolean(row.is_published),
     lateEntryStage: optionalText(row.late_entry_stage),
     lateEntryUntil: optionalText(row.late_entry_until),
@@ -277,6 +279,7 @@ export function toEventRow(event: Omit<TournamentEvent, "id">) {
     features_text: event.featuresText,
     free_entry_for_women: event.freeEntryForWomen,
     free_pass_excluded: event.freePassExcluded,
+    invite_only: event.inviteOnly,
     is_published: event.isPublished,
     late_entry_stage: event.lateEntryStage ?? null,
     late_entry_until: event.lateEntryUntil,

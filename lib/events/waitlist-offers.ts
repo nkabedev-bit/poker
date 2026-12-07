@@ -44,7 +44,7 @@ export async function offerFreedSeats(
   event: TournamentEvent,
   now: Date = new Date(),
 ): Promise<WaitlistOffer[]> {
-  if (!event.isPublished) return [];
+  if (!event.isPublished || event.inviteOnly) return [];
 
   // Sign-ups close at some hour, and holding a seat past it helps nobody. A game that
   // moved to another hour gives the queue longer: it is asked a question, not handed a seat.

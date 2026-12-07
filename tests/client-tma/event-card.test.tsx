@@ -85,6 +85,14 @@ describe("EventCard", () => {
     expect(screen.queryByText("Записаться")).toBeNull();
   });
 
+  it("shows the published closed poster with details and the invitation label", () => {
+    render(<EventCard event={event({ inviteOnly: true })} featured />);
+
+    expect(screen.getByText("По приглашению")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Подробнее" }).getAttribute("href")).toBe("/client/events/e1");
+    expect(screen.queryByText("Записаться")).toBeNull();
+  });
+
   it("drops the hour once sign-ups are open", () => {
     render(<EventCard event={event({ signupOpensAt: "2020-11-25T09:00:00.000Z" })} featured />);
 

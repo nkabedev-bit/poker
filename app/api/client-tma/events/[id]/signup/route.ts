@@ -21,6 +21,7 @@ import {
   isCancellationClosed,
   isEventTicketType,
   isEventEntryWaived,
+  isReservableTicket,
   waitlistOfferIsLive,
 } from "@/lib/events/types";
 import { buildDuoInviteLinks } from "@/lib/events/duo-invite-links";
@@ -38,6 +39,7 @@ import {
   buildSeasonTopMessage,
   buildSignupNotOpenMessage,
   isSignupOpen,
+  INVITE_ONLY_MESSAGE,
 } from "@/lib/events/signup-gates";
 import { readSeasonTopPlace } from "@/lib/events/season-top";
 
@@ -112,7 +114,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   if (!(await canRegisterForEvent(auth.supabase, event))) return registrationClosedResponse();
 
-  const ticketType = requestedTicket === "duo" && offersDuoTicket(event) ? "duo" : "regular";
+  const [counts, mySignups] = await Promise.all([
+    countActiveSignups(auth.supabase, [event.id]),
+    getUserSignups(auth.supabase, auth.user.id),
+  ]);
+  const mine = mySignups.find((signup) => signup.eventId === event.id) ?? null;
+  const keepsSeat = holdsTicket(mine?.status) || mine?.status === "reserved";
+  const heldTicket = mine?.ticketType;
+
+  if (event.inviteOnly && (!keepsSeat || wantsWaitlist || !isReservableTicket(heldTicket))) {
+    return NextResponse.json({ error: "invite_only", message: INVITE_ONLY_MESSAGE }, { status: 403 });
+  }
+
+  const ticketType = event.inviteOnly && isReservableTicket(heldTicket)
+    ? heldTicket
+    : requestedTicket === "duo" && offersDuoTicket(event) ? "duo" : "regular";
 
   // A "1+1" is bought for two, and the club needs to know who the second one is: the
   // whole point of the ticket is that the +1 is expected by name, not a surprise.
@@ -164,15 +180,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const usePass =
     ticketType === "regular" && !isEventEntryWaived(event, auth.user.gender) ? requestedPass : "none";
 
-  const [counts, mySignups] = await Promise.all([
-    countActiveSignups(auth.supabase, [event.id]),
-    getUserSignups(auth.supabase, auth.user.id),
-  ]);
-
   // A player already holding a ticket of this kind keeps it: naming a different partner
   // or re-sending the same choice must not be refused because their own sign-up filled
   // the last place.
-  const mine = mySignups.find((signup) => signup.eventId === event.id) ?? null;
   // A place in line is not a ticket: somebody stepping out of the queue for a seat that
   // just came free has to be counted against the room like anybody else, or two of them
   // would take the same chair. Neither is a seat that was given away — a player whose
@@ -184,7 +194,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // season's rating. Both close the queue as well: it is a way in like any other. Neither
   // stands in the way of a seat the player already holds, or one the club put aside for
   // them — the admin chose to.
-  const keepsSeat = holdsTicket(mine?.status) || mine?.status === "reserved";
   if (!keepsSeat && event.signupOpensAt && !isSignupOpen(event, new Date())) {
     return NextResponse.json(
       { error: "signup_not_open", message: buildSignupNotOpenMessage(event.signupOpensAt) },

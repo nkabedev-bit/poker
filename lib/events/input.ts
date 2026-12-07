@@ -22,6 +22,7 @@ export const eventInputSchema = z.object({
   freeEntryForWomen: z.boolean().optional().default(false),
   // A side event at a set price: no free pass is taken for it.
   freePassExcluded: z.boolean().optional().default(false),
+  inviteOnly: z.boolean().optional().default(false),
   isPublished: z.boolean().optional().default(false),
   lateEntryStage: z.string().refine(
     (stage) => stage === "" || stage === "legacy" || LATE_ENTRY_STAGE_PATTERN.test(stage),
@@ -82,6 +83,7 @@ export function toEventDraft(input: EventInput): Omit<TournamentEvent, "id"> {
     featuresText: input.featuresText,
     freeEntryForWomen: input.freeEntryForWomen,
     freePassExcluded: input.freePassExcluded,
+    inviteOnly: input.inviteOnly,
     isPublished: input.isPublished,
     lateEntryStage,
     lateEntryUntil,

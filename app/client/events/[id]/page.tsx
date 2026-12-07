@@ -62,6 +62,8 @@ import {
   buildSeasonTopPill,
   describeSignupOpening,
   FREE_PASS_EXCLUDED_PILL,
+  INVITE_ONLY_MESSAGE,
+  INVITE_ONLY_PILL,
   isSignupOpen,
 } from "@/lib/events/signup-gates";
 import {
@@ -725,12 +727,13 @@ export default function ClientEventPage() {
       : "resting"
     : undefined;
   const sochiQualifier = isSochiQualifier(event.startsAt);
-  const seasonTopLabel = event.seasonTopExcluded ? buildSeasonTopPill(event.seasonTopExcluded) : null;
+  const seasonTopLabel = !event.inviteOnly && event.seasonTopExcluded ? buildSeasonTopPill(event.seasonTopExcluded) : null;
   const passExcludedLabel = event.freePassExcluded ? FREE_PASS_EXCLUDED_PILL : null;
   // Over the poster on a phone the plates are read as one caption.
   const posterCaption = [
     event.badge,
     sochiQualifier ? SOCHI_QUALIFIER_LABEL : null,
+    event.inviteOnly ? INVITE_ONLY_PILL : null,
     seasonTopLabel,
     passExcludedLabel,
   ]
@@ -740,7 +743,7 @@ export default function ClientEventPage() {
   const signupNotOpen = !isSignupOpen(event, new Date(clock));
   // Nothing to sign up with: the screen says why instead of offering a choice of tickets.
   const signupClosed = Boolean(event.lateEntryStage) && !stillAhead;
-  const signupGated = Boolean(seasonTopBlock) || signupNotOpen || signupClosed;
+  const signupGated = (event.inviteOnly && !heldTicket) || Boolean(seasonTopBlock) || signupNotOpen || signupClosed;
   const canCancel = !signupBan && (event.signedUp
     ? !event.cancellationClosed
     : Boolean(event.reservedTicket || event.waitlisted));
@@ -808,7 +811,7 @@ export default function ClientEventPage() {
       <div className="hidden md:block">
         <PageHeading
           actions={
-            event.badge || sochiQualifier || seasonTopLabel || passExcludedLabel ? (
+            event.badge || sochiQualifier || event.inviteOnly || seasonTopLabel || passExcludedLabel ? (
               <>
                 {event.badge ? (
                   <Pill tone="gold">
@@ -821,6 +824,7 @@ export default function ClientEventPage() {
                   </Pill>
                 ) : null}
                 {seasonTopLabel ? <Pill tone="muted">{seasonTopLabel}</Pill> : null}
+                {event.inviteOnly ? <Pill tone="muted">{INVITE_ONLY_PILL}</Pill> : null}
                 {passExcludedLabel ? <Pill tone="muted">{passExcludedLabel}</Pill> : null}
               </>
             ) : null
@@ -968,20 +972,20 @@ export default function ClientEventPage() {
                 <TicketOption
                   kind="regular"
                   listPrice={regularListPrice}
-                  onSelect={() => selectTicket("regular")}
+                  onSelect={event.inviteOnly ? undefined : () => selectTicket("regular")}
                   price={regularPrice}
                   seats={freeSeats.regular}
-                  state={ticketType === "regular" ? "chosen" : "idle"}
+                  state={event.inviteOnly ? "muted" : ticketType === "regular" ? "chosen" : "idle"}
                 />
                 {offersDuo ? (
                   <TicketOption
                     kind="duo"
                     listPrice={duoListPrice}
                     note={freeEntry ? "Ваша часть билета на двоих" : undefined}
-                    onSelect={() => selectTicket("duo")}
+                    onSelect={event.inviteOnly ? undefined : () => selectTicket("duo")}
                     price={duoPrice}
                     seats={freeSeats.duo}
-                    state={ticketType === "duo" ? "chosen" : "idle"}
+                    state={event.inviteOnly ? "muted" : ticketType === "duo" ? "chosen" : "idle"}
                   />
                 ) : null}
               </>
@@ -1306,7 +1310,7 @@ export default function ClientEventPage() {
                     <p className="px-2 text-center text-[12px] text-club-faint">
                       {needsPartner
                         ? "Напарник не сможет прийти. Билет 1+1 остался за вами — позовите другого."
-                        : canSwitchPass || entryWaived
+                        : event.inviteOnly ? null : canSwitchPass || entryWaived
                           ? offersDuo && "Чтобы сменить билет на 1+1, отмените запись и запишитесь заново."
                           : "Чтобы сменить билет или проходку, отмените запись и запишитесь заново."}
                     </p>
@@ -1340,6 +1344,8 @@ export default function ClientEventPage() {
                 </PrimaryButton>
                 {cancelButton}
               </>
+            ) : event.inviteOnly ? (
+              <InfoNote>{INVITE_ONLY_MESSAGE}</InfoNote>
             ) : queuedTicket && event.waitlistOfferExpiresAt ? (
               // The queue reached them and the place is held for nobody else until the half
               // hour runs out. The room reads full to everyone else, so this seat is theirs

@@ -7,8 +7,11 @@ export const dynamic = "force-dynamic";
 
 const MESSAGES = {
   ambiguous: "Этот ник носят несколько игроков — уточните.",
+  closed: "Запись на этот турнир закрыта.",
+  event_not_found: "Афиша не найдена.",
+  full: "Все места для этого типа билета заняты.",
   not_found: "Не нашли резидента с таким ником.",
-  taken: "Игрок уже записался на этот турнир сам.",
+  taken: "Игрок уже записан на этот турнир.",
 } as const;
 
 /** The tickets being held for one poster. */
@@ -38,7 +41,8 @@ export async function POST(request: Request) {
   });
 
   if (outcome.error) {
-    return NextResponse.json({ error: MESSAGES[outcome.error] }, { status: 404 });
+    const status = outcome.error === "not_found" || outcome.error === "event_not_found" ? 404 : 409;
+    return NextResponse.json({ error: MESSAGES[outcome.error] }, { status });
   }
 
   return NextResponse.json({ reservations: await listReservations(auth.supabase, eventId) });

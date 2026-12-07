@@ -75,7 +75,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // and the place they hold. Only asked of somebody who could still sign up: a seat they
   // hold, or one the club put aside for them, stays theirs.
   const seasonTopPlace =
-    event.seasonTopExcluded && !holdsTicket(mySignup?.status) && mySignup?.status !== "reserved"
+    !event.inviteOnly && event.seasonTopExcluded && !holdsTicket(mySignup?.status) && mySignup?.status !== "reserved"
       ? await readSeasonTopPlace(auth.supabase, {
           nickname: auth.user.display_name,
           telegramId: auth.user.telegram_id,
@@ -114,12 +114,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         mySignup?.status === "reserved" && isReservableTicket(mySignup.ticketType)
           ? mySignup.ticketType
           : null,
-      waitlisted: mySignup?.status === "waitlist",
+      waitlisted: !event.inviteOnly && mySignup?.status === "waitlist",
       // The queue reached this player: the seat is theirs alone until this moment, and
       // the screen says so — the room reads full to everyone else, including the count
       // right beside it.
       waitlistOfferExpiresAt:
-        lateEntryWindow?.open !== false && mySignup?.status === "waitlist" &&
+        !event.inviteOnly && lateEntryWindow?.open !== false && mySignup?.status === "waitlist" &&
         waitlistOfferIsLive(mySignup.waitlistOfferExpiresAt, now)
           ? mySignup.waitlistOfferExpiresAt
           : null,

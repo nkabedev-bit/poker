@@ -13,6 +13,7 @@ const event = {
   featuresText: "Ре-энтри до 6 уровня",
   freeEntryForWomen: false,
   freePassExcluded: false,
+  inviteOnly: true,
   isPublished: true,
   lateEntryUntil: "2026-09-10T19:00:00.000Z",
   maxDuoTickets: 1,
@@ -77,8 +78,11 @@ describe("applyEventTemplate", () => {
   });
 
   // A template is a draft, never something the club publishes by accident.
-  it("leaves the poster unpublished", () => {
-    expect(applyEventTemplate(template, { startsAt: event.startsAt }).isPublished).toBe(false);
+  it("leaves the poster unpublished and open to public signup by default", () => {
+    expect(applyEventTemplate(template, { startsAt: event.startsAt })).toMatchObject({
+      inviteOnly: false,
+      isPublished: false,
+    });
   });
 });
 

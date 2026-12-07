@@ -1,6 +1,8 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { claimEventSignup, SIGNUP_CLOSED, SIGNUP_FULL } from "@/lib/events/claim-signup";
+import { getEvent } from "@/lib/events/store";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
 import {
   isReservableTicket,
@@ -18,7 +20,7 @@ export type Reservation = {
 };
 
 export type ReserveOutcome =
-  | { error: "ambiguous" | "not_found" | "taken"; reservation: null }
+  | { error: "ambiguous" | "closed" | "event_not_found" | "full" | "not_found" | "taken"; reservation: null }
   | { error: null; reservation: { userId: string } };
 
 /**
@@ -38,21 +40,24 @@ export async function reserveTicket(
   const key = buildNicknameKey(nickname);
   if (!key) return { error: "not_found", reservation: null };
 
+  const event = await getEvent(supabase, eventId);
+  if (!event) return { error: "event_not_found", reservation: null };
+
   const { data, error } = await supabase
     .from("client_bot_users")
-    .select("id")
+    .select("id, telegram_id")
     .eq("nickname_key", key)
     .limit(2);
 
   if (error) throw error;
 
-  const matches = (data ?? []) as Array<{ id: string }>;
+  const matches = (data ?? []) as Array<{ id: string; telegram_id: number | null }>;
   if (matches.length === 0) return { error: "not_found", reservation: null };
   // Two residents under one nickname cannot be told apart by it, and holding a seat for
   // the wrong one is worse than holding none.
   if (matches.length > 1) return { error: "ambiguous", reservation: null };
 
-  const userId = matches[0].id;
+  const { id: userId, telegram_id: telegramId } = matches[0];
 
   // Somebody who signed up on their own already has their seat; a reservation on top
   // would be a second one.
@@ -68,6 +73,38 @@ export async function reserveTicket(
   const status = (standing as { status?: string } | null)?.status;
   if (status === "signed_up" || status === "seated") {
     return { error: "taken", reservation: null };
+  }
+
+  if (event.inviteOnly) {
+    try {
+      const claim = await claimEventSignup(supabase, {
+        duoConfirmedAt: null,
+        duoInviteToken: null,
+        duoPartnerName: null,
+        duoPartnerUserId: null,
+        eventId,
+        status: "reserved",
+        telegramId,
+        ticketType,
+        usePass: "none",
+        userId,
+      });
+      if (claim === SIGNUP_FULL) return { error: "full", reservation: null };
+      if (claim === SIGNUP_CLOSED) return { error: "closed", reservation: null };
+    } catch (error) {
+      if ((error as { message?: string } | null)?.message === "Event ticket already held") {
+        return { error: "taken", reservation: null };
+      }
+      throw error;
+    }
+
+    try {
+      await notifyReservedOnPublish(supabase, eventId, userId);
+    } catch (error) {
+      console.error("Could not notify the invited player", error);
+    }
+
+    return { error: null, reservation: { userId } };
   }
 
   const { error: writeError } = await supabase.from("event_signups").upsert(
@@ -200,22 +237,25 @@ export function reservedTicketMessage(eventTitle: string, ticket: EventTicketTyp
 export async function notifyReservedOnPublish(
   supabase: SupabaseClient,
   eventId: string,
+  userId?: string,
 ): Promise<number> {
   const { data: event, error: eventError } = await supabase
     .from("tournament_events")
-    .select("title")
+    .select("title, is_published")
     .eq("id", eventId)
     .maybeSingle();
 
   if (eventError) throw eventError;
-  if (!event) return 0;
+  if (!event?.is_published) return 0;
 
-  const { data, error } = await supabase
+  let pending = supabase
     .from("event_signups")
     .select("id, user_id, ticket_type")
     .eq("event_id", eventId)
     .eq("status", "reserved")
     .is("notified_at", null);
+  if (userId) pending = pending.eq("user_id", userId);
+  const { data, error } = await pending;
 
   if (error) throw error;
 
@@ -227,7 +267,7 @@ export async function notifyReservedOnPublish(
   if (waiting.length === 0) return 0;
 
   const { notifyClientUser } = await import("@/lib/client-bot/notify");
-  const title = String((event as { title?: string }).title ?? "турнир");
+  const title = String(event.title ?? "турнир");
 
   for (const held of waiting) {
     await notifyClientUser(

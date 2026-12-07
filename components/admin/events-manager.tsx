@@ -24,7 +24,7 @@ import {
   type TournamentEvent,
 } from "@/lib/events/types";
 import { describeAnnouncedSeats } from "@/lib/events/seats";
-import { formatSignupOpensPill } from "@/lib/events/signup-gates";
+import { formatSignupOpensPill, INVITE_ONLY_PILL } from "@/lib/events/signup-gates";
 import type { Reservation } from "@/lib/events/reservations";
 
 // The club's standing prices; an admin can still change them per tournament.
@@ -38,6 +38,7 @@ const EMPTY_DRAFT = {
   featuresText: "",
   freeEntryForWomen: false,
   freePassExcluded: false,
+  inviteOnly: false,
   id: "",
   isPublished: false,
   lateEntryStage: DEFAULT_LATE_ENTRY_STAGE,
@@ -66,6 +67,7 @@ function toDraft(event: TournamentEvent, publishAt?: string): Draft {
     featuresText: event.featuresText,
     freeEntryForWomen: event.freeEntryForWomen,
     freePassExcluded: event.freePassExcluded,
+    inviteOnly: event.inviteOnly,
     id: event.id,
     isPublished: event.isPublished,
     lateEntryStage: event.lateEntryStage ?? (event.lateEntryUntil ? "legacy" : ""),
@@ -313,6 +315,21 @@ export function EventsManager({
             regular: Number(draft.maxPlayers) || 0,
           })}</p>
 
+        <label className="checkbox-field">
+          <input
+            aria-describedby="invite-only-help"
+            checked={draft.inviteOnly}
+            name="inviteOnly"
+            type="checkbox"
+            value="yes"
+            onChange={(event) => update({ inviteOnly: event.target.checked })}
+          />
+          Закрытая афиша
+        </label>
+        <p className="field-help" id="invite-only-help">
+          После публикации афишу увидят все игроки. Участие по приглашению.
+        </p>
+
         {/* A satellite: the poster goes up ahead of time, sign-ups open at a set hour, and
             the players who reach the final on points cannot take a seat. */}
         <div className="events-form-row">
@@ -427,7 +444,7 @@ export function EventsManager({
         {/* Somebody writes days ahead asking for a seat. The ticket is held here, and
             the player hears about it the moment the poster goes up. */}
         <fieldset className="events-reserved">
-          <legend>Отложенные билеты</legend>
+          <legend>{draft.inviteOnly ? "Приглашения" : "Отложенные билеты"}</legend>
 
           {draft.id ? (
             <>
@@ -472,12 +489,13 @@ export function EventsManager({
                   formAction={reserveEventTicket}
                   pendingText="Откладываем..."
                 >
-                  Отложить билет
+                  {draft.inviteOnly ? "Пригласить" : "Отложить билет"}
                 </SubmitButton>
               </div>
               <p className="muted">
-                Только резиденты клуба — у игрока должен быть аккаунт. Сообщение уйдёт,
-                когда афишу опубликуют.
+                У игрока должен быть аккаунт. {draft.inviteOnly && draft.isPublished
+                  ? "После приглашения игрок сможет подтвердить участие."
+                  : "Сообщение уйдёт после публикации афиши."}
               </p>
             </>
           ) : (
@@ -596,10 +614,11 @@ export function EventsManager({
                     <td>
                       <strong>{event.title}</strong>
                       {event.badge ? <span className="muted"> · {event.badge}</span> : null}
-                      {event.signupOpensAt ? (
+                      {event.inviteOnly ? <span className="muted"> · {INVITE_ONLY_PILL}</span> : null}
+                      {!event.inviteOnly && event.signupOpensAt ? (
                         <span className="muted"> · {formatSignupOpensPill(event.signupOpensAt)}</span>
                       ) : null}
-                      {event.seasonTopExcluded ? (
+                      {!event.inviteOnly && event.seasonTopExcluded ? (
                         <span className="muted"> · без топ-{event.seasonTopExcluded} рейтинга</span>
                       ) : null}
                       {event.freePassExcluded ? <span className="muted"> · без проходок</span> : null}

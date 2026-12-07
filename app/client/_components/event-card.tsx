@@ -9,6 +9,7 @@ import {
   buildSeasonTopPill,
   FREE_PASS_EXCLUDED_PILL,
   formatSignupOpensPill,
+  INVITE_ONLY_PILL,
   isSignupOpen,
 } from "@/lib/events/signup-gates";
 import {
@@ -78,12 +79,13 @@ function opensLater(event: EventCardData) {
 function SignupGatePills({ event }: { event: EventCardData }) {
   return (
     <>
-      {event.signupOpensAt && opensLater(event) ? (
+      {event.inviteOnly ? <Pill tone="muted">{INVITE_ONLY_PILL}</Pill> : null}
+      {!event.inviteOnly && event.signupOpensAt && opensLater(event) ? (
         <Pill tone="goldOutline">
           <Clock size={14} /> {formatSignupOpensPill(event.signupOpensAt)}
         </Pill>
       ) : null}
-      {event.seasonTopExcluded ? <Pill tone="muted">{buildSeasonTopPill(event.seasonTopExcluded)}</Pill> : null}
+      {!event.inviteOnly && event.seasonTopExcluded ? <Pill tone="muted">{buildSeasonTopPill(event.seasonTopExcluded)}</Pill> : null}
       {event.freePassExcluded ? <Pill tone="muted">{FREE_PASS_EXCLUDED_PILL}</Pill> : null}
     </>
   );
@@ -175,7 +177,11 @@ function FeaturedEventCard({ event }: { event: EventCardData }) {
 
         <div className="flex items-center gap-2.5 md:mt-auto md:gap-3.5">
           <PrimaryLink className="flex-1" href={href}>
-            {event.signedUp ? "Открыть" : opensLater(event) || event.lateEntryWindow?.open === false ? "Подробнее" : "Записаться"}
+            {event.signedUp || (event.inviteOnly && event.awaiting)
+              ? "Открыть"
+              : event.inviteOnly || opensLater(event) || event.lateEntryWindow?.open === false
+                ? "Подробнее"
+                : "Записаться"}
           </PrimaryLink>
           {price !== null ? (
             <div className="flex flex-col items-end gap-0.5 px-1">
@@ -225,6 +231,7 @@ function EventRow({ event }: { event: EventCardData }) {
     event.signedUp ||
     event.waitlisted ||
     event.badge ||
+    event.inviteOnly ||
     sochiQualifier ||
     event.seasonTopExcluded ||
     event.freePassExcluded ||

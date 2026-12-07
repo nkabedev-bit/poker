@@ -1104,6 +1104,36 @@ describe("client sign-up route: a satellite's sign-ups", () => {
     expect(upsert).toHaveBeenCalled();
   });
 
+  it("keeps public registration and the queue closed even when there are free seats", async () => {
+    const { supabase, upsert } = upsertSpy();
+    mocks.requireClientTmaAuth.mockResolvedValue(authWith({ supabase }));
+    mocks.getEvent.mockResolvedValue({ ...FUTURE_EVENT, inviteOnly: true });
+
+    for (const body of [{}, { waitlist: true }]) {
+      const response = await postSignup(body);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ error: "invite_only" });
+    }
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("confirms the reserved ticket without allowing the player to change its kind", async () => {
+    const { supabase, upsert } = upsertSpy();
+    mocks.requireClientTmaAuth.mockResolvedValue(authWith({ supabase }));
+    mocks.getEvent.mockResolvedValue({ ...DUO_EVENT, inviteOnly: true });
+    mocks.getUserSignups.mockResolvedValue([
+      { eventId: "event-1", status: "reserved", ticketType: "regular", userId: "account-host" },
+    ]);
+
+    const response = await postSignup({ ticketType: "duo" });
+
+    expect(response.status).toBe(200);
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "signed_up", ticket_type: "regular" }),
+      { onConflict: "event_id,user_id" },
+    );
+  });
+
   // The admin put the seat aside: neither the hour nor the rating takes it back.
   it("lets a player confirm the ticket the club holds for them before sign-ups open", async () => {
     const { supabase, upsert } = upsertSpy();
