@@ -72,6 +72,11 @@ function opensLater(event: EventCardData) {
   return Boolean(event.signupOpensAt) && !isSignupOpen(event, new Date());
 }
 
+/** Seat counts and their progress bars appear when the tournament opens for sign-ups. */
+function showSignupCount(event: EventCardData) {
+  return !opensLater(event);
+}
+
 /**
  * What keeps a player from signing up yet, said on the card before they open it: the
  * hour sign-ups open, a game closed to the top of the rating, and one that takes no pass.
@@ -163,7 +168,7 @@ function FeaturedEventCard({ event }: { event: EventCardData }) {
           </p>
         ) : null}
 
-        {seats ? (
+        {seats && showSignupCount(event) ? (
           <div className="flex flex-col gap-2">
             <div className="flex justify-between text-[13px]">
               <span className="text-club-muted">Записались</span>
@@ -259,7 +264,7 @@ function EventRow({ event }: { event: EventCardData }) {
           <h3 className="text-[16px] font-extrabold leading-tight md:text-[18px] md:leading-[1.25]">{event.title}</h3>
           <p className="flex items-center gap-1.5 text-[13px] text-club-muted">
             <Clock size={14} /> {formatEventTimeLabel(event.startsAt)}
-            {seats ? (
+            {seats && showSignupCount(event) ? (
               <>
                 <span className="text-club-faint">·</span>
                 <Users size={14} /> <span>{formatSeatsTaken(event.signupsCount, seats.total)}</span>
@@ -267,7 +272,7 @@ function EventRow({ event }: { event: EventCardData }) {
             ) : null}
           </p>
         </div>
-        {seats ? <ProgressBar height={3} value={event.signupsCount / seats.total} /> : null}
+        {seats && showSignupCount(event) ? <ProgressBar height={3} value={event.signupsCount / seats.total} /> : null}
         {/* Kept on a wide screen even when empty, so the cards of one row end level. */}
         <div className={`${status ? "flex" : "hidden md:flex"} flex-wrap gap-1.5 md:mt-auto md:min-h-7`}>
           <EventStatus event={event} />
