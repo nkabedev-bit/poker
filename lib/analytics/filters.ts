@@ -37,6 +37,7 @@ export const revenueCategoryLabels = {
   transfer: "Перевод",
   card: "Карта",
   cash: "Наличные",
+  other: "Оплачено (без способа)",
   unpaid: "Не оплачено / долг",
   free: "Бесплатный вход",
 } as const;

@@ -37,7 +37,7 @@ function countUniquePlayers(rows: readonly Player[]) {
 export function revenueCategory(row: RevenueEntry): RevenueCategory {
   if (row.total_sum === 0) return "free";
   if (!row.paid) return "unpaid";
-  return row.payment_method ?? "unpaid";
+  return row.payment_method ?? "other";
 }
 
 export function selectRevenue(
