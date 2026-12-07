@@ -164,7 +164,7 @@ export default function ClientLuckyWheelPage() {
                     ) : null}
                     {result.id === "track" ? <p>Отправьте /music в клиентском боте или покажите выигрыш флору.</p> : null}
                     {result.id === "plate" ? (
-                      <p>Приз действует месяц с момента выигрыша. <Link className="underline underline-offset-2" href={ludoplateProfileHref}>Моя плашка</Link></p>
+                      <p>В течение месяца после выигрыша доступны все варианты. Выберите любой в разделе <Link className="underline underline-offset-2" href={ludoplateProfileHref}>«Моя плашка»</Link>.</p>
                     ) : null}
                     {prediction ? <p>{prediction}</p> : null}
                   </div>

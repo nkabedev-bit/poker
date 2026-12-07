@@ -10,6 +10,7 @@ import {
   getPlateForm,
   isPlateColor,
   isPlateForm,
+  isWheelPlateForm,
   type PlateChoice,
 } from "@/lib/players/plates";
 import { readPlayerGames } from "@/lib/players/profile";
@@ -66,7 +67,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const ludoplateExpiry = requested === "ludoplate"
+    const ludoplateExpiry = isWheelPlateForm(requested)
       ? (await readLudoplateExpirations(auth.supabase, [auth.user.id])).get(auth.user.id)
       : undefined;
     if (!canUsePlate(requested, { honors: listHonorPlates(auth.user.id, ludoplateExpiry), tier })) {
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
           error: "plate_locked",
           message: info.tier
             ? `${info.name}: ${describePlateLock(requested, games).replace(/^./, (letter) => letter.toLowerCase())}.`
-            : requested === "ludoplate"
+            : isWheelPlateForm(requested)
               ? "Лудоплашка доступна в течение месяца после выигрыша в Колесе удачи."
               : `Плашка «${info.name}» выдаётся поимённо.`,
         },

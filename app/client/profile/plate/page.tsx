@@ -12,6 +12,7 @@ import {
   getPlateColorName,
   getPlateForm,
   isPlateForm,
+  isWheelPlateForm,
   PLATE_COLORS,
   PLATE_FORMS,
   readPlateChoice,
@@ -260,7 +261,7 @@ export default function ClientPlatePage() {
                 plate={{ color: info.fixedArt ? null : color, form: info.id }}
                 selected={form === info.id}
                 tag={info.tier ? TIER_TITLES[info.tier]
-                  : info.id === "ludoplate" && ludoplateExpiry ? `До ${ludoplateExpiry} МСК` : "эксклюзив"}
+                  : isWheelPlateForm(info.id) && ludoplateExpiry ? `До ${ludoplateExpiry} МСК` : "эксклюзив"}
                 tagClass={info.tier ? TIER_TAG_CLASSES[info.tier] : "text-[#b9c6d2]"}
                 tier={tier}
                 onPick={() => pickForm(info.id)}

@@ -10,7 +10,7 @@ import { buildNicknameKey } from "@/lib/players/nickname-key";
 import { listHonorPlates } from "@/lib/players/plate-honors";
 import { readLudoplateExpirations } from "@/lib/battle-pass/ludoplate";
 import { loadPlayerPlates } from "@/lib/players/plate-store";
-import { resolveShownPlate } from "@/lib/players/plates";
+import { isWheelPlateForm, resolveShownPlate } from "@/lib/players/plates";
 import { resolvePlayerTier } from "@/lib/players/tier";
 import type {
   BlindLevel,
@@ -224,7 +224,7 @@ export async function loadPublicState(
     const plates = await loadPlayerPlates(supabase);
     const foundPlates = players.map((player) => plates.find(player));
     const expirations = await readLudoplateExpirations(supabase, foundPlates.flatMap((found) =>
-      found?.choice.form === "ludoplate" ? [found.accountId] : [],
+      isWheelPlateForm(found?.choice.form) ? [found.accountId] : [],
     ));
     players = players.map((player, index) => {
       const found = foundPlates[index];

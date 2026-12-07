@@ -50,6 +50,30 @@ type PlateImages = {
 
 /** The club's drawn plates, cut in three so their ends keep their shape at any height. */
 const PLATE_IMAGES: Partial<Record<PlateForm, PlateImages>> = {
+  ludoplate_gold: {
+    height: 724,
+    left: { src: "/plates/ludoplate_gold-left.webp", width: 200 },
+    middle: "/plates/ludoplate_gold-mid.webp",
+    right: { src: "/plates/ludoplate_gold-right.webp", width: 822 },
+  },
+  ludoplate_fire: {
+    height: 724,
+    left: { src: "/plates/ludoplate_fire-left.webp", width: 200 },
+    middle: "/plates/ludoplate_fire-mid.webp",
+    right: { src: "/plates/ludoplate_fire-right.webp", width: 822 },
+  },
+  ludoplate_neon: {
+    height: 724,
+    left: { src: "/plates/ludoplate_neon-left.webp", width: 200 },
+    middle: "/plates/ludoplate_neon-mid.webp",
+    right: { src: "/plates/ludoplate_neon-right.webp", width: 822 },
+  },
+  ludoplate_goblin: {
+    height: 724,
+    left: { src: "/plates/ludoplate_goblin-left.webp", width: 200 },
+    middle: "/plates/ludoplate_goblin-mid.webp",
+    right: { src: "/plates/ludoplate_goblin-right.webp", width: 822 },
+  },
   apc_second: {
     height: 330,
     left: { src: "/plates/apc-second-left.webp", width: 190 },

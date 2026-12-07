@@ -11,6 +11,7 @@ import { readFavoriteHand } from "@/lib/players/favorite-hand";
 import { readNotificationsConsent } from "@/lib/client-bot/notifications-consent";
 import { readPlayerPlate } from "@/lib/players/plate-store";
 import { listHonorPlates } from "@/lib/players/plate-honors";
+import { isWheelPlateForm } from "@/lib/players/plates";
 import { readLudoplateExpirations } from "@/lib/battle-pass/ludoplate";
 import { nextNicknameChangeAt, readLastNicknameChange } from "@/lib/players/nickname-change";
 import { isSameTelegramAccount } from "@/lib/players/same-account";
@@ -154,7 +155,7 @@ export async function GET(request: Request) {
     // The two cards drawn on the player's avatar ("QsTs"); null until they pick them.
     favoriteHand,
     // The plate picked for the hall's screen; null for the plate of the player's tier.
-    plate: plate?.form === "ludoplate" && !honorPlates.includes("ludoplate") ? null : plate,
+    plate: isWheelPlateForm(plate?.form) && !honorPlates.includes(plate.form) ? null : plate,
     // Plates the club gave this player by name, which nobody else is shown.
     honorPlates,
     ludoplateExpiresAt: ludoplateExpiry ?? null,

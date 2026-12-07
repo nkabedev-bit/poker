@@ -26,7 +26,20 @@ export type PlateForm =
   | "championship"
   | "championship_finalist"
   | "championship_captain"
-  | "ludoplate";
+  | "ludoplate"
+  | "ludoplate_gold"
+  | "ludoplate_fire"
+  | "ludoplate_neon"
+  | "ludoplate_goblin";
+
+/** Fixed art unlocked together by a current Lucky Wheel plate win. */
+export const WHEEL_PLATE_FORMS: readonly PlateForm[] = [
+  "ludoplate", "ludoplate_gold", "ludoplate_fire", "ludoplate_neon", "ludoplate_goblin",
+];
+
+export function isWheelPlateForm(form: PlateForm | null | undefined): form is PlateForm {
+  return Boolean(form && WHEEL_PLATE_FORMS.includes(form));
+}
 
 export type PlateColor =
   | "ruby"
@@ -74,6 +87,10 @@ export const PLATE_FORMS: readonly PlateFormInfo[] = [
   { fixedArt: true, id: "championship_finalist", name: "Финалист", tier: null },
   { fixedArt: true, id: "championship_captain", name: "Капитан", tier: null },
   { fixedArt: true, id: "ludoplate", name: ludoplateLabel, tier: null },
+  { fixedArt: true, id: "ludoplate_gold", name: "Гига Лудо · золото", tier: null },
+  { fixedArt: true, id: "ludoplate_fire", name: "Гига Лудо · огонь", tier: null },
+  { fixedArt: true, id: "ludoplate_neon", name: "Гига Лудо · неон", tier: null },
+  { fixedArt: true, id: "ludoplate_goblin", name: "Гига Лудо · гоблин", tier: null },
 ];
 
 /**
@@ -166,7 +183,7 @@ export function resolveShownPlate(choice: PlateChoice | null, owner: PlateOwner)
  * between them and its tier, or that the club hands it out.
  */
 export function describePlateLock(form: PlateForm, games: number): string {
-  if (form === "ludoplate") return "Приз Колеса удачи";
+  if (isWheelPlateForm(form)) return "Приз Колеса удачи";
   const info = getPlateForm(form);
   if (!info.tier) return "Только для участников";
   if (info.tier === "champion") return `Только со статусом ${TIER_TITLES.champion}`;

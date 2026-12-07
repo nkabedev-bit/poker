@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { PlateForm } from "@/lib/players/plates";
+import { WHEEL_PLATE_FORMS, type PlateForm } from "@/lib/players/plates";
 
 /**
  * Who holds each plate of honour, by club account. Kept on the server: the mini-app is
@@ -52,6 +52,6 @@ export function listHonorPlates(accountId: string | null | undefined, ludoplateE
   const plates = (Object.keys(PLATE_HONOR_ACCOUNTS) as PlateForm[]).filter((form) =>
     PLATE_HONOR_ACCOUNTS[form]?.includes(accountId),
   );
-  if (ludoplateExpiry && Date.parse(ludoplateExpiry) > Date.now()) plates.push("ludoplate");
+  if (ludoplateExpiry && Date.parse(ludoplateExpiry) > Date.now()) plates.push(...WHEEL_PLATE_FORMS);
   return plates;
 }
