@@ -188,7 +188,8 @@ describe("client mini-app API: свой профиль", () => {
 
     const request = new Request("http://localhost/api/client-tma/me");
     expect(await (await GET(request)).json()).toMatchObject({
-      honorPlates: ["ludoplate"], plate: { color: null, form: "ludoplate" }, ludoplateExpiresAt: expiresAt,
+      honorPlates: ["ludoplate", "ludoplate_gold", "ludoplate_fire", "ludoplate_neon", "ludoplate_goblin"],
+      plate: { color: null, form: "ludoplate" }, ludoplateExpiresAt: expiresAt,
     });
     expect(await (await GET(request)).json()).toMatchObject({ honorPlates: [], plate: null, ludoplateExpiresAt: null });
   });
