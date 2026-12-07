@@ -200,6 +200,7 @@ export async function withStatusGames(supabase: SupabaseClient, player: Tourname
       ...player,
       statusGames,
       ...(statusGames === 0 && player.freePass ? { freePass: null } : {}),
+      ...(statusGames === 0 && player.entryDiscount ? { entryDiscount: undefined } : {}),
     };
   } catch (error) {
     console.error(`Failed to count the games of ${player.name} for their status`, error);
@@ -208,12 +209,14 @@ export async function withStatusGames(supabase: SupabaseClient, player: Tourname
 }
 
 export async function appendTournamentPlayerWithRegistrationNumber({
+  discountSignupId,
   extras,
   player,
   redirectTo,
   supabase,
   tournamentId,
 }: {
+  discountSignupId?: string;
   extras: TournamentExtras;
   player: TournamentPlayer;
   publicToken: string;
@@ -235,9 +238,10 @@ export async function appendTournamentPlayerWithRegistrationNumber({
     player = { ...player, label: persistedLabel };
   }
   player = await withStatusGames(supabase, player);
+  const applyDiscount = discountSignupId && player.entryDiscount === 50;
 
   try {
-    const { data, error } = await supabase.rpc("append_tournament_player", {
+    const { data, error } = await supabase.rpc(applyDiscount ? "seat_discounted_event_player" : "append_tournament_player", {
       p_tournament_id: tournamentId,
       p_player: player,
       p_table_number: tableNumber,
@@ -245,6 +249,7 @@ export async function appendTournamentPlayerWithRegistrationNumber({
       // for compatibility. The app counts available chairs above.
       p_tables_count: tablesCount,
       p_max_players_per_table: SEATS_PER_TABLE,
+      ...(applyDiscount ? { p_signup_id: discountSignupId } : {}),
     });
 
     if (error) {
@@ -270,8 +275,9 @@ export async function appendTournamentPlayerWithRegistrationNumber({
       const stored = await loadTournamentExtras(tournamentId, supabase);
       return stored.players.find((item) => item.id === added.id) ?? added;
     }
+    if (applyDiscount) throw new Error("Discounted seat could not be saved");
   } catch (error) {
-    if (!isMissingAppendPlayerRpcError(error)) throw error;
+    if (applyDiscount || !isMissingAppendPlayerRpcError(error)) throw error;
   }
 
   const nextPlayer = assignRegistrationNumber({ ...player, table: tableNumber }, extras.players);

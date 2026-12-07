@@ -12,7 +12,7 @@ import {
   waitlistOfferIsLive,
 } from "@/lib/events/types";
 import { buildDuoInviteLinks } from "@/lib/events/duo-invite-links";
-import { countFreePasses, loadPassHolds } from "@/lib/free-entries/holds";
+import { countFreePasses, loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
 import { buildSignupBanMessage, isSignupBanned, readSignupBan } from "@/lib/client-bot/signup-ban";
 import { readLateEntryWindows } from "@/lib/events/late-entry-store";
 import { readClientLiveState } from "@/lib/client-tma/live-state";
@@ -36,7 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   const now = new Date();
-  const [signupCounts, mySignups, invitation, passHolds, bannedUntil, debtMessage, live, lateEntryWindows, pricing] = await Promise.all([
+  const [signupCounts, mySignups, invitation, passHolds, bannedUntil, debtMessage, live, lateEntryWindows, pricing, discounts] = await Promise.all([
     countActiveSignups(auth.supabase, [event.id]),
     getUserSignups(auth.supabase, auth.user.id),
     // Somebody may be waiting on this player to say they are coming as their +1.
@@ -66,6 +66,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       console.error("Failed to read the player's pricing", error);
       return null;
     }),
+    auth.user.entry_discounts ? loadEntryDiscounts(auth.supabase, auth.user, now, event.id) : null,
   ]);
 
   const lateEntryWindow = lateEntryWindows[event.id] ?? null;
@@ -155,7 +156,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         : null,
     // The passes the player can still choose for this game: one already promised to
     // another game is counted out, and named, so the screen can say where it went.
-    freeEntries: countFreePasses(auth.user, passHolds, event.id),
+    freeEntries: { ...countFreePasses(auth.user, passHolds, event.id), ...discounts },
     profileSubmitted: Boolean(auth.user.profile_submitted_at),
     // The game being played tonight, or null when this poster has none to follow.
     live: live?.eventId && live.eventId !== event.id ? null : live,

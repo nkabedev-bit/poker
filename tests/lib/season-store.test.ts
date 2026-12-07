@@ -69,7 +69,11 @@ function tableSpy(answer: Answer, record: (step: Filter) => void) {
  */
 function supabaseSpy(
   rows: Rows,
-  { accounts = [], accountsError = null }: { accounts?: Rows; accountsError?: unknown } = {},
+  { accounts = [], accountsError = null, bonuses = [] }: {
+    accounts?: Rows;
+    accountsError?: unknown;
+    bonuses?: Rows;
+  } = {},
 ) {
   const filters: Filter[] = [];
   const orderedBy: string[] = [];
@@ -85,13 +89,18 @@ function supabaseSpy(
       if (operator === "in") accountLookups.push(value);
     },
   );
+  const bonusesTable = tableSpy({ data: bonuses, error: null }, () => {});
 
   return {
     accountLookups,
     filters,
     orderedBy,
     supabase: {
-      from: (table: string) => (table === "client_bot_users" ? accountsTable : games),
+      from: (table: string) => {
+        if (table === "client_bot_users") return accountsTable;
+        if (table === "battle_pass_rewards") return bonusesTable;
+        return games;
+      },
     } as unknown as SupabaseClient,
   };
 }
@@ -117,6 +126,25 @@ const autumn = mapSeasonRow({
 });
 
 describe("computeSeasonStandings", () => {
+  it("adds Battle Pass points outside the limit on counted games", async () => {
+    const { supabase } = supabaseSpy([
+      { knockouts: 1, player_name: "Alice", points: 90, telegram_id: 7 },
+      { knockouts: 0, player_name: "Alice", points: 1, telegram_id: 7 },
+      { knockouts: 2, player_name: "Bob", points: 100, telegram_id: 8 },
+    ], { bonuses: [{ player_name: "Old nickname", telegram_id: 7 }] });
+
+    const standings = await computeSeasonStandings(supabase, { ...autumn, countedGames: 1 });
+    expect(standings.map(({ playerName, points }) => [playerName, points])).toEqual([["Alice", 105], ["Bob", 100]]);
+  });
+
+  it("counts a tournament's points alone in the parallel season even if the player earned a Battle Pass bonus", async () => {
+    const { supabase } = supabaseSpy([
+      { knockouts: 1, player_name: "Alice", points: 90, telegram_id: 7 },
+    ], { bonuses: [{ player_name: "Alice", telegram_id: 7 }] });
+
+    expect(await computeSeasonStandings(supabase, apc)).toMatchObject([{ playerName: "Alice", points: 90 }]);
+  });
+
   // The qualifier's games are stamped with the regular season, so it has to find them by
   // the day they were played.
   it("counts the rating games inside a parallel season's dates", async () => {

@@ -51,13 +51,15 @@ describe("client mini-app layout: нижнее меню", () => {
     delete (window as unknown as { Telegram?: unknown }).Telegram;
   });
 
-  it("keeps one pill under the tab the player is on", async () => {
-    nav.pathname = "/client/profile";
+  it.each([
+    ["/client/lucky-wheel", "translateX(300%)"],
+    ["/client/profile", "translateX(400%)"],
+  ])("highlights the current tab on %s", async (pathname, offset) => {
+    nav.pathname = pathname;
     const { container } = render(<ClientLayout>screen</ClientLayout>);
     await tabs();
 
-    // The fourth tab: three tab widths to the left of it.
-    expect(pill(container).style.transform).toBe("translateX(300%)");
+    expect(pill(container).style.transform).toBe(offset);
     expect(pill(container).className).not.toContain("opacity-0");
   });
 

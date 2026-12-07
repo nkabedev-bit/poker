@@ -4,13 +4,14 @@ import { loadCurrentTournamentContext } from "@/lib/client-bot/server";
 import { readLateEntryWindows } from "@/lib/events/late-entry-store";
 import { getUserSignupsWithEvents } from "@/lib/events/store";
 import { isUpcomingEvent } from "@/lib/events/types";
-import { countFreePasses, loadPassHolds } from "@/lib/free-entries/holds";
+import { countFreePasses, loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
 import { getPersistedPlayerLabel } from "@/lib/player-labels";
 import { countMedalsFromResults, readArchiveMedals } from "@/lib/players/medal-counts";
 import { readFavoriteHand } from "@/lib/players/favorite-hand";
 import { readNotificationsConsent } from "@/lib/client-bot/notifications-consent";
 import { readPlayerPlate } from "@/lib/players/plate-store";
 import { listHonorPlates } from "@/lib/players/plate-honors";
+import { readLudoplateExpirations } from "@/lib/battle-pass/ludoplate";
 import { nextNicknameChangeAt, readLastNicknameChange } from "@/lib/players/nickname-change";
 import { isSameTelegramAccount } from "@/lib/players/same-account";
 import { resolvePlayerTier } from "@/lib/players/tier";
@@ -72,7 +73,7 @@ export async function GET(request: Request) {
       : isSameTelegramAccount(auth.user.telegram_id, item.telegramId),
   );
 
-  const [achievementStats, favoriteHand, lastNicknameChange, plate, notificationsConsent] =
+  const [achievementStats, favoriteHand, lastNicknameChange, plate, notificationsConsent, expirations] =
     await Promise.all([
       readAchievementStats(auth.supabase, auth.user.id),
       readFavoriteHand(auth.supabase, auth.user.id),
@@ -82,9 +83,12 @@ export async function GET(request: Request) {
       auth.user.telegram_id === null
         ? Promise.resolve(null)
         : readNotificationsConsent(auth.supabase, auth.user.id),
+      readLudoplateExpirations(auth.supabase, [auth.user.id]),
     ]);
 
   const now = new Date();
+  const ludoplateExpiry = expirations.get(auth.user.id);
+  const honorPlates = listHonorPlates(auth.user.id, ludoplateExpiry);
 
   // Counted from the games themselves: correcting a result in the admin corrects the
   // profile and its achievements with it, which separate counters could never do.
@@ -118,9 +122,10 @@ export async function GET(request: Request) {
   // своей колонкой — на экране идут отдельной секцией под действующими.
   const archiveMedals = await readArchiveMedals(auth.supabase, auth.user.id);
 
-  const [history, passHolds] = await Promise.all([
+  const [history, passHolds, discounts] = await Promise.all([
     getUserSignupsWithEvents(auth.supabase, auth.user.id),
     loadPassHolds(auth.supabase, auth.user, now),
+    auth.user.entry_discounts ? loadEntryDiscounts(auth.supabase, auth.user, now) : null,
   ]);
   const lateEntryWindows = await readLateEntryWindows(auth.supabase, history.map(({ event }) => event));
   const [active, past] = history.reduce<[typeof history, typeof history]>(
@@ -142,16 +147,17 @@ export async function GET(request: Request) {
     // Entries the club gave the player: one covers the ticket of a single tournament,
     // never a re-entry or an add-on. A pass already promised to a game still ahead is
     // counted out of what is left and listed with that game.
-    freeEntries: countFreePasses(auth.user, passHolds),
+    freeEntries: { ...countFreePasses(auth.user, passHolds), ...discounts },
     // The club nickname is what the player is known by at the table, so it wins over
     // whatever Telegram calls them.
     displayName: auth.user.display_name,
     // The two cards drawn on the player's avatar ("QsTs"); null until they pick them.
     favoriteHand,
     // The plate picked for the hall's screen; null for the plate of the player's tier.
-    plate,
+    plate: plate?.form === "ludoplate" && !honorPlates.includes("ludoplate") ? null : plate,
     // Plates the club gave this player by name, which nobody else is shown.
-    honorPlates: listHonorPlates(auth.user.id),
+    honorPlates,
+    ludoplateExpiresAt: ludoplateExpiry ?? null,
     // When the nickname may be changed again; null when it may be changed now.
     nicknameChangeAvailableAt: nextNicknameChangeAt(lastNicknameChange, now),
     // Whether the bot sends the player the club's broadcasts; null when there is no

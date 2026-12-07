@@ -9,6 +9,7 @@ import {
   type SeasonStanding,
 } from "@/lib/seasons/season";
 import { readAllPages } from "@/lib/supabase/read-all-pages";
+import { buildNicknameKey } from "@/lib/players/nickname-key";
 
 /** A result of a season's game with what the player's list of games shows about it. */
 export type SeasonGameRow = SeasonResultRow & {
@@ -143,11 +144,49 @@ export async function computeSeasonStandings(
 ): Promise<SeasonStanding[]> {
   const rows = await readSeasonGameRows(supabase, season);
 
-  return buildSeasonStandings(
+  const standings = buildSeasonStandings(
     rows,
     season.countedGames,
     await readAccountNames(supabase, rows.map((row) => row.telegramId)),
   );
+  if (season.parallel) return standings;
+
+  const { data: bonuses, error } = await supabase
+    .from("battle_pass_rewards")
+    .select("player_name, telegram_id")
+    .eq("season_id", season.id)
+    .eq("milestone", 6);
+  // The rating also runs while the Battle Pass migration is waiting to be applied.
+  if (error?.code === "42P01" || error?.code === "PGRST205") return standings;
+  if (error) throw error;
+  if (!bonuses?.length) return standings;
+
+  const byTelegram = new Map(standings.map((standing) => [standing.telegramId, standing]));
+  const byGuestName = new Map(standings.filter((standing) => !standing.telegramId)
+    .map((standing) => [buildNicknameKey(standing.playerName), standing]));
+  for (const bonus of bonuses) {
+    const telegramId = Number(bonus.telegram_id) || null;
+    const nameKey = buildNicknameKey(bonus.player_name);
+    const standing = (telegramId ? byTelegram.get(telegramId) : undefined) ?? byGuestName.get(nameKey);
+    if (standing) {
+      standing.points += 15;
+      if (telegramId) {
+        byTelegram.set(telegramId, standing);
+        byGuestName.delete(nameKey);
+        standing.telegramId = telegramId;
+      }
+    } else {
+      const newStanding = {
+        games: 0, knockouts: 0, place: 0, playerName: bonus.player_name, points: 15, telegramId,
+      };
+      standings.push(newStanding);
+      if (telegramId) byTelegram.set(telegramId, newStanding);
+      else byGuestName.set(nameKey, newStanding);
+    }
+  }
+  standings.sort((a, b) => b.points - a.points || b.knockouts - a.knockouts ||
+    a.playerName.localeCompare(b.playerName));
+  return standings.map((standing, index) => ({ ...standing, place: index + 1 }));
 }
 
 /** The season's lines as the live table groups them, each with the games behind it. */

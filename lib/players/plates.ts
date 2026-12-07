@@ -1,5 +1,6 @@
 import { countWord } from "@/lib/raffle/raffle-scenes";
 import { TIER_GAMES, TIER_TITLES, type PlayerTier } from "@/lib/players/tier";
+import { ludoplateLabel } from "@/lib/battle-pass/public";
 
 /**
  * The plate a player stands on in the hall: a shape they pick in the mini-app and one of
@@ -24,7 +25,8 @@ export type PlateForm =
   | "apc_second"
   | "championship"
   | "championship_finalist"
-  | "championship_captain";
+  | "championship_captain"
+  | "ludoplate";
 
 export type PlateColor =
   | "ruby"
@@ -71,6 +73,7 @@ export const PLATE_FORMS: readonly PlateFormInfo[] = [
   { fixedArt: true, id: "championship", name: "КЧР", tier: null },
   { fixedArt: true, id: "championship_finalist", name: "Финалист", tier: null },
   { fixedArt: true, id: "championship_captain", name: "Капитан", tier: null },
+  { fixedArt: true, id: "ludoplate", name: ludoplateLabel, tier: null },
 ];
 
 /**
@@ -163,6 +166,7 @@ export function resolveShownPlate(choice: PlateChoice | null, owner: PlateOwner)
  * between them and its tier, or that the club hands it out.
  */
 export function describePlateLock(form: PlateForm, games: number): string {
+  if (form === "ludoplate") return "Приз Колеса удачи";
   const info = getPlateForm(form);
   if (!info.tier) return "Только для участников";
   if (info.tier === "champion") return `Только со статусом ${TIER_TITLES.champion}`;

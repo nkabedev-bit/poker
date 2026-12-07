@@ -3,6 +3,7 @@ import { requireClientTmaAuth } from "@/lib/client-tma/require-auth";
 import { loadCurrentTournamentContext } from "@/lib/client-bot/server";
 import { getPersistedPlayerLabel } from "@/lib/player-labels";
 import { listHonorPlates } from "@/lib/players/plate-honors";
+import { readLudoplateExpirations } from "@/lib/battle-pass/ludoplate";
 import {
   canUsePlate,
   describePlateLock,
@@ -65,13 +66,18 @@ export async function POST(request: Request) {
       });
     }
 
-    if (!canUsePlate(requested, { honors: listHonorPlates(auth.user.id), tier })) {
+    const ludoplateExpiry = requested === "ludoplate"
+      ? (await readLudoplateExpirations(auth.supabase, [auth.user.id])).get(auth.user.id)
+      : undefined;
+    if (!canUsePlate(requested, { honors: listHonorPlates(auth.user.id, ludoplateExpiry), tier })) {
       return NextResponse.json(
         {
           error: "plate_locked",
           message: info.tier
             ? `${info.name}: ${describePlateLock(requested, games).replace(/^./, (letter) => letter.toLowerCase())}.`
-            : `Плашка «${info.name}» выдаётся поимённо.`,
+            : requested === "ludoplate"
+              ? "Лудоплашка доступна в течение месяца после выигрыша в Колесе удачи."
+              : `Плашка «${info.name}» выдаётся поимённо.`,
         },
         { status: 403 },
       );

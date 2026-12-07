@@ -18,6 +18,7 @@ const tracks = [
   { id: "00000000-0000-4000-8000-000000000020", title: "Группа крови (Live)", artist: "КИНО", yandex_track_id: "20", in_playlist: true },
 ];
 const testers = [511564749, 384428007];
+const winner = 12345678;
 const botInfo = {
   id: 100, is_bot: true as const, username: "test_bot", first_name: "Bot",
   can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false,
@@ -28,7 +29,7 @@ const botInfo = {
 function setup() {
   const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
   const db = fakeSupabase({
-    client_bot_users: testers.map((id) => ({ id: "club-" + id, telegram_id: id })),
+    client_bot_users: [...testers, winner].map((id) => ({ id: "club-" + id, telegram_id: id })),
     music_track_prizes: [],
     music_audio_tracks: tracks.map((track) => ({ ...track })),
     music_catalog_tracks: tracks.map((track) => ({ ...track })),
@@ -40,6 +41,17 @@ function setup() {
   });
   const upload = vi.fn(async () => ({ error: null }));
   Object.defineProperty(db.client, "storage", { value: { from: () => ({ upload }) } });
+  Object.defineProperty(db.client, "rpc", { value: vi.fn(async (_name, args) => {
+    const prizes = db.tables.music_track_prizes;
+    if (prizes.some((row) => row.account_id === args.p_account && row.submission_id === args.p_submission)) {
+      return { data: true, error: null };
+    }
+    const prize = prizes.find((row) => row.account_id === args.p_account && row.lucky_wheel_draw_id && !row.submitted_at);
+    if (prize) {
+      Object.assign(prize, { submission_id: args.p_submission, submitted_at: "now", audio_track_id: args.p_track });
+    }
+    return { data: Boolean(prize), error: null };
+  }) });
   registerMusicCommand(bot, () => db.client);
 
   let sequence = 0;
@@ -202,7 +214,8 @@ describe("Telegram /music", () => {
     const { db, calls, send, click, choices } = setup();
     await send(22, "/music Кино");
     await send(testers[0], "Кино Группа крови");
-    expect(calls).toHaveLength(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].payload.text).toContain("нет доступного приза");
 
     await send(testers[0], "/music Кино");
     const data = choices()[0];
@@ -210,5 +223,19 @@ describe("Telegram /music", () => {
     await click(testers[1], data);
     await click(testers[0], data.slice(0, -1) + (data.endsWith("a") ? "b" : "a"));
     expect(db.tables.music_track_prizes).toHaveLength(0);
+  });
+  it("allows a wheel winner to confirm one track per prize", async () => {
+    const { db, calls, send, click, choices, lastReply } = setup();
+    db.tables.music_track_prizes.push({ account_id: "club-" + winner, lucky_wheel_draw_id: "draw" });
+    await send(winner, "/music Кино");
+    const [first, second] = choices();
+    await click(winner, first, 50);
+    await click(winner, first, 50);
+    await click(winner, second, 51);
+    expect(db.tables.music_track_prizes).toHaveLength(1);
+    expect(db.tables.music_track_prizes[0]).toMatchObject({ audio_track_id: tracks[0].id });
+    expect(calls.at(-1)?.payload.text).toContain("нет доступного приза");
+    await send(winner, "/music");
+    expect(lastReply()?.text).toContain("нет доступного приза");
   });
 });

@@ -96,7 +96,7 @@ export async function saveTournamentResults({
   const chipLeadStreaks = extras.settings.sheetsSessionStartedAt
     ? await readChipLeadStreaks(supabase, tournamentId, startedAt.toISOString())
     : null;
-  const playerIdByName = new Map(players.map((player) => [player.name || "Без имени", player.id]));
+  const playersByResultName = new Map(players.map((player) => [player.name || "Без имени", player]));
 
   // Games belong to the season that was collecting them, not to whatever period a date
   // could be read as later. With no season open the game is stored outside the rating.
@@ -142,7 +142,9 @@ export async function saveTournamentResults({
     rebuys: (index: number) => rows[index].rebuys,
     seat_order: (index: number) => rows[index].seatOrder,
     chip_lead_break_streak: (index: number) =>
-      chipLeadStreaks?.get(playerIdByName.get(rows[index].playerName) ?? "")?.best ?? 0,
+      chipLeadStreaks?.get(playersByResultName.get(rows[index].playerName)?.id ?? "")?.best ?? 0,
+    battle_pass_account_id: (index: number) => playersByResultName.get(rows[index].playerName)?.accountId ?? null,
+    battle_pass_early: (index: number) => (playersByResultName.get(rows[index].playerName)?.earlySeatingBonusChips ?? 0) > 0,
   };
 
   const availableColumns = Object.keys(optionalColumns) as Array<keyof typeof optionalColumns>;

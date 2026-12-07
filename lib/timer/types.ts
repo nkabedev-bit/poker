@@ -150,6 +150,7 @@ export type TournamentPlayer = {
   statusGames?: number;
   /** The poster's promotion covered this player's entry when they joined the roster. */
   entryWaived?: boolean;
+  entryDiscount?: 50;
   /** The plate the player picked in the mini-app, filled in for the screen rather than stored. */
   plate?: PlateChoice | null;
   /** Set when the entry was paid with a free pass, so the desk charges nothing for it. */

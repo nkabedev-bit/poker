@@ -10,11 +10,11 @@ import {
   type FreePassChoice,
   type TournamentEvent,
 } from "@/lib/events/types";
-import { countFreePasses, loadPassHolds } from "@/lib/free-entries/holds";
+import { countFreePasses, loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
 import { buildFreePassExcludedMessage } from "@/lib/events/signup-gates";
 import type { PlayerGender } from "@/lib/client-bot/registration";
 
-export type PassSwitchAccount = { free_entries?: number | null; gender?: PlayerGender | null; id: string };
+export type PassSwitchAccount = { entry_discounts?: number | null; free_entries?: number | null; gender?: PlayerGender | null; id: string };
 
 export type PassSwitchError =
   | "closed"
@@ -76,8 +76,10 @@ export async function switchSignupPass(
     return refuse("closed", `«${event.title}» уже прошёл.`);
   }
 
-  if (usePass === "regular" && isEventEntryWaived(event, account.gender)) {
-    return refuse("entry_waived", "Вход для вас бесплатный. Проходка не нужна.");
+  const discount = usePass === "discount";
+  const waivedMessage = discount ? "Вход для вас бесплатный. Скидка сохранится." : "Вход для вас бесплатный. Проходка не нужна.";
+  if (usePass !== "none" && isEventEntryWaived(event, account.gender)) {
+    return refuse("entry_waived", waivedMessage);
   }
 
   if (mine.usePass === usePass) return { event, ok: true, usePass };
@@ -98,20 +100,30 @@ export async function switchSignupPass(
 
   // A side event at a set price takes money only; letting a pass go, above, stays open.
   if (event.freePassExcluded) {
-    return refuse("pass_excluded", buildFreePassExcludedMessage(event.buyIn));
+    return refuse("pass_excluded", discount ? "Скидка 50% на этот турнир не действует." : buildFreePassExcludedMessage(event.buyIn));
   }
 
-  const passes = countFreePasses(account, await loadPassHolds(supabase, account, now), eventId);
+  if (discount) {
+    const { discounts, discountHeldFor } = await loadEntryDiscounts(supabase, account, now, eventId);
+    if (discounts <= 0) {
+      const promised = discountHeldFor[0];
+      return promised
+        ? refuse("pass_held", `Скидка уже закреплена за записью на «${promised.title}».`)
+        : refuse("no_pass", "Доступных скидок на вход нет.");
+    }
+  } else {
+    const passes = countFreePasses(account, await loadPassHolds(supabase, account, now), eventId);
 
-  if (passes.regular <= 0) {
-    const promised = passes.heldFor[0];
+    if (passes.regular <= 0) {
+      const promised = passes.heldFor[0];
 
-    return promised
-      ? refuse(
-          "pass_held",
-          `Проходка уже закреплена за записью на «${promised.title}» (${formatEventDayLabel(promised.startsAt)}). Переключите ту запись на обычный билет.`,
-        )
-      : refuse("no_pass", "Свободных проходок не осталось.");
+      return promised
+        ? refuse(
+            "pass_held",
+            `Проходка уже закреплена за записью на «${promised.title}» (${formatEventDayLabel(promised.startsAt)}). Переключите ту запись на обычный билет.`,
+          )
+        : refuse("no_pass", "Свободных проходок не осталось.");
+    }
   }
 
   // Written through the same counting as a new sign-up, under the player's row lock: two
@@ -126,18 +138,18 @@ export async function switchSignupPass(
     status: "signed_up",
     telegramId: mine.telegramId,
     ticketType: "regular",
-    usePass: "regular",
+    usePass,
     userId: account.id,
   });
 
   if (claim === SIGNUP_CLOSED) return refuse("closed", `Запись на «${event.title}» закрыта.`);
 
   if (claim === SIGNUP_WITHOUT_PASS) {
-    return refuse("entry_waived", "Вход для вас бесплатный. Проходка не нужна.");
+    return refuse("entry_waived", waivedMessage);
   }
 
   if (claim === SIGNUP_PASS_HELD) {
-    return refuse("pass_held", "Проходка уже закреплена за другой вашей записью.");
+    return refuse("pass_held", discount ? "Скидка уже закреплена за другой вашей записью." : "Проходка уже закреплена за другой вашей записью.");
   }
 
   // Only when the club cut the room below the tickets already sold.

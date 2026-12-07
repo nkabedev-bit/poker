@@ -165,7 +165,7 @@ export type EventSignup = {
  */
 export type EventTicketType = "regular" | "duo" | "duo_plus_one";
 
-export type FreePassChoice = "none" | "regular";
+export type FreePassChoice = "none" | "regular" | "discount";
 
 /**
  * The tickets the club can hold for somebody who asked ahead. A "1+1" is one of them:
@@ -188,7 +188,7 @@ export function isDuoTicket(ticket: EventTicketType) {
 }
 
 export function isFreePassChoice(value: unknown): value is FreePassChoice {
-  return value === "none" || value === "regular";
+  return value === "none" || value === "regular" || value === "discount";
 }
 
 

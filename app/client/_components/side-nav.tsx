@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { House, MessageSquare, Star, Swords, Trophy, User } from "lucide-react";
+import { House, MessageSquare, Orbit, Star, Swords, Trophy, User } from "lucide-react";
 import { TIER_COLORS, TIER_TITLES, type PlayerTier } from "@/lib/players/tier";
 import { PlayerAvatar } from "./player-avatar";
 
@@ -26,6 +26,7 @@ const SECTIONS = [
   { href: "/client/tournaments", icon: Trophy, label: "Турниры", match: (p: string) => p.includes("/tournaments") || p.includes("/events") },
   { href: "/client/rating", icon: Star, label: "Рейтинг", match: (p: string) => p.includes("/rating") || p.includes("/players") },
   { href: "/client/battle-pass", icon: Swords, label: "Боевой пропуск", match: (p: string) => p.includes("/battle-pass") },
+  { href: "/client/lucky-wheel", icon: Orbit, label: "Колесо удачи", match: (p: string) => p.includes("/lucky-wheel") },
   {
     href: "/client/profile",
     icon: User,

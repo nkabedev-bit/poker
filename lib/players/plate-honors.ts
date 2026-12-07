@@ -46,10 +46,12 @@ const PLATE_HONOR_ACCOUNTS: Partial<Record<PlateForm, readonly string[]>> = {
 };
 
 /** The plates of honour an account holds, in the picker's order. */
-export function listHonorPlates(accountId: string | null | undefined): PlateForm[] {
+export function listHonorPlates(accountId: string | null | undefined, ludoplateExpiry?: string): PlateForm[] {
   if (!accountId) return [];
 
-  return (Object.keys(PLATE_HONOR_ACCOUNTS) as PlateForm[]).filter((form) =>
+  const plates = (Object.keys(PLATE_HONOR_ACCOUNTS) as PlateForm[]).filter((form) =>
     PLATE_HONOR_ACCOUNTS[form]?.includes(accountId),
   );
+  if (ludoplateExpiry && Date.parse(ludoplateExpiry) > Date.now()) plates.push("ludoplate");
+  return plates;
 }

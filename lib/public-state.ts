@@ -8,6 +8,7 @@ import { mergeTournamentExtras } from "@/lib/tournament-extras";
 import { countGamesByNickname } from "@/lib/players/games-played";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
 import { listHonorPlates } from "@/lib/players/plate-honors";
+import { readLudoplateExpirations } from "@/lib/battle-pass/ludoplate";
 import { loadPlayerPlates } from "@/lib/players/plate-store";
 import { resolveShownPlate } from "@/lib/players/plates";
 import { resolvePlayerTier } from "@/lib/players/tier";
@@ -221,11 +222,15 @@ export async function loadPublicState(
     // opens it — the board draws the tier's own plate otherwise. The lookup never
     // throws: without plates the board is what it was.
     const plates = await loadPlayerPlates(supabase);
-    players = players.map((player) => {
-      const found = plates.find(player);
+    const foundPlates = players.map((player) => plates.find(player));
+    const expirations = await readLudoplateExpirations(supabase, foundPlates.flatMap((found) =>
+      found?.choice.form === "ludoplate" ? [found.accountId] : [],
+    ));
+    players = players.map((player, index) => {
+      const found = foundPlates[index];
       const plate = found
         ? resolveShownPlate(found.choice, {
-            honors: listHonorPlates(found.accountId),
+            honors: listHonorPlates(found.accountId, expirations.get(found.accountId)),
             tier: resolvePlayerTier({ games: player.gamesPlayed, label: player.label }),
           })
         : null;

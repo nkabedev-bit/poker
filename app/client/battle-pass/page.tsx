@@ -1,37 +1,137 @@
-import { Lock, Swords } from "lucide-react";
-import { PageTitle } from "../_components/ui";
+"use client";
 
-/** The locked levels drawn under the announcement: a shape of what is coming, no content. */
-const TEASER_LEVELS = [1, 2, 3, 4, 5, 6];
+import Link from "next/link";
+import { useState } from "react";
+import {
+  CalendarCheck, CalendarClock, ChevronRight, Clock3, Crosshair, Check, Star, Ticket, Trophy, Zap,
+} from "lucide-react";
+import { LoadingScreen, PageTitle } from "../_components/ui";
+import { useBattlePass } from "../_components/use-battle-pass";
+import styles from "./battle-pass.module.css";
 
-/**
- * The season's battle pass, announced before it exists: which achievements count
- * and what they win is still being settled, so for now the tab only says it is coming.
- */
+const categories = [
+  {
+    label: "Нокауты", icon: Crosshair, goals: [
+      { id: "knockouts-3", label: "3 нокаута", description: "Сделайте 3 нокаута за неделю." },
+      { id: "knockouts-6", label: "6 нокаутов", description: "Сделайте 6 нокаутов за неделю." },
+      { id: "knockouts-9", label: "9 нокаутов", description: "Сделайте 9 нокаутов за неделю." },
+    ],
+  },
+  {
+    label: "Посещаемость", icon: CalendarCheck, goals: [
+      { id: "visits-2", label: "2 игры", description: "Сыграйте 2 турнира за неделю." },
+      { id: "visits-4", label: "4 игры", description: "Сыграйте 4 турнира за неделю." },
+    ],
+  },
+  {
+    label: "Место в турнире", icon: Trophy, goals: [
+      { id: "top-20", label: "Топ-20", description: "Попадите в топ-20 на одном из турниров недели." },
+      { id: "top-10", label: "Топ-10", description: "Попадите в топ-10 на одном из турниров недели." },
+      { id: "top-3", label: "Топ-3", description: "Попадите в топ-3 на одном из турниров недели." },
+    ],
+  },
+  {
+    label: "Ранний приход", icon: Clock3, goals: [
+      { id: "early", label: "До старта", description: "Отметьтесь до начала турнира." },
+    ],
+  },
+];
+
+const rewards = [
+  { at: 3, amount: "+1 спин", label: "Колесо удачи", icon: Zap },
+  { at: 6, amount: "+15 очков", label: "В рейтинг Series", icon: Star },
+  { at: 9, amount: "2 проходки", label: "На турниры", icon: Ticket },
+];
+
+const formatter = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: "Europe/Moscow" });
+
 export default function ClientBattlePassPage() {
-  return (
-    <div className="client-stagger flex flex-col gap-6 pt-1 md:pt-0 desk:gap-8">
-      <PageTitle>Боевой пропуск</PageTitle>
+  const { data, error, reload } = useBattlePass();
+  const [selected, setSelected] = useState<string | null>(null);
+  if (!data || !data.active) {
+    return (
+      <div className={styles.page}>
+        <PageTitle>Боевой пропуск</PageTitle>
+        {error ? <button type="button" onClick={() => void reload()}>Повторить загрузку</button>
+          : data ? <p>Открытие 7 декабря в 12:00 МСК</p> : <LoadingScreen shape="grid" />}
+      </div>
+    );
+  }
 
-      <div className="flex flex-col items-center gap-3 rounded-3xl border border-club-line bg-club-surface px-5 py-7 text-center md:py-12">
-        <span className="client-float client-glint relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-[20px] bg-club-crimson/15 text-club-rose">
-          <Swords size={30} />
-        </span>
-        <p className="font-display text-[24px] font-semibold">Скоро</p>
+  const { completed } = data;
+  const total = completed.length;
+  const week = new Date(data.week);
+  const nextWeek = new Date(week.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.heading}>
+        <PageTitle>Боевой пропуск</PageTitle>
       </div>
 
-      <div aria-hidden className="flex flex-col gap-2.5 opacity-70 md:grid md:grid-cols-2 md:gap-3.5 desk:grid-cols-3">
-        {TEASER_LEVELS.map((level) => (
-          <div key={level} className="flex items-center gap-3.5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-dashed border-club-line bg-club-surface font-display text-[14px] font-semibold text-club-faint">
-              {level}
-            </span>
-            <div className="flex h-14 flex-1 items-center justify-between rounded-2xl border border-club-line bg-club-surface px-4">
-              <span className="h-2 rounded-full bg-white/[0.06]" style={{ width: 120 - level * 8 }} />
-              <Lock className="text-club-faint" size={16} />
+      <div className={styles.layout}>
+        <section className={styles.overview} aria-labelledby="weekly-title">
+          <div className={styles.overviewTop}>
+            <div className={styles.window}>
+              <CalendarClock size={17} />
+              {formatter.format(week)} — {formatter.format(nextWeek)}
             </div>
+            <p>Сброс в пн, 12:00 МСК</p>
           </div>
-        ))}
+          <div className={styles.progressHeading}>
+            <h2 id="weekly-title">Прогресс недели</h2>
+            <strong>{total}<small> / 9</small></strong>
+          </div>
+          <div className={styles.meter} role="progressbar" aria-label="Выполнено заданий" aria-valuenow={total} aria-valuemax={9}>
+            {Array.from({ length: 9 }, (_, i) => <span key={i} data-filled={i < total} />)}
+          </div>
+          <div className={styles.rewards} aria-live="polite">
+            {rewards.map(({ at, amount, label, icon: Icon }) => {
+              const reached = data.rewards.includes(at);
+              return (
+                <div key={at} className={styles.reward} data-reached={reached}>
+                  <span className={styles.rewardStatus}>{reached ? <Check size={12} /> : null}{reached ? "Получено" : `${at} ${at === 3 ? "задания" : "заданий"}`}</span>
+                  <Icon size={22} strokeWidth={1.75} />
+                  <strong>{amount}</strong>
+                  {at === 3 && reached ? <Link href="/client/lucky-wheel">{label} <ChevronRight size={12} /></Link> : <small>{label}</small>}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className={styles.tasks} aria-labelledby="goals-title">
+          <div className={styles.tasksHeading}>
+            <h2 id="goals-title">Задания недели</h2>
+            <p>Задания засчитываются автоматически по итогам турниров.</p>
+          </div>
+          {categories.map(({ label, icon: Icon, goals }) => (
+            <div key={label} className={styles.category}>
+              <h3><Icon size={16} /> {label}</h3>
+              <div className={styles.goals}>
+                {goals.map((goal) => (
+                  <button
+                    key={goal.id}
+                    type="button"
+                    className={styles.goal}
+                    data-done={completed.includes(goal.id)}
+                    aria-expanded={selected === goal.id}
+                    onClick={() => setSelected((current) => current === goal.id ? null : goal.id)}
+                  >
+                    {goal.label}
+                    {completed.includes(goal.id) ? <Check size={14} aria-label="Выполнено" /> : <ChevronRight size={14} aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+              {goals.filter((goal) => goal.id === selected).map((goal) => (
+                <div key={goal.id} className={styles.goalDetail}>
+                  <p>{goal.description}</p>
+                  {completed.includes(goal.id) ? <span>Выполнено</span> : null}
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
       </div>
     </div>
   );

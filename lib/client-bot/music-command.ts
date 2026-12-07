@@ -12,10 +12,11 @@ import { telegramApiRoot } from "@/lib/telegram/bot-client";
 
 const testers = new Set([511564749, 384428007]);
 const prompt = "Пришлите название трека, ссылку из Яндекс Музыки или аудиофайл MP3/M4A в ответ на это сообщение.";
+const noPrize = "Сейчас у вас нет доступного приза «Выбрать трек». Его можно выиграть в «Колесе удачи».";
 const confirmationText = "Трек добавлен в очередь клуба. Для нового трека отправьте /music.";
 
-function canRequestMusic(ctx: Context, secret: string): ctx is Context & { from: NonNullable<Context["from"]> } {
-  return Boolean(secret && ctx.chat?.type === "private" && ctx.from && testers.has(ctx.from.id));
+function isMusicChat(ctx: Context, secret: string): ctx is Context & { from: NonNullable<Context["from"]> } {
+  return Boolean(secret && ctx.chat?.type === "private" && ctx.from);
 }
 
 function repliesToMusicPrompt(ctx: Context) {
@@ -121,7 +122,26 @@ async function accountId(supabase: SupabaseClient, telegramId: number) {
   return data?.id as string | undefined;
 }
 
-async function enqueueTrack(supabase: SupabaseClient, input: { id: string; userId: string; track: Pick<MusicTrack, "id" | "title" | "artist"> }) {
+async function hasMusicPrize(supabase: SupabaseClient, userId: string) {
+  const { data, error } = await supabase.from("music_track_prizes").select("id")
+    .eq("account_id", userId).not("lucky_wheel_draw_id", "is", null).is("submitted_at", null).limit(1);
+  if (error) throw error;
+  return Boolean(data?.length);
+}
+
+async function enqueueTrack(supabase: SupabaseClient, input: {
+  id: string; userId: string; tester: boolean; track: Pick<MusicTrack, "id" | "title" | "artist">;
+}) {
+  const claimed = await supabase.rpc("submit_wheel_music", {
+    p_account: input.userId,
+    p_submission: input.id,
+    p_track: input.track.id,
+    p_title: input.track.title,
+    p_artist: input.track.artist,
+  });
+  if (claimed.error && !(input.tester && claimed.error.code === "PGRST202")) throw claimed.error;
+  if (claimed.data === true || !input.tester) return claimed.data === true;
+
   const { error } = await supabase.from("music_track_prizes").upsert({
     account_id: input.userId,
     submission_id: input.id,
@@ -131,6 +151,7 @@ async function enqueueTrack(supabase: SupabaseClient, input: { id: string; userI
     track_artist: input.track.artist,
   }, { onConflict: "submission_id", ignoreDuplicates: true });
   if (error) throw error;
+  return true;
 }
 
 async function downloadMusic(filePath: string) {
@@ -158,6 +179,11 @@ async function queueYandexTrack(ctx: Context, getSupabase: () => SupabaseClient,
       .eq("submission_id", id).maybeSingle();
     if (existing.error) throw existing.error;
     if (!existing.data) {
+      const tester = testers.has(telegramId);
+      if (!tester && !await hasMusicPrize(supabase, userId)) {
+        await ctx.reply(noPrize);
+        return;
+      }
       const audioId = yandexMusicAssetId(trackId);
       const saved = await supabase.from("music_audio_tracks")
         .select("id, title, artist").eq("id", audioId).maybeSingle();
@@ -175,7 +201,10 @@ async function queueYandexTrack(ctx: Context, getSupabase: () => SupabaseClient,
           name: `${trackId}.mp3`, inPlaylist: false, yandexTrackId: trackId,
         });
       }
-      await enqueueTrack(supabase, { id, userId, track });
+      if (!await enqueueTrack(supabase, { id, userId, tester, track })) {
+        await safeEditMessageText(ctx, noPrize, { inline_keyboard: [] });
+        return;
+      }
     }
     await safeEditMessageText(ctx, confirmationText, { inline_keyboard: [] });
   } catch (error) {
@@ -188,19 +217,38 @@ async function queueYandexTrack(ctx: Context, getSupabase: () => SupabaseClient,
 export function registerMusicCommand(bot: Bot<Context>, getSupabase: () => SupabaseClient) {
   const secret = process.env.CLIENT_TELEGRAM_WEBHOOK_SECRET ?? "";
 
+
+
+  async function canChooseTrack(telegramId: number) {
+    if (testers.has(telegramId)) return true;
+    const supabase = getSupabase();
+    const userId = await accountId(supabase, telegramId);
+    return userId && await hasMusicPrize(supabase, userId);
+  }
+
   bot.command("music", async (ctx) => {
-    if (!canRequestMusic(ctx, secret)) return;
-    await offerTracks(ctx, ctx.match, secret, ctx.from.id, getSupabase);
+    if (!isMusicChat(ctx, secret)) return;
+    try {
+      if (!await canChooseTrack(ctx.from.id)) {
+        await ctx.reply(noPrize);
+        return;
+      }
+      await offerTracks(ctx, ctx.match, secret, ctx.from.id, getSupabase);
+    } catch (error) {
+      console.error("Could not check Telegram music prize", error);
+      await ctx.reply("Не удалось проверить выигрыш. Попробуйте /music ещё раз.");
+    }
   });
 
   bot.on("message:text", async (ctx, next) => {
-    if (!canRequestMusic(ctx, secret) || !repliesToMusicPrompt(ctx)) return next();
+    if (!isMusicChat(ctx, secret) || !repliesToMusicPrompt(ctx)) return next();
     await offerTracks(ctx, ctx.message.text, secret, ctx.from.id, getSupabase);
   });
 
   bot.on(["message:audio", "message:document"], async (ctx, next) => {
-    if (!canRequestMusic(ctx, secret)) return next();
+    if (!isMusicChat(ctx, secret)) return next();
     if (!repliesToMusicPrompt(ctx) && ctx.message.caption?.trim() !== "/music") {
+      if (!testers.has(ctx.from.id)) return next();
       await askForTrack(ctx, "Отправьте файл в ответ на /music или добавьте /music в подпись к файлу.");
       return;
     }
@@ -223,6 +271,11 @@ export function registerMusicCommand(bot: Bot<Context>, getSupabase: () => Supab
           await ctx.reply("Сначала откройте профиль клуба через /start.");
           return;
         }
+        const tester = testers.has(telegramId);
+        if (!tester && !await hasMusicPrize(supabase, userId)) {
+          await ctx.reply(noPrize);
+          return;
+        }
 
         const { file_path: filePath } = await ctx.api.getFile(file.file_id).catch(() => {
           throw new Error("Telegram getFile failed");
@@ -233,8 +286,8 @@ export function registerMusicCommand(bot: Bot<Context>, getSupabase: () => Supab
         const artist = audio?.performer?.trim() || null;
         const bytes = await downloadMusic(filePath);
         await saveMusicAudio(supabase, { bytes, id, name: filename, title, artist: artist ?? undefined, inPlaylist: false });
-        await enqueueTrack(supabase, { id, userId, track: { id, title, artist } });
-        await ctx.reply(confirmationText);
+        const queued = await enqueueTrack(supabase, { id, userId, tester, track: { id, title, artist } });
+        await ctx.reply(queued ? confirmationText : noPrize);
       } catch (error) {
         if (error instanceof MusicFileError) {
           await askForTrack(ctx, error.message);
@@ -247,7 +300,7 @@ export function registerMusicCommand(bot: Bot<Context>, getSupabase: () => Supab
   });
 
   bot.callbackQuery(/^music:/, async (ctx) => {
-    if (!canRequestMusic(ctx, secret) || !ctx.chat || !ctx.callbackQuery.message) {
+    if (!isMusicChat(ctx, secret) || !ctx.chat || !ctx.callbackQuery.message) {
       await safeAnswerCallbackQuery(ctx);
       return;
     }
@@ -282,8 +335,8 @@ export function registerMusicCommand(bot: Bot<Context>, getSupabase: () => Supab
         return;
       }
 
-      await enqueueTrack(supabase, { id, userId, track });
-      await safeEditMessageText(ctx, confirmationText, { inline_keyboard: [] });
+      const queued = await enqueueTrack(supabase, { id, userId, tester: testers.has(telegramId), track });
+      await safeEditMessageText(ctx, queued ? confirmationText : noPrize, { inline_keyboard: [] });
     } catch (error) {
       console.error("Could not queue Telegram music request", error);
       await ctx.reply("Не удалось добавить трек. Попробуйте нажать кнопку ещё раз.");

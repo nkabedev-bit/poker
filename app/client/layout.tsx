@@ -4,12 +4,13 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import Script from "next/script";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, House, Swords, Trophy, User } from "lucide-react";
+import { ChevronLeft, House, Orbit, Swords, Trophy, User } from "lucide-react";
 import { WelcomeSplash } from "./_components/welcome-splash";
 import { ClientSideNav, type SideNavPlayer } from "./_components/side-nav";
 import { openSupportChat } from "./_components/support";
 import { CLUB_FONT_CLASSES } from "./fonts";
 import { listenForInstallPrompt } from "./_components/install-prompt";
+import { WheelLaunchIntro } from "./_components/wheel-launch-intro";
 import { InstallBanner } from "./_components/install-banner";
 import { pickPlayerPhoto } from "@/lib/players/photo";
 import type { PlayerTier } from "@/lib/players/tier";
@@ -95,6 +96,7 @@ const NAV_ITEMS = [
   { href: "/client", label: "Главная", short: "Главная", icon: House, match: (p: string) => p === "/client" },
   { href: "/client/tournaments", label: "Турниры", short: "Турниры", icon: Trophy, match: (p: string) => p.includes("/tournaments") || p.includes("/events") },
   { href: "/client/battle-pass", label: "Боевой пропуск", short: "Пропуск", icon: Swords, match: (p: string) => p.includes("/battle-pass") },
+  { href: "/client/lucky-wheel", label: "Колесо удачи", short: "Колесо удачи", icon: Orbit, match: (p: string) => p.includes("/lucky-wheel") },
   { href: "/client/profile", label: "Профиль", short: "Профиль", icon: User, match: (p: string) => p.includes("/profile") },
 ];
 
@@ -469,10 +471,10 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
                     a whole tab at a time and keeps the icon's highlight centred. */}
                 <span
                   aria-hidden
-                  className={`client-nav-pill pointer-events-none absolute left-2 top-2 flex w-[calc((100%-16px)/4)] justify-center ${
+                  className={`client-nav-pill pointer-events-none absolute left-2 top-2 flex  justify-center ${
                     activeTab < 0 ? "opacity-0" : ""
                   }`}
-                  style={{ transform: `translateX(${pillTab * 100}%)` }}
+                  style={{ width: `calc((100% - 16px) / ${NAV_ITEMS.length})`, transform: `translateX(${pillTab * 100}%)` }}
                 >
                   <span className="h-8 w-14 rounded-full bg-club-crimson/20" />
                 </span>
@@ -495,13 +497,14 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
                       <span className={`flex h-8 w-14 items-center justify-center ${active ? "text-club-rose" : ""}`}>
                         <Icon className={active ? "client-icon-pop" : undefined} size={22} strokeWidth={active ? 2.1 : 1.8} />
                       </span>
-                      <span className={`text-[11px] ${active ? "font-extrabold" : "font-semibold"}`}>{item.short}</span>
+                      <span className={`text-center text-[10px] min-[360px]:text-[11px] ${active ? "font-extrabold" : "font-semibold"}`}>{item.short}</span>
                     </Link>
                   );
                 })}
               </nav>
 
               {door === "web" ? <InstallBanner /> : null}
+              {!bareScreen ? <WheelLaunchIntro initData={initData ?? ""} /> : null}
 
               <WelcomeSplash />
             </ClientTMAContext.Provider>

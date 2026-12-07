@@ -366,3 +366,23 @@ export async function readClubAchievements(supabase: SupabaseClient): Promise<Cl
 
   return snapshot.club;
 }
+
+/** Reconstructs which achievements were already held when the wheel opened. */
+export async function readClubAchievementsAt(supabase: SupabaseClient, cutoff: string) {
+  const [results, accounts, invitedBy, seasons, closed] = await Promise.all([
+    readAllResults(supabase),
+    readAccounts(supabase),
+    readInviteLinks(supabase),
+    readClosedSeasonTopTens(supabase),
+    supabase.from("seasons").select("id").lt("closed_at", cutoff),
+  ]);
+  if (closed.error) throw closed.error;
+
+  const cutoffTime = Date.parse(cutoff);
+  const closedIds = new Set((closed.data ?? []).map(({ id }) => id));
+  return buildClubAchievements(
+    results.filter(({ startedAt }) => Date.parse(startedAt) < cutoffTime),
+    accounts,
+    { invitedBy, seasons: seasons.filter(({ id }) => closedIds.has(id)) },
+  );
+}

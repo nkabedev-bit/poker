@@ -44,7 +44,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: signup, error: signupError } = await auth.supabase
     .from("event_signups")
     .select(
-      "id, event_id, user_id, telegram_id, status, use_pass, ticket_type, client_bot_users!user_id(display_name, free_entries, gender), tournament_events(buy_in, free_entry_for_women, late_entry_stage)",
+      "id, event_id, user_id, telegram_id, status, use_pass, ticket_type, client_bot_users!user_id(display_name, free_entries, gender), tournament_events(buy_in, free_entry_for_women, free_pass_excluded, late_entry_stage)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -86,7 +86,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const name = player?.display_name?.trim();
   const linkedEvent = (signup as Record<string, unknown>).tournament_events;
   const event = (Array.isArray(linkedEvent) ? linkedEvent[0] : linkedEvent) as
-    | { buy_in?: number; free_entry_for_women?: boolean; late_entry_stage?: string | null }
+    | { buy_in?: number; free_entry_for_women?: boolean; free_pass_excluded?: boolean; late_entry_stage?: string | null }
     | undefined;
   // Queue seats are regular tickets. A pair that already holds its ticket keeps its own price.
   const signupTicket =
@@ -96,6 +96,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     { buyIn: duoTicket ? undefined : event?.buy_in, freeEntryForWomen: event?.free_entry_for_women === true },
     player?.gender,
   );
+  const requestedPass = (signup as { use_pass?: unknown }).use_pass;
 
   if (!name) {
     return NextResponse.json({ error: "У игрока нет никнейма в анкете" }, { status: 400 });
@@ -111,7 +112,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .from("event_signups")
       .update({
         status: "seated",
-        ...(entryWaived || alreadySeated.entryWaived || alreadySeated.statusGames === 0 ? { use_pass: "none" } : {}),
+        ...(entryWaived || alreadySeated.entryWaived || alreadySeated.statusGames === 0 ||
+          (requestedPass === "discount" && !alreadySeated.entryDiscount) ? { use_pass: "none" } : {}),
       })
       .eq("id", id);
     return NextResponse.json({ alreadySeated: true, player: alreadySeated });
@@ -145,16 +147,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   // The player picked a free entry when signing up; it is spent here, at the door, and
   // only if they still hold one.
-  const requestedPass = (signup as { use_pass?: unknown }).use_pass;
   const reservedPass =
     !duoTicket && !entryWaived && requestedPass === "regular" && Number(player?.free_entries ?? 0) > 0
       ? ("regular" as const)
       : null;
+  const discount = requestedPass === "discount" && accountId && !duoTicket && !entryWaived &&
+    event?.free_pass_excluded !== true && (signupStatus === "signed_up" || signupStatus === "reserved");
 
   const playerDraft: TournamentPlayer = {
     accountId,
     addons: 0,
     duoTicket,
+    ...(discount ? { entryDiscount: 50 as const } : {}),
     ...(entryWaived ? { entryWaived } : {}),
     freePass: reservedPass,
     bountyChipsTotal: 0,
@@ -174,6 +178,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   let seatedPlayer;
   try {
     seatedPlayer = await appendTournamentPlayerWithRegistrationNumber({
+      ...(discount ? { discountSignupId: id } : {}),
       extras,
       player: playerDraft,
       publicToken: t.public_token,
@@ -182,6 +187,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       tournamentId: t.id,
     });
   } catch (error) {
+    if (typeof error === "object" && error !== null && "message" in error && error.message === "Discount no longer available") {
+      return NextResponse.json({ error: "Скидка больше не закреплена за этой записью. Обновите список." }, { status: 409 });
+    }
     if (isTournamentRegistrationCapacityError(error)) {
       return NextResponse.json(
         {
@@ -211,7 +219,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const seatedUpdate = {
     status: "seated",
     ...(signupStatus === "waitlist" ? { ticket_type: "regular" } : {}),
-    ...((seatedPlayer.entryWaived || seatedPlayer.statusGames === 0) && requestedPass === "regular"
+    ...(((seatedPlayer.entryWaived || seatedPlayer.statusGames === 0) && requestedPass === "regular") ||
+      (requestedPass === "discount" && !seatedPlayer.entryDiscount)
       ? { use_pass: "none" }
       : {}),
   };

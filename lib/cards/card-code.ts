@@ -25,6 +25,7 @@ export type CardSession = {
   doubleReentries: number;
   earlySeatingBonusChips?: number;
   entryWaived?: boolean;
+  entryDiscount?: 50;
   firstGame?: boolean;
   /** The entry was covered by a free pass — nothing to take for the ticket. */
   freePass: boolean;
@@ -100,6 +101,7 @@ export function buildCardSession(
     doubleReentries: doubleRebuys,
     ...(player.earlySeatingBonusChips ? { earlySeatingBonusChips: player.earlySeatingBonusChips } : {}),
     ...(player.entryWaived ? { entryWaived: true } : {}),
+    ...(player.entryDiscount === 50 ? { entryDiscount: 50 as const } : {}),
     ...(player.statusGames === 0 ? { firstGame: true } : {}),
     // A pass covers the entry only: re-entries and add-ons are still paid for.
     freePass: Boolean(player.freePass),

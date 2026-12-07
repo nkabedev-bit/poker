@@ -59,6 +59,9 @@ export function AdminNav({ publicToken }: { publicToken: string }) {
           </Link>
         );
       })}
+      <Link className="admin-tab" href="/analytics" prefetch={false}>
+        📈 Аналитика
+      </Link>
       <Link className="admin-tab admin-screen-tab" href={`/screen/${publicToken}`} target="_blank">
         📺 Экран
       </Link>

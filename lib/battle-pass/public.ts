@@ -1,0 +1,15 @@
+export const pokerPredictionLabel = "Покерное предсказание";
+export const ludoplateLabel = "Лудоплашка";
+export const weeklyGameMinutesForSpin = 15 * 60;
+
+export type WheelPrize = "pass" | "socks" | "track" | "joke" | "shirt" | "hoodie" | "deck" | "repeat" | "plate" | "discount";
+export type BattlePassState = {
+  active: boolean;
+  week: string;
+  completed: string[];
+  rewards: number[];
+  spins: number;
+  lastPrize: WheelPrize | null;
+  gameMinutes?: number;
+  gameTimeSpinEarned?: boolean;
+};

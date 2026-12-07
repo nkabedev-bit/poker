@@ -9,6 +9,7 @@ import {
 } from "@/lib/client-bot/registration";
 import { safeAnswerCallbackQuery, safeEditMessageText } from "@/lib/client-bot/callback-query";
 import { registerMusicCommand } from "@/lib/client-bot/music-command";
+import { registerReviewCommands } from "@/lib/client-bot/review-command";
 import { shouldRefreshAvatar } from "@/lib/client-bot/avatar-policy";
 import { syncClientBotAvatar } from "@/lib/client-bot/avatar";
 import {
@@ -161,6 +162,8 @@ async function takeUpDuoInvite(ctx: Context, token: string) {
 }
 
 registerMusicCommand(bot, getAdminSupabase);
+const secretToken = process.env.CLIENT_TELEGRAM_WEBHOOK_SECRET;
+if (secretToken) registerReviewCommands(bot, getAdminSupabase);
 
 bot.on("message", async (ctx) => {
   await upsertClientBotUser(ctx);
@@ -300,5 +303,5 @@ bot.on("callback_query", async (ctx) => {
 });
 
 export const POST = webhookCallback(bot, "std/http", {
-  secretToken: process.env.CLIENT_TELEGRAM_WEBHOOK_SECRET,
+  secretToken,
 });

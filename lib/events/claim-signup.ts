@@ -71,28 +71,36 @@ export async function claimEventSignup(
   supabase: SupabaseClient,
   claim: SignupClaim,
 ): Promise<typeof SIGNUP_FULL | typeof SIGNUP_PASS_HELD | typeof SIGNUP_WITHOUT_PASS | typeof SIGNUP_CLOSED | null> {
-  const { data, error } = await supabase.rpc("claim_event_signup", {
-    p_duo_confirmed_at: claim.duoConfirmedAt,
-    p_duo_invite_token: claim.duoInviteToken,
-    p_duo_partner_name: claim.duoPartnerName,
-    p_duo_partner_user_id: claim.duoPartnerUserId,
-    p_event_id: claim.eventId,
-    p_status: claim.status,
-    p_telegram_id: claim.telegramId,
-    p_ticket_type: claim.ticketType,
-    p_use_pass: claim.usePass,
-    p_user_id: claim.userId,
-  });
+  const discount = claim.usePass === "discount";
+  const { data, error } = await (discount
+    ? supabase.rpc("claim_discounted_event_signup", {
+        p_event_id: claim.eventId,
+        p_user_id: claim.userId,
+        p_status: claim.status,
+        p_telegram_id: claim.telegramId,
+      })
+    : supabase.rpc("claim_event_signup", {
+        p_duo_confirmed_at: claim.duoConfirmedAt,
+        p_duo_invite_token: claim.duoInviteToken,
+        p_duo_partner_name: claim.duoPartnerName,
+        p_duo_partner_user_id: claim.duoPartnerUserId,
+        p_event_id: claim.eventId,
+        p_status: claim.status,
+        p_telegram_id: claim.telegramId,
+        p_ticket_type: claim.ticketType,
+        p_use_pass: claim.usePass,
+        p_user_id: claim.userId,
+      }));
 
   if (!error) {
-    return claim.usePass === "regular" && data?.use_pass === "none" ? SIGNUP_WITHOUT_PASS : null;
+    return claim.usePass !== "none" && data?.use_pass === "none" ? SIGNUP_WITHOUT_PASS : null;
   }
   if (isEventRegistrationClosed(error)) return SIGNUP_CLOSED;
   if (isEventFull(error)) return SIGNUP_FULL;
   if (isPassHeld(error)) return SIGNUP_PASS_HELD;
   // The function is applied by hand, so a deploy can land before it exists. Until then
   // the plain write stands in: the race is rarer than a sign-up that cannot be made.
-  if (!isMissingRpc(error)) throw error;
+  if (discount || !isMissingRpc(error)) throw error;
 
   return writeWithoutCounting(supabase, claim);
 }

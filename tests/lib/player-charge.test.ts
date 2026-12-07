@@ -76,6 +76,19 @@ describe("the venue's owner", () => {
 });
 
 describe("buildPlayerCharge", () => {
+  it("applies a wheel discount only to the status-priced entry", () => {
+    const charge = buildPlayerCharge(player({ entryDiscount: 50, statusGames: 10, rebuys: 1, addons: 1 }), prices);
+
+    expect(charge.ticket.sum).toBe(500);
+    expect(charge.reentries.sum).toBe(1250);
+    expect(charge.addons.sum).toBe(1250);
+  });
+
+  it("keeps a free entry and the 1+1 price when a discount is present", () => {
+    expect(buildPlayerCharge(player({ entryDiscount: 50, statusGames: 0 }), prices).ticket.sum).toBe(0);
+    expect(buildPlayerCharge(player({ entryDiscount: 50, duoTicket: true }), prices).ticket.sum).toBe(1000);
+  });
+
   it.each([false, true])("waives only the player's entry on a promotional ticket (duo: %s)", (duoTicket) => {
     const charge = buildPlayerCharge(
       player({ addons: 1, doubleRebuys: 1, duoTicket, entryWaived: true, rebuys: 2, statusGames: 2 }),

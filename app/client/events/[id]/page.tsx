@@ -72,6 +72,7 @@ import {
   formatEventTimeLabel,
   isEventEveningOpen,
   isUpcomingEvent,
+  type FreePassChoice,
   type TournamentEvent,
 } from "@/lib/events/types";
 import { LiveTables } from "../../_components/live-tables";
@@ -82,8 +83,6 @@ import type { LiveRoom } from "@/lib/tables/live-tables";
 import type { SignupListEntry } from "@/lib/events/signup-list";
 import { describeLateEntry, isLateEntryWindowOpen, type LateEntryWindow } from "@/lib/events/late-entry";
 import type { ClientLiveState } from "@/lib/client-tma/live-state-shared";
-
-type FreePassChoice = "none" | "regular";
 
 type TicketType = "regular" | "duo";
 
@@ -132,7 +131,7 @@ type PassHold = {
   title: string;
 };
 
-type FreeEntries = { heldFor: PassHold[]; regular: number };
+type FreeEntries = { heldFor: PassHold[]; regular: number; discounts: number; discountHeldFor: PassHold[] };
 
 type FreeSeats = { duo: number; regular: number | null };
 
@@ -207,7 +206,7 @@ export default function ClientEventPage() {
   const eventId = params?.id;
 
   const [event, setEvent] = useState<EventDetails | null>(null);
-  const [freeEntries, setFreeEntries] = useState<FreeEntries>({ heldFor: [], regular: 0 });
+  const [freeEntries, setFreeEntries] = useState<FreeEntries>({ heldFor: [], regular: 0, discounts: 0, discountHeldFor: [] });
   const [freeSeats, setFreeSeats] = useState<FreeSeats>({ duo: 0, regular: null });
   const [ticketType, setTicketType] = useState<TicketType>("regular");
   const [usePass, setUsePass] = useState<FreePassChoice>("none");
@@ -258,7 +257,7 @@ export default function ClientEventPage() {
   const searchTimer = useRef<number | null>(null);
 
   const entryWaived = event?.buyIn === 0 || event?.womenEntryWaived === true;
-  const selectedPass = entryWaived ? "none" : usePass;
+  const selectedPass = entryWaived || (event?.firstGame && usePass === "discount") ? "none" : usePass;
 
   // A "1+1" is bought at its own price, never with a pass, so switching to it lets go of
   // the pass.
@@ -266,14 +265,14 @@ export default function ClientEventPage() {
     if (ticket !== ticketType) tickClientSelection();
     if (ticket === "duo" && ticket !== ticketType) setPartnerWindowOpen(true);
     setTicketType(ticket);
-    setUsePass((chosen) => (chosen === ticket ? chosen : "none"));
+    if (ticket === "duo") setUsePass("none");
   };
 
   /** A pass buys a regular ticket, so picking it picks that ticket too. */
   const selectPass = (pass: FreePassChoice) => {
     if (pass !== usePass) tickClientSelection();
     setUsePass(pass);
-    if (pass !== "none") setTicketType(pass);
+    if (pass !== "none") setTicketType("regular");
   };
 
   const load = useCallback(async () => {
@@ -295,6 +294,8 @@ export default function ClientEventPage() {
         setFreeEntries({
           heldFor: Array.isArray(data.freeEntries?.heldFor) ? data.freeEntries.heldFor : [],
           regular: Number(data.freeEntries?.regular ?? 0),
+          discounts: Number(data.freeEntries?.discounts ?? 0),
+          discountHeldFor: Array.isArray(data.freeEntries?.discountHeldFor) ? data.freeEntries.discountHeldFor : [],
         });
         setFreeSeats({
           duo: Number(data.freeSeats?.duo ?? 0),
@@ -627,6 +628,7 @@ export default function ClientEventPage() {
   const womenEntryWaived = event.womenEntryWaived === true;
   const freeEntry = firstGame || womenEntryWaived;
   const regularPrice = freeEntry ? 0 : (event.statusBuyIn ?? event.buyIn);
+  const discountedPrice = Math.round(regularPrice / 2);
   const duoPrice = freeEntry && offersDuo ? 0 : event.duoBuyIn;
   const duoListPrice = freeEntry && event.duoBuyIn !== null ? Math.round(event.duoBuyIn / 2) : null;
   const seatsLeft = ticketType === "duo" ? freeSeats.duo : freeSeats.regular;
@@ -671,6 +673,10 @@ export default function ClientEventPage() {
   // greyed out and naming that game: one that simply vanished would read as lost rather
   // than taken.
   const heldPass = freeEntries.heldFor[0];
+  const heldDiscount = freeEntries.discountHeldFor[0];
+  const discountNote = heldDiscount
+    ? `Закреплена за записью на «${heldDiscount.title}»`
+    : null;
   const regularHeldNote = heldPass
     ? `Занята записью: ${heldPass.title}, ${formatEventDayLabel(heldPass.startsAt)}`
     : null;
@@ -694,12 +700,18 @@ export default function ClientEventPage() {
             value: "regular" as const,
           }]
         : []),
+    ...(!firstGame && (freeEntries.discounts > 0 || heldDiscount) ? [{
+      disabled: freeEntries.discounts <= 0,
+      note: freeEntries.discounts > 0 ? `Вход за ${discountedPrice.toLocaleString("ru-RU")} ₽` : discountNote,
+      title: "Скидка 50% на вход",
+      value: "discount" as const,
+    }] : []),
   ];
 
   if (passOptions.length > 0) {
     passOptions.push({
       note: firstGame ? "Первая игра — бесплатно" : "Оплачу вход на месте",
-      title: "Без проходки",
+      title: "Обычный билет",
       value: "none" as const,
     });
   }
@@ -712,7 +724,8 @@ export default function ClientEventPage() {
     !event.cancellationClosed &&
     (event.freePassExcluded || entryWaived
       ? event.usePass !== "none"
-      : event.usePass !== "none" || freeEntries.regular > 0 || Boolean(heldPass));
+      : event.usePass !== "none" || freeEntries.regular > 0 || Boolean(heldPass) ||
+        (!firstGame && (freeEntries.discounts > 0 || Boolean(heldDiscount))));
   // A player with a pass is told before the tap that it does not count here, rather than
   // finding the choice simply missing.
   const passExcludedNote =
@@ -771,9 +784,14 @@ export default function ClientEventPage() {
 
   const regularListPrice = regularPrice < event.buyIn ? event.buyIn : null;
   // What the chosen ticket comes to at the desk: nothing when a pass covers it.
-  const chosenPrice = selectedPass !== "none" ? 0 : ticketType === "duo" ? duoPrice : regularPrice;
+  const chosenPrice = ticketType === "duo" ? duoPrice
+    : selectedPass === "regular" ? 0
+    : selectedPass === "discount" ? discountedPrice : regularPrice;
   const firstGamePassNote = "Проходка сохранится, если это будет ваша первая игра.";
   const freeEntryPassNote = "Вход для вас бесплатный. Проходка сохранится.";
+  const reservedDiscountNote = entryWaived || firstGame
+    ? "Вход для вас бесплатный. Скидка сохранится."
+    : "Скидка закреплена за этой записью. Её спишут при посадке на игру.";
   const freeSeatsLine = [
     `Обычных — ${freeSeats.regular === null ? "есть места" : freeSeats.regular > 0 ? `${freeSeats.regular} свободно` : "разобрали"}`,
     ...(offersDuo ? [`1+1 — ${freeSeats.duo > 0 ? freeSeats.duo : "разобрали"}`] : []),
@@ -1175,7 +1193,7 @@ export default function ClientEventPage() {
           !signupGated &&
           (heldTicket ?? ticketType) !== "duo" ? (
             <section className="order-5 flex flex-col gap-2.5">
-              <SectionHeader title="Бесплатная проходка" />
+              <SectionHeader title="Входной билет" />
               <div className="flex flex-col gap-2">
                 {passOptions.map((option) => (
                   <ChoiceRow
@@ -1191,7 +1209,7 @@ export default function ClientEventPage() {
               <InfoNote>
                 {firstGame
                   ? firstGamePassNote
-                  : "Проходка покрывает вход. Ре-энтри и аддоны оплачиваются отдельно."}
+                  : "Проходка и скидка действуют на вход. Ре-энтри и аддоны оплачиваются отдельно."}
               </InfoNote>
             </section>
           ) : passExcludedNote && !event.signedUp && !signupGated ? (
@@ -1236,12 +1254,23 @@ export default function ClientEventPage() {
                   title="По проходке"
                   onSelect={() => void switchPass("regular")}
                 />
+                {event.usePass === "discount" || (!firstGame && (freeEntries.discounts > 0 || heldDiscount)) ? (
+                  <ChoiceRow
+                    chosen={event.usePass === "discount"}
+                    disabled={submitting || entryWaived || firstGame || event.freePassExcluded ||
+                      (event.usePass !== "discount" && freeEntries.discounts <= 0)}
+                    note={event.usePass === "discount" ? "Закреплена за этой записью"
+                      : freeEntries.discounts > 0 ? `Вход за ${discountedPrice.toLocaleString("ru-RU")} ₽` : discountNote}
+                    title="Скидка 50% на вход"
+                    onSelect={() => void switchPass("discount")}
+                  />
+                ) : null}
               </div>
-              {event.usePass === "regular" ? (
+              {event.usePass !== "none" ? (
                 <div className="flex items-center gap-3 rounded-[18px] border border-club-line bg-club-surface px-4 py-3">
                   <Ticket className="shrink-0 text-club-rose" size={18} />
                   <p className="text-[13px] text-club-muted">
-                    {entryWaived ? freeEntryPassNote : firstGame
+                    {event.usePass === "discount" ? reservedDiscountNote : entryWaived ? freeEntryPassNote : firstGame
                       ? firstGamePassNote
                       : "Проходку спишут, когда вы придёте на игру. До тех пор она закреплена за этой записью."}
                   </p>
@@ -1252,7 +1281,7 @@ export default function ClientEventPage() {
             <div className="order-6 flex items-center gap-3 rounded-[18px] border border-club-line bg-club-surface px-4 py-3">
               <Ticket className="shrink-0 text-club-rose" size={18} />
               <p className="text-[13px] text-club-muted">
-                {entryWaived ? freeEntryPassNote : firstGame
+                {event.usePass === "discount" ? reservedDiscountNote : entryWaived ? freeEntryPassNote : firstGame
                   ? firstGamePassNote
                   : "Вход по проходке. Её спишут, когда вы придёте на игру. До тех пор она закреплена за этой записью."}
               </p>
@@ -1439,7 +1468,8 @@ export default function ClientEventPage() {
                   <span className="truncate text-[12px] text-club-muted">
                     {TICKET_TITLES[ticketType]}
                     {freeEntry && ticketType === "duo" ? " · ваша часть" : ""}
-                    {!freeEntry && selectedPass !== "none" ? " · по проходке" : ""}
+                    {!freeEntry && selectedPass === "regular" ? " · по проходке" : ""}
+                    {!freeEntry && selectedPass === "discount" ? " · скидка 50%" : ""}
                   </span>
                   <span className="font-display text-[17px] font-semibold">
                     {chosenPrice === null ? "—" : `${chosenPrice.toLocaleString("ru-RU")} ₽`}

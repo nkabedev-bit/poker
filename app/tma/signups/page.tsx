@@ -39,7 +39,7 @@ type Signup = {
   /** Null for a player who joined through the web: they have no Telegram at all. */
   telegramId: number | null;
   ticketType: "regular" | "duo" | "duo_plus_one";
-  usePass: "none" | "regular";
+  usePass: "none" | "regular" | "discount";
   /** The account behind the sign-up, which is who the player is on either door. */
   userId: string;
   username: string | null;
@@ -440,7 +440,7 @@ export default function TMASignupsPage() {
           {opened.usePass !== "none" ? (
             <div className="tma-note tma-note--green">
               <Ticket size={18} />
-              <span>Вход по проходке</span>
+              <span>{opened.usePass === "discount" ? "Скидка 50% на вход" : "Вход по проходке"}</span>
             </div>
           ) : null}
           {opened.partnerName ? (
@@ -621,7 +621,9 @@ export default function TMASignupsPage() {
                         <span className="tma-badge tma-badge--cyan">1+1</span>
                       ) : null}
                       {signup.usePass !== "none" ? (
-                        <span className="tma-badge tma-badge--green">по проходке</span>
+                        <span className="tma-badge tma-badge--green">
+                          {signup.usePass === "discount" ? "скидка 50%" : "по проходке"}
+                        </span>
                       ) : null}
                     </span>
                   ) : null}

@@ -1,0 +1,223 @@
+import type { CSSProperties, ReactNode } from "react";
+import Link from "next/link";
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ListFilter, Search } from "lucide-react";
+import { prizeLabels, reportHref, reportTimeZone, shiftDay, taskLabels, type Filters } from "@/lib/analytics/filters";
+import styles from "./analytics.module.css";
+
+const date = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: reportTimeZone });
+const month = new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric", timeZone: reportTimeZone });
+const time = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: reportTimeZone,
+});
+const number = new Intl.NumberFormat("ru-RU");
+
+export const prettyNumber = (value: number | string) => typeof value === "number" ? number.format(value) : value;
+export const dayLabel = (value: string) => date.format(new Date(value));
+export const timeLabel = (value: string) => time.format(new Date(value));
+export const monthLabel = (value: string) => month.format(new Date(`${value}-01`)).replace(/\s*г\.$/, "");
+
+export function FilterBar({ filters, today, games = [], playerName }: {
+  filters: Filters;
+  today: string;
+  games?: { id: string; label: string }[];
+  playerName?: string;
+}) {
+  const wheel = filters.tab === "wheel";
+  const presets = [
+    { name: "7 дней", from: shiftDay(today, -6) },
+    { name: "30 дней", from: shiftDay(today, -29) },
+    { name: "Этот месяц", from: `${today.slice(0, 7)}-01` },
+  ];
+  const labels = wheel ? prizeLabels : taskLabels;
+
+  return (
+    <section className={styles.filters} aria-label="Фильтры отчёта">
+      <div className={styles.filterHeading}>
+        <div className={styles.panelTitle}><ListFilter size={16} /><h2>Фильтры</h2></div>
+        <div className={styles.presets} aria-label="Быстрый выбор периода">
+          {presets.map(({ name, from }) => (
+            <Link key={name} prefetch={false} aria-current={filters.from === from && filters.to === today ? "true" : undefined}
+              href={reportHref(filters, { from, to: today, game: "" })}>{name}</Link>
+          ))}
+        </div>
+      </div>
+      <form action="/analytics" className={styles.filterForm}>
+        <input type="hidden" name="tab" value={filters.tab} />
+        {filters.player ? <input type="hidden" name="player" value={filters.player} /> : null}
+        <label>С даты <input name="from" type="date" defaultValue={filters.from} required /></label>
+        <label>По дату <input name="to" type="date" defaultValue={filters.to} required /></label>
+        <label className={styles.searchLabel}>
+          Игрок
+          <span><Search size={15} /><input name="q" type="search" defaultValue={filters.q} placeholder="Ник игрока" maxLength={120} /></span>
+        </label>
+        <label>
+          {wheel ? "Приз" : "Задание"}
+          <select name="item" aria-label={wheel ? "Приз" : "Задание"} defaultValue={filters.item}>
+            <option value="">{wheel ? "Все призы" : "Все задания"}</option>
+            {Object.entries(labels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        {wheel ? (
+          <label>Месяц остатков <input name="month" type="month" defaultValue={filters.month} required /></label>
+        ) : (
+          <label>
+            Турнир
+            <select name="game" aria-label="Турнир" defaultValue={filters.game}>
+              <option value="">Все турниры</option>
+              {games.map(({ id, label }) => <option key={id} value={id}>{dayLabel(id)} · {label}</option>)}
+            </select>
+          </label>
+        )}
+        <button type="submit" className={styles.apply}>Применить</button>
+      </form>
+      {filters.player || filters.item || filters.game || filters.q ? (
+        <div className={styles.applied}>
+          {filters.player ? (
+            <Link prefetch={false} href={reportHref(filters, { player: "" })}>Игрок · {playerName || "выбран"} ×</Link>
+          ) : null}
+          {filters.game ? <Link prefetch={false} href={reportHref(filters, { game: "" })}>Турнир · {dayLabel(filters.game)} ×</Link> : null}
+          {filters.week ? <Link prefetch={false} href={reportHref(filters, { week: "" })}>Неделя с {dayLabel(filters.week)} ×</Link> : null}
+          {filters.item ? <Link prefetch={false} href={reportHref(filters, { item: "" })}>{Object.entries(labels).find(([key]) => key === filters.item)?.[1]} ×</Link> : null}
+          {filters.q ? <Link prefetch={false} href={reportHref(filters, { q: "" })}>Поиск · {filters.q} ×</Link> : null}
+          <Link prefetch={false} href={reportHref(filters, { player: "", game: "", item: "", q: "", week: "", progress: "" })}>Сбросить</Link>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function Metrics({ items }: { items: { label: string; value: number | string; detail?: string }[] }) {
+  return (
+    <dl className={styles.metrics}>
+      {items.map(({ label, value, detail }) => (
+        <div key={label} className={styles.metric}>
+          <dt>{label}</dt>
+          <dd>{prettyNumber(value)}</dd>
+          {detail ? <dd className={styles.metricDetail}>{detail}</dd> : null}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function Activity({ filters, bars, label }: {
+  filters: Filters; bars: { from: string; to: string; count: number }[]; label: string;
+}) {
+  const highest = Math.max(0, ...bars.map(({ count }) => count));
+  const step = Math.max(1, Math.ceil(highest / 4));
+  const ticks = [step * 4, step * 3, step * 2, step, 0];
+
+  return (
+    <section className={styles.panel} aria-labelledby="activity-title">
+      <header className={styles.panelHead}>
+        <div><h2 id="activity-title">Динамика</h2><p>{label} за период</p></div>
+        <span className={styles.legend}><i />{bars.some(({ from, to }) => from !== to) ? "По интервалам" : "По дням"}</span>
+      </header>
+      {highest > 0 ? (
+        <div className={styles.chart} aria-label={`Динамика · ${label.toLocaleLowerCase("ru")}`}>
+          <div className={styles.scale} aria-hidden="true">{ticks.map((tick) => <span key={tick}>{prettyNumber(tick)}</span>)}</div>
+          <div className={styles.plot}>
+            <div className={styles.gridLines} aria-hidden="true">{ticks.map((tick) => <i key={tick} />)}</div>
+            <div className={styles.bars}>
+              {bars.map(({ from, to, count }, index) => {
+                const title = `${dayLabel(from)}${from !== to ? ` – ${dayLabel(to)}` : ""} · ${prettyNumber(count)}`;
+                return (
+                  <div className={styles.chartColumn} key={from}>
+                    <Link prefetch={false} href={reportHref(filters, { from, to })}
+                      aria-label={title} className={styles.barLink}
+                      style={{ "--bar-height": `${count * 100 / (step * 4)}%` } as CSSProperties}>
+                      <span className={styles.bar} data-empty={!count} />
+                      <span className={styles.barTooltip} aria-hidden="true">{title}</span>
+                    </Link>
+                    <span className={styles.barDay} aria-hidden="true">
+                      {index % Math.ceil(bars.length / 6) === 0 || index === bars.length - 1 ? dayLabel(from) : ""}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : <p className={styles.emptyChart}>За выбранный период данных пока нет.</p>}
+    </section>
+  );
+}
+
+export function Breakdown({ title, items, filters }: {
+  title: string; filters: Filters;
+  items: { id: string; label: string; count: number; players: number }[];
+}) {
+  const otherFilters = { ...filters, item: "" };
+  const largest = Math.max(1, ...items.map(({ count }) => count));
+  return (
+    <section className={styles.panel} aria-labelledby="breakdown-title">
+      <header className={styles.panelHead}>
+        <h2 id="breakdown-title">{title}</h2>
+        {filters.item ? <Link className={styles.textLink} prefetch={false} href={reportHref(otherFilters)}>Все</Link> : null}
+      </header>
+      <ul className={styles.breakdown}>
+        {items.map(({ id, label, count, players }) => (
+          <li key={id}>
+            <Link prefetch={false} href={reportHref(filters, { item: filters.item === id ? "" : id })}
+              aria-current={filters.item === id ? "true" : undefined}>
+              <span className={styles.breakdownLabel}>{label}</span>
+              <strong>{prettyNumber(count)}</strong>
+              <span className={styles.miniBar} aria-hidden="true"><i style={{ width: `${count * 100 / largest}%` }} /></span>
+              <small>Игроков {prettyNumber(players)}</small>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function ReportTable({ title, subtitle, headers, children, empty, footer }: {
+  title: string; subtitle?: string; headers: string[]; children: ReactNode; empty?: string; footer?: ReactNode;
+}) {
+  return (
+    <section className={styles.panel} aria-label={title}>
+      <header className={styles.panelHead}><div><h2>{title}</h2>{subtitle ? <p>{subtitle}</p> : null}</div></header>
+      {empty ? <p className={styles.emptyTable}>{empty}</p> : (
+        <div className={styles.tableScroll}>
+          <table>
+            <thead><tr>{headers.map((value) => <th scope="col" key={value}>{value}</th>)}</tr></thead>
+            <tbody>{children}</tbody>
+          </table>
+        </div>
+      )}
+      {footer}
+    </section>
+  );
+}
+
+export function DrillDown({ filters, change, children }: {
+  filters: Filters; change: Partial<Filters>; children: ReactNode;
+}) {
+  return <Link className={styles.drillDown} prefetch={false} href={reportHref(filters, change)}>
+    {children}<ArrowUpRight size={13} aria-hidden="true" />
+  </Link>;
+}
+
+export function Pagination({ filters, page, pages, total, offset, visible, detail = false }: {
+  filters: Filters; page: number; pages: number; total: number; offset: number; visible: number; detail?: boolean;
+}) {
+  if (total === 0) return null;
+  const href = (next: number) => reportHref(filters, detail
+    ? { detailPage: next, page: filters.page }
+    : { page: next, detailPage: filters.detailPage });
+  return (
+    <nav className={styles.pagination} aria-label={detail ? "Страницы детализации" : "Страницы журнала"}>
+      <span>{prettyNumber(offset + 1)}–{prettyNumber(offset + visible)} из {prettyNumber(total)}</span>
+      <div>
+        {page > 1 ? <Link prefetch={false} href={href(page - 1)} aria-label="Предыдущая страница"><ChevronLeft size={17} /></Link> : null}
+        <span>{page} / {pages}</span>
+        {page < pages ? <Link prefetch={false} href={href(page + 1)} aria-label="Следующая страница"><ChevronRight size={17} /></Link> : null}
+      </div>
+    </nav>
+  );
+}
+
+export function LedgerHint() {
+  return <span className={styles.ledgerHint}><ArrowDownRight size={13} /> Последние сверху</span>;
+}

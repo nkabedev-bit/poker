@@ -24,6 +24,7 @@ import { getPlateClass, TIER_TITLES, type PlayerTier } from "@/lib/players/tier"
 type Me = {
   displayName: string | null;
   honorPlates?: string[];
+  ludoplateExpiresAt?: string | null;
   plate?: PlateChoice | null;
   stats?: { games?: number };
   tier?: PlayerTier | null;
@@ -32,6 +33,10 @@ type Me = {
 /** The tier's own plate: what the board shows when the player picks nothing. */
 const TIER_PLATE = "tier";
 type Pick = PlateForm | typeof TIER_PLATE;
+
+const expiryFormat = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow",
+});
 
 const TIER_TAG_CLASSES: Record<PlayerTier, string> = {
   champion: "text-[#e8c97a]",
@@ -82,6 +87,7 @@ export default function ClientPlatePage() {
   const games = me?.stats?.games ?? 0;
   const nickname = me?.displayName?.trim() || "Ваш ник";
   const honorPlates = (me?.honorPlates ?? []).filter(isPlateForm);
+  const ludoplateExpiry = me?.ludoplateExpiresAt ? expiryFormat.format(new Date(me.ludoplateExpiresAt)) : null;
   // Plates of honour come first, and only to the players they were given to.
   const forms = [
     ...PLATE_FORMS.filter((info) => honorPlates.includes(info.id)),
@@ -253,7 +259,8 @@ export default function ClientPlatePage() {
                 nickname={nickname}
                 plate={{ color: info.fixedArt ? null : color, form: info.id }}
                 selected={form === info.id}
-                tag={info.tier ? TIER_TITLES[info.tier] : "эксклюзив"}
+                tag={info.tier ? TIER_TITLES[info.tier]
+                  : info.id === "ludoplate" && ludoplateExpiry ? `До ${ludoplateExpiry} МСК` : "эксклюзив"}
                 tagClass={info.tier ? TIER_TAG_CLASSES[info.tier] : "text-[#b9c6d2]"}
                 tier={tier}
                 onPick={() => pickForm(info.id)}

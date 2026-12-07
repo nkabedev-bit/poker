@@ -164,6 +164,8 @@ function insetBox(distance: number): CSSProperties {
  * `accent` is the colour as a hex; the plates with their own art ignore it.
  */
 export function drawPlate(form: PlateForm, accent: string, width: number, height: number): PlateDrawing {
+  if (form === "ludoplate") return drawPlate("quads", "#a592e8", width, height);
+
   const w = Math.max(40, width);
   const h = Math.max(8, height);
   const A = accent;

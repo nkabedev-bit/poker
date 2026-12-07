@@ -17,6 +17,7 @@ export type ClientAccount = {
   avatar_is_custom: boolean | null;
   avatar_synced_at: string | null;
   free_entries: number;
+  entry_discounts?: number | null;
   avatar_url: string | null;
   /** The small copy the lists draw; null on an account photographed before them. */
   avatar_thumb_url: string | null;
@@ -76,16 +77,19 @@ export async function requireClientTmaAuth(request: Request) {
     env.SUPABASE_SERVICE_ROLE_KEY,
   );
 
-  const query = supabase.from("client_bot_users").select(ACCOUNT_COLUMNS);
-  const { data: user } = await (
-    accountId ? query.eq("id", accountId) : query.eq("telegram_id", telegramId)
-  ).maybeSingle();
+  const loadAccount = (columns: string) => {
+    const query = supabase.from("client_bot_users").select(columns);
+    return (accountId ? query.eq("id", accountId) : query.eq("telegram_id", telegramId)).maybeSingle();
+  };
+  const accountResult = await loadAccount(`${ACCOUNT_COLUMNS}, entry_discounts`);
+  const { data: user } = accountResult.error?.code === "42703" && accountResult.error.message.includes("entry_discounts")
+    ? await loadAccount(ACCOUNT_COLUMNS) : accountResult;
 
   if (!user) {
     return { error: NextResponse.json({ error: "Not registered in bot" }, { status: 403 }) };
   }
 
-  const account = user as ClientAccount;
+  const account = user as unknown as ClientAccount;
 
   // Photos used to be fetched only when a player wrote to the bot, so someone who opens
   // the app but never messages it stayed faceless in the standings. Opening the app is

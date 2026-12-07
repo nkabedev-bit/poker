@@ -1,0 +1,232 @@
+.page { padding-top: 4px; }
+
+.heading,
+.overviewTop,
+.progressHeading,
+.tasksHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.heading { margin-bottom: 15px; }
+
+.layout {
+  display: grid;
+  align-items: start;
+  gap: 14px;
+}
+
+.overview {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #5b373c;
+  border-radius: 23px;
+  background: radial-gradient(ellipse at 98% 0, #5c2735, transparent 65%), #241619;
+  box-shadow: inset 0 1px #ffd1b01c;
+}
+
+.overviewTop {
+  flex-wrap: wrap;
+  color: #dac5bd;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.window {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #f0c683;
+}
+
+.progressHeading {
+  margin-top: 17px;
+  margin-bottom: 9px;
+}
+
+.progressHeading h2,
+.tasksHeading h2 {
+  font-family: var(--font-display);
+  font-size: clamp(13px, 4vw, 18px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.progressHeading strong {
+  white-space: nowrap;
+  color: #ffe0ad;
+  font-family: var(--font-display);
+  font-size: 23px;
+  line-height: 1;
+}
+
+.progressHeading small {
+  color: #c9a9a0;
+  font-size: 13px;
+}
+
+.meter,
+.rewards {
+  display: grid;
+  gap: 5px;
+}
+
+.meter { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+
+.meter span {
+  height: 6px;
+  border-radius: 4px;
+  background: #593940;
+}
+
+.meter span[data-filled="true"] { background: linear-gradient(90deg, #f49880, #ffd599); }
+
+.rewards {
+  margin-top: 15px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.reward {
+  display: flex;
+  min-width: 0;
+  min-height: 103px;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 3px;
+  border: 1px solid #51343a;
+  border-radius: 12px;
+  background: #211519;
+  text-align: center;
+}
+
+.reward[data-reached="true"] {
+  border-color: #9c7948;
+  background: linear-gradient(160deg, #523525, #311f22);
+}
+
+.reward > svg {
+  margin: 3px 0 2px;
+  color: #eabe7b;
+}
+
+.rewardStatus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #cfb3ab;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.reward[data-reached="true"] .rewardStatus { color: #f8d69c; }
+
+.reward strong { font-size: clamp(11px, 3.4vw, 14px); }
+
+.reward small,
+.reward a {
+  color: #cfb9af;
+  font-size: clamp(9px, 2.8vw, 11px);
+}
+
+.reward a {
+  display: inline-flex;
+  align-items: center;
+  color: #ffdb9d;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tasks {
+  min-width: 0;
+  padding: 0 13px;
+  border: 1px solid #3c2b30;
+  border-radius: 20px;
+  background: #1a1315;
+}
+
+.tasksHeading {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 2px;
+  padding: 13px 0 9px;
+}
+
+.tasksHeading p {
+  color: #c4afaa;
+  font-size: 11px;
+}
+
+.category {
+  padding: 9px 0;
+  border-top: 1px solid #39292d;
+}
+
+.category h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.category h3 svg { color: #ed8da0; }
+
+.goals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.goal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  min-height: 37px;
+  padding: 4px 7px;
+  border: 1px solid #52343e;
+  border-radius: 9px;
+  background: #2a1c22;
+  color: #f4e3df;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.goal svg { color: #cb9ba7; }
+
+.goal[data-done="true"] {
+  border-color: #6a5336;
+  background: #38281f;
+}
+
+.goal[data-done="true"] svg,
+.goal[aria-expanded="true"] { color: #f3cb8b; }
+
+.goal[aria-expanded="true"] { border-color: #c29160; }
+
+.goalDetail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px;
+  margin-top: 5px;
+  border-radius: 8px;
+  background: #24191d;
+  color: #dec8c0;
+  font-size: 11px;
+}
+
+@media (min-width: 1024px) {
+  .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+  .overview { padding: 18px; }
+  .tasks { padding-inline: 16px; }
+}

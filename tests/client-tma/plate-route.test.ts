@@ -23,6 +23,7 @@ const SELLER = { display_name: "Seller", id: "ca9b21dc-aacc-42cf-b7dd-d2e455f311
 function accountsSpy(error: { message: string } | null = null) {
   const writes: Array<Record<string, unknown>> = [];
   const supabase = {
+    rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
     from: vi.fn(() => ({
       update: (values: Record<string, unknown>) => ({
         eq: async () => {
@@ -133,6 +134,18 @@ describe("setting a plate for the hall's screen", () => {
 
     expect((await setPlate({ form: "apc_second" })).status).toBe(403);
     expect(seller.writes).toEqual([]);
+  });
+
+  it("only equips the wheel plate with an unexpired win on this account", async () => {
+    const { supabase, writes } = accountsSpy();
+    mocks.requireClientTmaAuth.mockResolvedValue({ supabase, user: PLAYER });
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    supabase.rpc.mockResolvedValueOnce({ data: [{ account_id: PLAYER.id, expires_at: expiresAt }], error: null });
+
+    expect((await setPlate({ form: "ludoplate", color: "emerald" })).status).toBe(200);
+    expect(supabase.rpc).toHaveBeenCalledWith("lucky_wheel_plate_expirations", { p_accounts: [PLAYER.id] });
+    expect((await setPlate({ form: "ludoplate" })).status).toBe(403);
+    expect(writes).toEqual([{ plate_color: null, plate_form: "ludoplate" }]);
   });
 
   it("goes back to the tier's plate without counting anybody's games", async () => {

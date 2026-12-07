@@ -11,11 +11,11 @@ import { formatEventDateParts } from "@/lib/events/types";
 /** A pass written down for a game the player signed up for and has not played yet. */
 type PassHold = { eventId: string; startsAt: string; title: string };
 
-type FreeEntries = { heldFor: PassHold[]; regular: number };
+type FreeEntries = { heldFor: PassHold[]; regular: number; discounts: number; discountHeldFor: PassHold[] };
 
 export default function ClientPassesPage() {
   const { initData } = useClientTMA();
-  const [freeEntries, setFreeEntries] = useState<FreeEntries>({ heldFor: [], regular: 0 });
+  const [freeEntries, setFreeEntries] = useState<FreeEntries>({ heldFor: [], regular: 0, discounts: 0, discountHeldFor: [] });
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -29,6 +29,8 @@ export default function ClientPassesPage() {
         setFreeEntries({
           heldFor: Array.isArray(data.freeEntries?.heldFor) ? data.freeEntries.heldFor : [],
           regular: Number(data.freeEntries?.regular ?? 0),
+          discounts: Number(data.freeEntries?.discounts ?? 0),
+          discountHeldFor: Array.isArray(data.freeEntries?.discountHeldFor) ? data.freeEntries.discountHeldFor : [],
         });
       }
     } finally {
@@ -43,19 +45,23 @@ export default function ClientPassesPage() {
 
   if (loading) return <LoadingScreen />;
 
-  const total = freeEntries.regular;
-  const held = freeEntries.heldFor;
+  const total = freeEntries.regular + freeEntries.discounts;
+  const held = [
+    ...freeEntries.heldFor.map((hold) => ({ ...hold, label: "Проходка" })),
+    ...freeEntries.discountHeldFor.map((hold) => ({ ...hold, label: "Скидка 50%" })),
+  ];
 
   return (
     // On a computer the two stubs and the passes held for games share a row, and what
     // follows spans the width.
     <div className="client-stagger flex flex-col gap-6 pt-1 md:pt-0 desk:grid desk:grid-cols-3 desk:items-start desk:gap-x-4 desk:gap-y-8">
       <div className="desk:col-span-3">
-        <PageHeading subtitle="Входы в турнир, которые начислил клуб" title="Бесплатные проходки" />
+        <PageHeading title="Проходки и скидки" />
       </div>
 
       <div className={`flex gap-2.5 desk:gap-4 ${held.length > 0 ? "desk:col-span-2" : "desk:col-span-3"}`}>
-        <PassStub count={freeEntries.regular} title="Доступно" />
+        <PassStub count={freeEntries.regular} title="Проходки" />
+        <PassStub count={freeEntries.discounts} title="Скидки 50%" />
       </div>
 
       {/* A pass written down for a game is taken out of the count above, and the page
@@ -79,13 +85,13 @@ export default function ClientPassesPage() {
                 </div>
                 <div className="flex min-w-0 flex-col gap-1">
                   <p className="truncate text-[15px] font-extrabold">{hold.title}</p>
-                  <p className="text-[13px] text-club-muted">Проходка</p>
+                  <p className="text-[13px] text-club-muted">{hold.label}</p>
                 </div>
               </Link>
             );
           })}
           <p className="text-[12px] leading-relaxed text-club-muted">
-            Если отмените запись или не придёте на игру, проходка снова станет свободной.
+            Если отмените запись или пропустите игру, проходка или скидка снова станет доступна.
           </p>
         </section>
       ) : null}
@@ -94,16 +100,15 @@ export default function ClientPassesPage() {
         <SectionHeader title="Как это работает" />
         <div className="flex flex-col gap-3.5 rounded-[20px] border border-club-line bg-club-surface p-4 md:grid md:grid-cols-2 md:gap-6 md:p-5">
           {total === 0 && held.length === 0 ? (
-            <Step number={0}>Проходки выдаёт клуб. Как только вам их начислят, они появятся здесь.</Step>
+            <Step number={0}>Полученные проходки и скидки появятся здесь.</Step>
           ) : null}
-          <Step number={1}>Выберите проходку, когда записываетесь на турнир</Step>
-          <Step number={2}>Её спишут в день игры, когда администратор выдаст вам карту</Step>
+          <Step number={1}>Выберите проходку или скидку при записи на турнир</Step>
+          <Step number={2}>Её спишут при посадке на игру</Step>
         </div>
         <div className="flex gap-3 rounded-[18px] border border-club-rose/35 bg-club-crimson/10 px-4 py-3.5">
           <TriangleAlert className="mt-px shrink-0 text-club-rose" size={18} />
           <p className="text-[13px] leading-relaxed">
-            Проходки можно использовать только на вход в турнир. Проходка не даёт права на
-            бесплатный ре-энтри или аддон.
+            Проходки и скидки действуют на обычный входной билет. Ре-энтри и аддоны оплачиваются отдельно.
           </p>
         </div>
       </section>

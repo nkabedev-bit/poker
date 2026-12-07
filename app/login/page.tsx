@@ -2,7 +2,7 @@ import { Spade } from "lucide-react";
 import { signInWithPassword } from "@/app/login/actions";
 
 type LoginPageProps = {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
@@ -23,6 +23,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <p className="muted">Управление таймером и настройками турнира.</p>
         </div>
         <form action={signInWithPassword} className="form-stack">
+          {params.next === "analytics" ? <input type="hidden" name="next" value="analytics" /> : null}
           <label>
             Email
             <input name="email" type="email" autoComplete="email" required />

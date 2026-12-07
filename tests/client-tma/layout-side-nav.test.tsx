@@ -60,6 +60,7 @@ describe("client app layout: боковое меню на компьютере",
       "Турниры",
       "Рейтинг",
       "Боевой пропуск",
+      "Колесо удачи",
       "Профиль",
     ]);
     expect(within(sideNav()).getByRole("link", { name: "Рейтинг" }).getAttribute("aria-current")).toBe("page");
@@ -124,11 +125,14 @@ describe("client app layout: боковое меню на компьютере",
     expect(fetch).toHaveBeenCalledWith("/api/client-tma/me", { headers: { "X-Telegram-Init-Data": "mock-init" } });
   });
 
-  it("asks nothing of the server on a phone in Telegram — the tab bar shows no card", async () => {
+  it("only checks for the wheel intro on a phone in Telegram — the tab bar shows no card", async () => {
     render(<ClientLayout>screen</ClientLayout>);
     await screen.findByText("screen");
 
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      "/api/client-tma/battle-pass/intro",
+      expect.objectContaining({ headers: { "X-Telegram-Init-Data": "mock-init" } }),
+    );
   });
 
   it("keeps the sign-in a screen of its own", async () => {

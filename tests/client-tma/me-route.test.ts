@@ -5,12 +5,14 @@ const mocks = vi.hoisted(() => ({
   buildPlayerStats: vi.fn(),
   readLastNicknameChange: vi.fn(),
   requireClientTmaAuth: vi.fn(),
+  readExpirations: vi.fn(),
 }));
 
 vi.mock("@/lib/client-tma/require-auth", () => ({
   requireClientTmaAuth: mocks.requireClientTmaAuth,
 }));
 vi.mock("@/lib/client-bot/server", () => ({ loadCurrentTournamentContext: async () => null }));
+vi.mock("@/lib/battle-pass/ludoplate", () => ({ readLudoplateExpirations: mocks.readExpirations }));
 vi.mock("@/lib/events/store", () => ({ getUserSignupsWithEvents: async () => [] }));
 vi.mock("@/lib/free-entries/holds", () => ({
   countFreePasses: () => ({ heldFor: [], regular: 0 }),
@@ -84,6 +86,7 @@ describe("client mini-app API: свой профиль", () => {
     });
     mocks.buildPlayerStats.mockResolvedValue(COUNTED);
     mocks.readLastNicknameChange.mockResolvedValue(null);
+    mocks.readExpirations.mockResolvedValue(new Map());
   });
 
   // 05.09.2026 "Без страховки" and "Возвращение" were added to the achievements but not to
@@ -162,6 +165,32 @@ describe("client mini-app API: свой профиль", () => {
     const response = await GET(new Request("http://localhost/api/client-tma/me"));
 
     expect(await response.json()).toMatchObject({ honorPlates: [], plate: null });
+  });
+
+  it("only exposes a saved wheel plate while the prize is available", async () => {
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    mocks.readExpirations.mockResolvedValueOnce(new Map([["me", expiresAt]]));
+    mocks.requireClientTmaAuth.mockResolvedValue({
+      supabase: {
+        from: () => ({
+          select: (columns: string) => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: columns === "plate_form, plate_color" ? { plate_color: null, plate_form: "ludoplate" } : null,
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      },
+      user: { display_name: "Player", id: "me", telegram_id: 7 },
+    });
+
+    const request = new Request("http://localhost/api/client-tma/me");
+    expect(await (await GET(request)).json()).toMatchObject({
+      honorPlates: ["ludoplate"], plate: { color: null, form: "ludoplate" }, ludoplateExpiresAt: expiresAt,
+    });
+    expect(await (await GET(request)).json()).toMatchObject({ honorPlates: [], plate: null, ludoplateExpiresAt: null });
   });
 
   // A player who never answered has refused nothing and gets the broadcasts.

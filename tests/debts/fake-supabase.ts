@@ -16,7 +16,6 @@ export function fakeSupabase(tables: Record<string, Row[]>) {
     let op: "delete" | "insert" | "select" | "update" | "upsert" = "select";
     let payload: Row | Row[] | null = null;
     let conflict: string[] = [];
-    let ignoreDuplicates = false;
     let range: [number, number] | null = null;
 
     const run = () => {
@@ -32,12 +31,12 @@ export function fakeSupabase(tables: Record<string, Row[]>) {
       }
       if (op === "insert" || op === "upsert") {
         const incoming = (Array.isArray(payload) ? payload : [payload]) as Row[];
-        const written = incoming.flatMap((item) => {
+        const written = incoming.map((item) => {
           const existing =
             op === "upsert"
               ? rows().find((row) => conflict.every((column) => row[column] === item[column]))
               : undefined;
-          if (existing) return ignoreDuplicates ? [] : [Object.assign(existing, item)];
+          if (existing) return Object.assign(existing, item);
 
           const row = {
             cancelled_at: null,
@@ -46,7 +45,7 @@ export function fakeSupabase(tables: Record<string, Row[]>) {
             ...item,
           };
           rows().push(row);
-          return [row];
+          return row;
         });
         return { data: written, error: null };
       }
@@ -80,11 +79,10 @@ export function fakeSupabase(tables: Record<string, Row[]>) {
       then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
         Promise.resolve(run()).then(resolve, reject),
       update: (value: Row) => ((op = "update"), (payload = value), builder),
-      upsert: (value: Row | Row[], options?: { onConflict?: string; ignoreDuplicates?: boolean }) => {
+      upsert: (value: Row[], options?: { onConflict?: string }) => {
         op = "upsert";
         payload = value;
         conflict = (options?.onConflict ?? "id").split(",");
-        ignoreDuplicates = options?.ignoreDuplicates ?? false;
         return builder;
       },
     };

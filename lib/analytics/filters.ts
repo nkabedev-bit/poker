@@ -1,0 +1,147 @@
+import { ludoplateLabel, pokerPredictionLabel, type WheelPrize } from "@/lib/battle-pass/public";
+
+export const reportTimeZone = "Europe/Moscow";
+const calendarFormat = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: reportTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
+});
+const dayMs = 86_400_000;
+
+export const taskLabels = {
+  "knockouts-3": "3 нокаута",
+  "knockouts-6": "6 нокаутов",
+  "knockouts-9": "9 нокаутов",
+  "visits-2": "2 турнира",
+  "visits-4": "4 турнира",
+  "top-20": "Топ-20",
+  "top-10": "Топ-10",
+  "top-3": "Топ-3",
+  early: "Ранний приход",
+} as const;
+export type TaskId = keyof typeof taskLabels;
+
+export const prizeLabels = {
+  pass: "Проходка", discount: "Скидка 50%", socks: "Клубные носки", deck: "Колода карт",
+  shirt: "Клубная футболка", hoodie: "Именная толстовка", track: "Выбор трека",
+  plate: ludoplateLabel, repeat: "Повторный спин", joke: pokerPredictionLabel,
+} satisfies Record<WheelPrize, string>;
+
+export type ReportTab = "pass" | "wheel";
+export type ProgressStatus = "done" | "partial" | "none";
+export const progressLabels: Record<ProgressStatus, string> = {
+  done: "Выполнено", partial: "В процессе", none: "Без прогресса",
+};
+export type Filters = {
+  tab: ReportTab;
+  from: string;
+  to: string;
+  month: string;
+  q: string;
+  player: string;
+  item: string;
+  game: string;
+  week: string;
+  progress: ProgressStatus | "";
+  page: number;
+  detailPage: number;
+};
+export type ReportPeriod = Pick<Filters, "from" | "to">;
+type Query = Record<string, string | string[] | undefined>;
+
+export function reportDay(value: Date | string) {
+  return calendarFormat.format(typeof value === "string" ? new Date(value) : value);
+}
+
+export function shiftDay(day: string, days: number) {
+  return new Date(Date.parse(day) + days * dayMs).toISOString().slice(0, 10);
+}
+
+function isDay(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value))
+    && new Date(value).toISOString().slice(0, 10) === value;
+}
+
+export function readExportPeriod(query: URLSearchParams): ReportPeriod | null {
+  const from = query.get("from") ?? "";
+  const to = query.get("to") ?? "";
+  return isDay(from) && isDay(to) && from <= to ? { from, to } : null;
+}
+
+export function exportHref({ from, to }: ReportPeriod) {
+  return `/analytics/export?${new URLSearchParams({ from, to })}`;
+}
+
+export function readFilters(query: Query, today: string): Filters {
+  const get = (key: string) => typeof query[key] === "string" ? query[key] : "";
+  const tab = get("tab") === "wheel" ? "wheel" : "pass";
+  const start = get("from");
+  const end = get("to");
+  const days = [
+    isDay(start) ? start : shiftDay(today, -29),
+    isDay(end) ? end : today,
+  ].sort();
+  const requestedMonth = get("month");
+  const requestedItem = get("item");
+  const item = Object.hasOwn(tab === "pass" ? taskLabels : prizeLabels, requestedItem) ? requestedItem : "";
+  const game = get("game");
+  const week = get("week");
+  const progress = get("progress");
+  const page = Number(get("page"));
+  const detailPage = Number(get("detailPage"));
+
+  return {
+    tab,
+    from: days[0],
+    to: days[1],
+    month: /^\d{4}-\d{2}$/.test(requestedMonth) && isDay(`${requestedMonth}-01`)
+      ? requestedMonth : today.slice(0, 7),
+    q: get("q").trim().slice(0, 120),
+    player: /^[a-f\d-]{36}$/i.test(get("player")) ? get("player").toLowerCase() : "",
+    item,
+    game: tab === "pass" && game && Number.isFinite(Date.parse(game)) ? new Date(game).toISOString() : "",
+    week: tab === "pass" && item && week && Number.isFinite(Date.parse(week)) ? new Date(week).toISOString() : "",
+    progress: tab === "pass" && item && Object.hasOwn(progressLabels, progress) ? progress as ProgressStatus : "",
+    page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+    detailPage: Number.isSafeInteger(detailPage) && detailPage > 0 ? detailPage : 1,
+  };
+}
+
+export function reportHref(filters: Filters, change: Partial<Filters> = {}) {
+  const scopeChanged = (change.tab !== undefined && change.tab !== filters.tab)
+    || (change.item !== undefined && change.item !== filters.item)
+    || change.from !== undefined || change.to !== undefined;
+  const detailScope = scopeChanged ? { week: "", progress: "" } as const : {};
+  const updated = { ...filters, ...detailScope, page: 1, detailPage: 1, ...change };
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(updated)) {
+    if (value && !((key === "page" || key === "detailPage") && value === 1)) params.set(key, String(value));
+  }
+  return `/analytics?${params}`;
+}
+
+export function reportBounds({ from, to }: ReportPeriod) {
+  return {
+    from: `${from}T00:00:00+03:00`,
+    to: `${shiftDay(to, 1)}T00:00:00+03:00`,
+  };
+}
+
+/** Daily bars for short periods, then larger intervals to keep long reports legible. */
+export function timeline<T>(rows: readonly T[], filters: Pick<Filters, "from" | "to">, dateOf: (row: T) => string) {
+  const from = Date.parse(filters.from);
+  const count = Math.round((Date.parse(filters.to) - from) / dayMs) + 1;
+  const daysPerBar = count <= 31 ? 1 : Math.ceil(count / 24);
+  const bars = Array.from({ length: Math.ceil(count / daysPerBar) }, (_, index) => {
+    const offset = index * daysPerBar;
+    return {
+      from: shiftDay(filters.from, offset),
+      to: shiftDay(filters.from, Math.min(count - 1, offset + daysPerBar - 1)),
+      count: 0,
+    };
+  });
+  for (const row of rows) {
+    const day = Date.parse(reportDay(dateOf(row)));
+    const index = Math.floor((day - from) / dayMs / daysPerBar);
+    if (bars[index]) bars[index].count++;
+  }
+  return bars;
+}

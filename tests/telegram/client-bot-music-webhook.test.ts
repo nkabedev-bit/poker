@@ -46,6 +46,7 @@ it("handles /music and its audio reply before the general welcome handler", asyn
   });
   const upload = vi.fn(async () => ({ error: null }));
   Object.defineProperty(db.client, "storage", { value: { from: () => ({ upload }) } });
+  Object.defineProperty(db.client, "rpc", { value: vi.fn().mockResolvedValue({ data: false, error: null }) });
   mocks.createClient.mockReturnValue(db.client);
   vi.stubGlobal("fetch", vi.fn(async () => new Response(Uint8Array.from([73, 68, 51, ...Array(17).fill(0)]))));
 

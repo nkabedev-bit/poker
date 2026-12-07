@@ -21,11 +21,12 @@ import {
   isCancellationClosed,
   isEventTicketType,
   isEventEntryWaived,
+  isFreePassChoice,
   isReservableTicket,
   waitlistOfferIsLive,
 } from "@/lib/events/types";
 import { buildDuoInviteLinks } from "@/lib/events/duo-invite-links";
-import { countFreePasses, loadPassHolds } from "@/lib/free-entries/holds";
+import { countFreePasses, loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
 import { switchSignupPass } from "@/lib/free-entries/switch-pass";
 import {
   buildSignupBanMessage,
@@ -85,7 +86,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // What the player chose to pay with. Nothing is spent here — a pass is only used when
   // they turn up and are seated — but the sign-up holds it, so the same pass cannot be
   // written down for another game in the meantime.
-  const requestedPass = body.usePass === "regular" ? "regular" : "none";
+  const requestedPass = isFreePassChoice(body.usePass) ? body.usePass : "none";
 
   const id = (await params).id;
   const event = await getEvent(auth.supabase, id);
@@ -277,32 +278,44 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // down as paid: the player chose the pass and has to hear that it does not count here.
     if (event.freePassExcluded) {
       return NextResponse.json(
-        { error: "pass_excluded", message: buildFreePassExcludedMessage(event.buyIn) },
+        { error: "pass_excluded", message: usePass === "discount"
+          ? "Скидка 50% на этот турнир не действует."
+          : buildFreePassExcludedMessage(event.buyIn) },
         { status: 409 },
       );
     }
 
-    const passes = countFreePasses(
-      auth.user,
-      await loadPassHolds(auth.supabase, auth.user),
-      event.id,
-    );
-
-    if (passes.regular <= 0) {
-      const promised = passes.heldFor[0];
-
-      return NextResponse.json(
-        promised
-          ? {
-              error: "pass_held",
-              message: `Проходка уже закреплена за записью на «${promised.title}» (${formatEventDayLabel(promised.startsAt)}). Отмените ту запись или запишитесь без проходки.`,
-            }
-          : {
-              error: "no_pass",
-              message: "Проходок не осталось. Запишитесь без проходки.",
-            },
-        { status: 409 },
+    if (usePass === "discount") {
+      const { discounts, discountHeldFor } = await loadEntryDiscounts(auth.supabase, auth.user, new Date(), event.id);
+      if (discounts <= 0) {
+        const held = discountHeldFor[0];
+        return NextResponse.json(held
+          ? { error: "pass_held", message: `Скидка уже закреплена за записью на «${held.title}».` }
+          : { error: "no_pass", message: "Доступных скидок на вход нет." }, { status: 409 });
+      }
+    } else {
+      const passes = countFreePasses(
+        auth.user,
+        await loadPassHolds(auth.supabase, auth.user),
+        event.id,
       );
+
+      if (passes.regular <= 0) {
+        const promised = passes.heldFor[0];
+
+        return NextResponse.json(
+          promised
+            ? {
+                error: "pass_held",
+                message: `Проходка уже закреплена за записью на «${promised.title}» (${formatEventDayLabel(promised.startsAt)}). Отмените ту запись или запишитесь без проходки.`,
+              }
+            : {
+                error: "no_pass",
+                message: "Проходок не осталось. Запишитесь без проходки.",
+              },
+          { status: 409 },
+        );
+      }
     }
   }
 
@@ -370,7 +383,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       {
         error: "pass_held",
         message:
-          "Проходка уже закреплена за другой вашей записью. Отмените ту запись или запишитесь без проходки.",
+          usePass === "discount" ? "Скидка уже закреплена за другой вашей записью."
+            : "Проходка уже закреплена за другой вашей записью. Отмените ту запись или запишитесь без проходки.",
       },
       { status: 409 },
     );
@@ -420,7 +434,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (auth.error) return auth.error;
 
   const body = await request.json().catch(() => ({}));
-  if (body.usePass !== "regular" && body.usePass !== "none") {
+  if (!isFreePassChoice(body.usePass)) {
     return NextResponse.json(
       { error: "invalid_pass", message: "Выберите: по проходке или обычный билет." },
       { status: 400 },

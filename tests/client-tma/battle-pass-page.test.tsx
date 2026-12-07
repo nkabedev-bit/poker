@@ -1,8 +1,9 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dealerPredictions } from "@/app/client/lucky-wheel/predictions";
 
 const router = vi.hoisted(() => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }));
 const nav = vi.hoisted(() => ({ pathname: "/client" }));
@@ -15,10 +16,23 @@ vi.mock("next/script", () => ({ default: () => null }));
 
 const { default: ClientLayout } = await import("@/app/client/layout");
 const { default: ClientBattlePassPage } = await import("@/app/client/battle-pass/page");
+const { default: ClientLuckyWheelPage } = await import("@/app/client/lucky-wheel/page");
+const { ReviewRequest } = await import("@/app/client/lucky-wheel/review-request");
+const { WheelLaunchIntro } = await import("@/app/client/_components/wheel-launch-intro");
+
+const state = {
+  active: true,
+  week: "2026-12-07T09:00:00Z",
+  completed: ["visits-2", "top-20", "early"],
+  rewards: [3],
+  spins: 1,
+  lastPrize: null,
+};
 
 describe("client mini-app: Боевой пропуск", () => {
   beforeEach(() => {
     nav.pathname = "/client";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => state }));
     (window as unknown as { Telegram?: unknown }).Telegram = {
       WebApp: {
         initData: "mock-init",
@@ -32,6 +46,7 @@ describe("client mini-app: Боевой пропуск", () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     delete (window as unknown as { Telegram?: unknown }).Telegram;
   });
 
@@ -44,16 +59,103 @@ describe("client mini-app: Боевой пропуск", () => {
       "Главная",
       "Турниры",
       "Боевой пропуск",
+      "Колесо удачи",
       "Профиль",
     ]);
     expect(tabs[2].getAttribute("href")).toBe("/client/battle-pass");
   });
 
-  // The prizes are still being decided, so the screen is an announcement and nothing more.
-  it("shows the title with «Скоро» under it", () => {
+  it("shows the server's progress and links an earned spin to the wheel", async () => {
     render(<ClientBattlePassPage />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Боевой пропуск" })).toBeTruthy();
-    expect(screen.getByText("Скоро")).toBeTruthy();
+    expect(await screen.findByText("Получено")).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("3");
+    expect(screen.getByText("В рейтинг Series")).toBeTruthy();
+    expect(screen.getByText("2 проходки")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Колесо удачи" }).getAttribute("href")).toBe("/client/lucky-wheel");
+    fireEvent.click(screen.getByRole("button", { name: /3 нокаута/ }));
+    expect(screen.getByText("Сделайте 3 нокаута за неделю.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /зачесть/i })).toBeNull();
+  });
+
+  it("keeps the wheel closed up to its launch", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...state, active: false, spins: 0 }));
+    render(<ClientLuckyWheelPage />);
+    expect(await screen.findByText("Открытие 7 декабря в 12:00 МСК")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Крутить рулетку" })).toBeNull();
+  });
+
+  it("renders a server draw and keeps inventory off the wheel", async () => {
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+    vi.mocked(fetch).mockImplementation(async (url, options) => {
+      if (url === "/api/client-tma/battle-pass/review") return Response.json({ status: null });
+      if (options?.method === "POST") return Response.json({ prize: "pass", spins: 0 });
+      return Response.json(state);
+    });
+
+    render(<ClientLuckyWheelPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Крутить рулетку" }));
+
+    expect(await screen.findByText("Проходка уже в профиле.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Спины закончились" })).toHaveProperty("disabled", true);
+    expect(fetch).toHaveBeenCalledWith("/api/client-tma/battle-pass", expect.objectContaining({ method: "POST" }));
+    expect(screen.queryByText(/в месяц|лимит/)).toBeNull();
+  });
+
+  it("submits a review screenshot and shows the pending decision", async () => {
+    let status: "pending" | null = null;
+    vi.mocked(fetch).mockImplementation(async (_url, options) => {
+      if (options?.method === "POST") status = "pending";
+      return Response.json({ status });
+    });
+    render(<ReviewRequest />);
+    const form = screen.getByText("1 спин за отзыв в 2ГИС").closest("details")!;
+    form.open = true;
+    expect(screen.getByRole("link", { name: "Открыть карточку клуба в 2ГИС" }).getAttribute("href"))
+      .toBe("https://go.2gis.com/rnFrI");
+    const screenshot = new File(["example"], "review.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText(/прикрепите скриншот/i), { target: { files: [screenshot] } });
+    fireEvent.submit(screen.getByRole("button", { name: "Отправить на проверку" }).closest("form")!);
+
+    expect(await screen.findByText("Заявка на проверке.")).toBeTruthy();
+    const upload = vi.mocked(fetch).mock.calls.find(([, options]) => options?.method === "POST");
+    expect((upload?.[1]?.body as FormData).get("screenshot")).toEqual(screenshot);
+  });
+
+  it("chooses a dealer prediction from the full list when that sector wins", async () => {
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+    vi.mocked(fetch).mockImplementation(async (url, options) => {
+      if (url === "/api/client-tma/battle-pass/review") return Response.json({ status: null });
+      if (options?.method === "POST") return Response.json({ prize: "joke", spins: 0 });
+      return Response.json(state);
+    });
+
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.999);
+    try {
+      render(<ClientLuckyWheelPage />);
+      fireEvent.click(await screen.findByRole("button", { name: "Крутить рулетку" }));
+
+      const prediction = await screen.findByText(dealerPredictions[99]);
+      expect(within(prediction.parentElement!).getByText("Покерное предсказание")).toBeTruthy();
+    } finally {
+      random.mockRestore();
+    }
+  });
+
+  it("opens the centered intro for eligible players and acknowledges it", async () => {
+    vi.mocked(fetch).mockImplementation(async (_url, options) =>
+      options?.method === "POST" ? new Response(null, { status: 204 }) : Response.json({ show: true }),
+    );
+    const { container } = render(<WheelLaunchIntro initData="mock-init" />);
+    const dialog = container.querySelector("dialog")!;
+    // jsdom does not implement the modal dialog top layer.
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; };
+    const intro = await screen.findByRole("dialog", { name: "Колесо удачи уже в приложении!" });
+    expect(intro).toHaveProperty("open", true);
+    fireEvent.click(within(intro).getByRole("button", { name: "Понятно" }));
+    await waitFor(() => expect(intro).toHaveProperty("open", false));
+    expect(fetch).toHaveBeenLastCalledWith("/api/client-tma/battle-pass/intro", expect.objectContaining({ method: "POST" }));
   });
 });

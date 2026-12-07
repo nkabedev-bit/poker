@@ -743,7 +743,7 @@ export default function TMACardsPage() {
               </div>
             ) : null}
             <ChargeRow
-              label={session.entryWaived ? "Вход (акция)" : session.firstGame ? "Вход (первая игра)" : session.freePass ? "Вход (проходка)" : "Вход"}
+              label={session.entryWaived ? "Вход (акция)" : session.firstGame ? "Вход (первая игра)" : session.freePass ? "Вход (проходка)" : session.entryDiscount === 50 ? "Вход (скидка 50%)" : "Вход"}
               line={session.charge.ticket}
             />
             <ChargeRow label="Ре-энтри" line={session.charge.reentries} />

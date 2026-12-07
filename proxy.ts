@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnv, hasPublicEnv } from "@/lib/env";
 
 export async function proxy(request: NextRequest) {
-  if (!request.nextUrl.pathname.startsWith("/admin")) {
+  const analytics = request.nextUrl.pathname === "/analytics";
+  if (!analytics && !request.nextUrl.pathname.startsWith("/admin")) {
     return NextResponse.next({ request });
   }
 
@@ -36,6 +37,10 @@ export async function proxy(request: NextRequest) {
   if (!data.user) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    if (analytics) {
+      url.search = "";
+      url.searchParams.set("next", "analytics");
+    }
     return NextResponse.redirect(url);
   }
 
@@ -43,5 +48,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: ["/admin/:path*", "/analytics"],
 };

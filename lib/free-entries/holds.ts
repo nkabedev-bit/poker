@@ -26,13 +26,14 @@ export async function loadPassHolds(
   supabase: SupabaseClient,
   account: { id: string; gender?: unknown },
   now: Date = new Date(),
+  type: "regular" | "discount" = "regular",
 ): Promise<PassHold[]> {
   const { data, error } = await supabase
     .from("event_signups")
-    .select("use_pass, tournament_events(id, title, starts_at, late_entry_until, buy_in, free_entry_for_women)")
+    .select("use_pass, tournament_events(id, title, starts_at, late_entry_until, buy_in, free_entry_for_women, free_pass_excluded)")
     .eq("user_id", account.id)
     .in("status", PASS_HOLDING_STATUSES)
-    .eq("use_pass", "regular");
+    .eq("use_pass", type);
 
   if (error) throw error;
 
@@ -47,6 +48,7 @@ export async function loadPassHolds(
       if (!eventRow) return [];
 
       const event = mapEventRow(eventRow);
+      if (type === "discount" && event.freePassExcluded) return [];
       if (isEventEntryWaived(event, account.gender) || !isEventOpenForSeating(event, now)) return [];
 
       const hold: PassHold = {
@@ -57,6 +59,20 @@ export async function loadPassHolds(
       return [hold];
     })
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+}
+
+export async function loadEntryDiscounts(
+  supabase: SupabaseClient,
+  account: { id: string; gender?: unknown; entry_discounts?: number | null },
+  now: Date,
+  exceptEventId?: string,
+) {
+  const total = Number(account.entry_discounts ?? 0);
+  if (total <= 0) return { discounts: 0, discountHeldFor: [] as PassHold[] };
+
+  const holds = await loadPassHolds(supabase, account, now, "discount");
+  const discountHeldFor = holds.filter((hold) => hold.eventId !== exceptEventId);
+  return { discounts: Math.max(0, total - discountHeldFor.length), discountHeldFor };
 }
 
 /**
