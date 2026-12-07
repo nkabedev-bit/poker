@@ -16,7 +16,7 @@ describe("Moscow final invitations", () => {
     expect(parseQualifierAnswer("moscow-final:0:yes")).toBeNull();
   });
 
-  it.each([0, 1250])("charges the reserved entrance price (%s) at seating", (entryPriceOverride) => {
+  it.each([0, 1000, 1250])("charges the reserved entrance price (%s) at seating", (entryPriceOverride) => {
     const charge = buildPlayerCharge({
       addons: 1, entryPriceOverride, freePass: "regular", rebuys: 0, statusGames: 0,
     }, getFinancePrices({ buyIn: 1000, addonPrice: 300 }));

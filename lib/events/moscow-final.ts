@@ -2,6 +2,10 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getClientBot } from "@/lib/client-bot/broadcast";
+import { STATUS_PRICE, statusCovers } from "@/lib/finance/status-prices";
+import { getPersistedPlayerLabel, readStoredPlayerLabels } from "@/lib/player-labels";
+import { countPlayerGames } from "@/lib/players/games-played";
+import { resolvePlayerTier } from "@/lib/players/tier";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
 import { computeSeasonStandings, listSeasons, readSeasonSnapshot } from "@/lib/seasons/store";
 import { readAllPages } from "@/lib/supabase/read-all-pages";
@@ -54,10 +58,11 @@ async function seedFromResults(supabase: SupabaseClient) {
     candidate.id === SEASON_ID && candidate.parallel && candidate.title === "Чемпионат России");
   if (!season) throw new Error("Чемпионат России: parallel season not found");
 
-  const [standings, accounts] = await Promise.all([
+  const [standings, accounts, labels] = await Promise.all([
     season.status === "open" ? computeSeasonStandings(supabase, season) : readSeasonSnapshot(supabase, season.id),
     readAllPages<Account>((from, to) => supabase.from("client_bot_users")
       .select("id,telegram_id,chat_id,nickname_key").order("id").range(from, to)),
+    readStoredPlayerLabels(supabase),
   ]);
   if (standings.length === 0) throw new Error("Чемпионат России: empty standings");
   const byTelegram = new Map(accounts.filter((a) => a.telegram_id != null).map((a) => [Number(a.telegram_id), a]));
@@ -76,8 +81,20 @@ async function seedFromResults(supabase: SupabaseClient) {
       user_id: owner?.id ?? null,
       telegram_id: owner?.telegram_id ?? null,
       chat_id: owner?.chat_id ?? null,
+      status_entry_cap: null as number | null,
     };
   });
+
+  // Snapshot the normal entry discount for every candidate, including the reserve.
+  for (let offset = 0; offset < ranking.length; offset += 20) {
+    await Promise.all(ranking.slice(offset, offset + 20).map(async (player) => {
+      const games = await countPlayerGames(supabase, {
+        nickname: player.player_name, telegramId: player.telegram_id,
+      });
+      const tier = resolvePlayerTier({ games, label: getPersistedPlayerLabel(labels, player.player_name) });
+      if (statusCovers(tier, "entry")) player.status_entry_cap = STATUS_PRICE;
+    }));
+  }
 
   const { error } = await supabase.rpc("seed_qualifier_invites", { p_event: MOSCOW_QUALIFIER_FINAL, p_rankings: ranking });
   if (error) throw error;
