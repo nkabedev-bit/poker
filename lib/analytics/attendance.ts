@@ -1,17 +1,10 @@
-import { reportDay, type Filters } from "./filters";
+import { attendanceSegmentLabels, reportDay, type AttendanceSegment, type Filters } from "./filters";
 import { matchesPlayer, type Player } from "./report";
+
+export { attendanceSegmentLabels, type AttendanceSegment };
 
 const dayMs = 86_400_000;
 const weekdayLabels = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"] as const;
-
-export const attendanceSegmentLabels = {
-  first: "Первая игра (новички)",
-  returning: "2–5 игр",
-  regular: "Регуляры (6+ игр)",
-  guest: "Без аккаунта",
-} as const;
-
-export type AttendanceSegment = keyof typeof attendanceSegmentLabels;
 
 export type AttendanceEntry = Player & {
   game_start: string;

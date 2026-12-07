@@ -1,7 +1,4 @@
 import { ludoplateLabel, pokerPredictionLabel, type WheelPrize } from "@/lib/battle-pass/public";
-import { attendanceSegmentLabels } from "./attendance";
-import { revenueCategoryLabels } from "./revenue";
-import { signupStatusLabels } from "./signups";
 
 export const reportTimeZone = "Europe/Moscow";
 const calendarFormat = new Intl.DateTimeFormat("sv-SE", {
@@ -27,6 +24,33 @@ export const prizeLabels = {
   shirt: "Клубная футболка", hoodie: "Именная толстовка", track: "Выбор трека",
   plate: ludoplateLabel, repeat: "Повторный спин", joke: pokerPredictionLabel,
 } satisfies Record<WheelPrize, string>;
+
+export const attendanceSegmentLabels = {
+  first: "Первая игра (новички)",
+  returning: "2–5 игр",
+  regular: "Регуляры (6+ игр)",
+  guest: "Без аккаунта",
+} as const;
+export type AttendanceSegment = keyof typeof attendanceSegmentLabels;
+
+export const revenueCategoryLabels = {
+  transfer: "Перевод",
+  card: "Карта",
+  cash: "Наличные",
+  unpaid: "Не оплачено / долг",
+  free: "Бесплатный вход",
+} as const;
+export type RevenueCategory = keyof typeof revenueCategoryLabels;
+
+export const signupStatusLabels = {
+  seated: "Пришёл (посажен)",
+  no_show: "Неявка (no-show)",
+  cancelled: "Отмена",
+  waitlist: "Лист ожидания",
+  signed_up: "Записан",
+  reserved: "Резерв",
+} as const;
+export type SignupStatus = keyof typeof signupStatusLabels;
 
 export const reportTabs = ["pass", "wheel", "attendance", "revenue", "signups"] as const;
 export type ReportTab = (typeof reportTabs)[number];

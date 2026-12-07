@@ -1,16 +1,7 @@
-import type { Filters } from "./filters";
+import { signupStatusLabels, type Filters, type SignupStatus } from "./filters";
 import { matchesPlayer, type Player } from "./report";
 
-export const signupStatusLabels = {
-  seated: "Пришёл (посажен)",
-  no_show: "Неявка (no-show)",
-  cancelled: "Отмена",
-  waitlist: "Лист ожидания",
-  signed_up: "Записан",
-  reserved: "Резерв",
-} as const;
-
-export type SignupStatus = keyof typeof signupStatusLabels;
+export { signupStatusLabels, type SignupStatus };
 
 export const LATE_CANCELLATION_HOURS = 3;
 

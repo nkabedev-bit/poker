@@ -1,17 +1,9 @@
-import { reportDay, shiftDay, type Filters } from "./filters";
+import { reportDay, revenueCategoryLabels, shiftDay, type Filters, type RevenueCategory } from "./filters";
 import { matchesPlayer, type Player } from "./report";
 
+export { revenueCategoryLabels, type RevenueCategory };
+
 const dayMs = 86_400_000;
-
-export const revenueCategoryLabels = {
-  transfer: "Перевод",
-  card: "Карта",
-  cash: "Наличные",
-  unpaid: "Не оплачено / долг",
-  free: "Бесплатный вход",
-} as const;
-
-export type RevenueCategory = keyof typeof revenueCategoryLabels;
 
 export type RevenueEntry = Player & {
   id: string;
