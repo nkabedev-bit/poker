@@ -7,7 +7,6 @@ import {
   getCurrentAndNextLevel,
   getEffectiveTimerState,
   getLevelDuration,
-  isReentryAvailable,
 } from "@/lib/timer/calculate";
 import {
   getBlindAlertCue,
@@ -23,8 +22,7 @@ import {
   type PlayerTier,
 } from "@/lib/players/tier";
 import { getProgressiveHeadPoints, isSideBountyPoints } from "@/lib/pts-rating";
-import { readAddonChips } from "@/lib/timer/addons";
-import type { BlindAlertSound, PublicTournamentState, TournamentFormat, TournamentPlayer } from "@/lib/timer/types";
+import type { BlindAlertSound, PublicTournamentState, TournamentPlayer } from "@/lib/timer/types";
 import { getBreakChipRemovalNotice } from "@/lib/timer/break-chip-removal";
 import { getPublicChipBankTotal } from "@/lib/timer/chip-bank";
 import { buildChipCountBoard, findNextPlayLevel } from "@/lib/timer/chip-count";
@@ -83,33 +81,6 @@ type GeneratedBlindAlertSound = Exclude<BlindAlertSound, "custom" | "off">;
 const CURSOR_IDLE_HIDE_MS = 2500;
 const PUBLIC_PLAYERS_LIMIT = 28;
 const PUBLIC_TABLE_ROTATION_MS = 20_000;
-// Re-entry info disappears once re-entry closes, and never shows past this
-// playing level (breaks excluded) as a safety net if no cutoff is configured.
-const REENTRY_INFO_MAX_ROUND = 10;
-const REENTRY_INFO_QR_SRC = "/reentry-qr.png";
-const REENTRY_INFO_SINGLE_ROW = { label: "Повторный вход", note: "до 10 ур.", price: "1 250 ₽" };
-const REENTRY_INFO_DOUBLE_ROW = { label: "Вход ×2 стек", note: "6–10 ур.", price: "2 000 ₽" };
-
-export function getReentryInfoRows(
-  { addonChips, addonEnabled, tournamentFormat }: {
-    addonChips: number;
-    addonEnabled: boolean;
-    tournamentFormat?: TournamentFormat;
-  },
-): Array<{ label: string; note: string; price: string }> {
-  const rows = [REENTRY_INFO_SINGLE_ROW];
-  if (tournamentFormat !== "phoenix" && tournamentFormat !== "deepstack") {
-    rows.push(REENTRY_INFO_DOUBLE_ROW);
-  }
-  if (addonEnabled && readAddonChips(addonChips)) {
-    rows.push({
-      label: `Аддон ${addonChips.toLocaleString("ru-RU")} фишек`,
-      note: "пауза 9–10 ур.",
-      price: "1 250 ₽",
-    });
-  }
-  return rows;
-}
 const MIN_PUBLIC_PLAYER_NAME_FONT_SIZE = 7;
 const MIN_PUBLIC_PLAYER_NAME_SCALE = 0.48;
 const PUBLIC_PLAYER_NAME_FIT_SAFETY = 0.985;
@@ -797,12 +768,6 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
       ),
     });
   }, [currentLevelIndex, state.blindLevels, state.extras]);
-  const showReentryInfo = useMemo(
-    () =>
-      isReentryAvailable(state.timerState, state.blindLevels, now) &&
-      roundNumber <= REENTRY_INFO_MAX_ROUND,
-    [state.timerState, state.blindLevels, now, roundNumber],
-  );
   const secondsToBreak = useMemo(() => {
     if (!current || current.isBreak) return null;
 
@@ -1106,35 +1071,6 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
                 />
               ))}
             </div>
-            {showReentryInfo ? (
-              <div className="public-reentry-info">
-                <div className="public-reentry-info__title">Повторное участие</div>
-                <div className="public-reentry-info__rows">
-                  {getReentryInfoRows(state.extras.settings).map((row) => (
-                    <div className="public-reentry-info__row" key={row.label}>
-                      <span className="public-reentry-info__label">
-                        {row.label}{" "}
-                        <span className="public-reentry-info__note">({row.note})</span>
-                      </span>
-                      <strong className="public-reentry-info__price">{row.price}</strong>
-                    </div>
-                  ))}
-                </div>
-                <div className="public-reentry-info__pay">
-                  <div className="public-reentry-info__requisites">
-                    <span className="public-reentry-info__requisites-title">Реквизиты</span>
-                    <span className="public-reentry-info__phone">+7 911 665-17-48</span>
-                    <span className="public-reentry-info__bank">Сбер · Марк Вячеславович В.</span>
-                  </div>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    alt="QR-код для оплаты"
-                    className="public-reentry-info__qr"
-                    src={REENTRY_INFO_QR_SRC}
-                  />
-                </div>
-              </div>
-            ) : null}
           </aside>
         </div>
       )}

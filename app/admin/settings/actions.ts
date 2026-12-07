@@ -10,12 +10,15 @@ import { parseLogoDataUrl, prepareLogoImage, type LogoUploadPayload } from "@/li
 import { hasPublicEnv } from "@/lib/env";
 import { findPresetPtsTemplates } from "@/lib/pts-rating";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadTournamentExtras } from "@/lib/tournament-extras";
 import { MAX_ADDON_CHIPS } from "@/lib/timer/addons";
 import { templateLevelsWithAntes } from "@/lib/timer/ante";
 import { blindAlertSounds } from "@/lib/timer/blind-alert";
 import { isTournamentUnderway } from "@/lib/timer/calculate";
+import { validateUnderwayShotoutChange } from "@/lib/timer/shotout";
+import { tryStartShotoutFinal } from "@/lib/tma/shotout";
 import type { TimerStatus, TournamentExtras, TournamentPresetName } from "@/lib/timer/types";
 import { extname } from "path";
 
@@ -85,14 +88,6 @@ function readShotoutSettings(settings: z.output<typeof settingsSchema>, extras: 
       levels: templateLevelsWithAntes(template),
     },
   };
-}
-
-function changesShotoutSetup(settings: z.output<typeof settingsSchema>, extras: TournamentExtras) {
-  const saved = extras.settings;
-  if (settings.tournamentFormat !== "shotout" && saved.tournamentFormat !== "shotout") return false;
-
-  return settings.tournamentFormat !== saved.tournamentFormat || settings.tablesCount !== saved.tablesCount ||
-    settings.shotoutFinalStack !== saved.shotoutFinal?.stack || settings.shotoutFinalTemplate !== saved.shotoutFinal?.templateId;
 }
 
 type SoundUpload = {
@@ -210,8 +205,9 @@ export async function updateTournamentSettings(formData: FormData) {
 
   if (!hasPublicEnv()) {
     const { extras: existingExtras, timerState } = await loadDemoPublicState();
-    if (changesShotoutSetup(parsed.data, existingExtras) && isTournamentUnderway(timerState.status)) {
-      redirect("/admin/settings?error=shotout_running");
+    if (isTournamentUnderway(timerState.status)) {
+      const shotoutError = validateUnderwayShotoutChange(parsed.data, existingExtras);
+      if (shotoutError) redirect(`/admin/settings?error=${shotoutError}`);
     }
     const shotoutSettings = readShotoutSettings(parsed.data, existingExtras);
     let logoUrl = parsed.data.logoUrl || null;
@@ -295,10 +291,11 @@ export async function updateTournamentSettings(formData: FormData) {
   }
 
   const existingExtras = await loadTournamentExtras(tournament.id, supabase);
-  if (changesShotoutSetup(parsed.data, existingExtras)) {
+  const shotoutError = validateUnderwayShotoutChange(parsed.data, existingExtras);
+  if (shotoutError) {
     const { data: timer, error } = await supabase.from("timer_state").select("status").eq("tournament_id", tournament.id).single();
     if (error) throw error;
-    if (isTournamentUnderway(timer.status as TimerStatus)) redirect("/admin/settings?error=shotout_running");
+    if (isTournamentUnderway(timer.status as TimerStatus)) redirect(`/admin/settings?error=${shotoutError}`);
   }
   const shotoutSettings = readShotoutSettings(parsed.data, existingExtras);
 
@@ -391,6 +388,14 @@ export async function updateTournamentSettings(formData: FormData) {
     p_pts: readPresetBounty(formData, existingExtras, parsed.data.tournamentPreset, parsed.data.bountyMode).pts ?? {},
   });
   if (settingsError) throw settingsError;
+
+  if (
+    parsed.data.tournamentFormat === "shotout" &&
+    !existingExtras.shotoutFinalStartedAt &&
+    parsed.data.tablesCount < existingExtras.settings.tablesCount
+  ) {
+    await tryStartShotoutFinal(createSupabaseAdminClient(), { tournamentId: tournament.id });
+  }
 
   await broadcastPublicState(tournament.public_token as string);
   revalidatePath("/admin/settings");

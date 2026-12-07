@@ -25,7 +25,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <p role="alert" className="poker-panel">Выберите шаблон финала, который начинается с игрового уровня.</p>
       )}
       {error === "shotout_running" && (
-        <p role="alert" className="poker-panel">Формат Shotout, число столов, блайнды и стек финала задаются до старта турнира.</p>
+        <p role="alert" className="poker-panel">Формат Shotout, блайнды и стек финала задаются до старта турнира. Число столов можно уменьшить только на отборочном этапе.</p>
+      )}
+      {error === "shotout_tables_occupied" && (
+        <p role="alert" className="poker-panel">Нельзя уменьшить число столов: за убираемым столом уже есть игроки.</p>
       )}
       <SettingsForm
         action={updateTournamentSettings}

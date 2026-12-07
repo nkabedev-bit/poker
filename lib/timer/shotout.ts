@@ -1,6 +1,6 @@
 import { getItpParticipants } from "@/lib/itp";
 import { isTournamentUnderway } from "@/lib/timer/calculate";
-import type { PublicTournamentState, TournamentPlayer } from "@/lib/timer/types";
+import type { PublicTournamentState, TournamentExtras, TournamentFormat, TournamentPlayer } from "@/lib/timer/types";
 
 const INCLUDED_PLAYERS = 40;
 const POINTS_PER_EXTRA_PLAYER = 100;
@@ -61,4 +61,51 @@ export function isShotoutFinalAnnouncementVisible(state: PublicTournamentState, 
 
   const elapsed = now.getTime() - Date.parse(startedAt);
   return elapsed >= 0 && elapsed < 15_000;
+}
+
+/** Highest table number with any player (active or eliminated) in the Shotout roster. */
+export function getShotoutUsedTablesCount(players: readonly Pick<TournamentPlayer, "shotoutTable" | "table">[]) {
+  let maxTable = 0;
+  for (const player of players) {
+    const table = Number(player.shotoutTable ?? player.table ?? 0);
+    if (Number.isInteger(table) && table > maxTable) maxTable = table;
+  }
+  return maxTable;
+}
+
+/**
+ * Validates Shotout setup changes while a tournament is underway.
+ * During the qualifying stage (before the final starts), tablesCount may be
+ * reduced down to the highest actually used table so an empty table does not
+ * block transitioning to the final.
+ */
+export function validateUnderwayShotoutChange(
+  next: {
+    shotoutFinalStack?: number;
+    shotoutFinalTemplate?: string;
+    tablesCount: number;
+    tournamentFormat: TournamentFormat;
+  },
+  extras: Pick<TournamentExtras, "players" | "settings" | "shotoutFinalStartedAt">,
+): "shotout_running" | "shotout_tables_occupied" | null {
+  const saved = extras.settings;
+  if (next.tournamentFormat !== "shotout" && saved.tournamentFormat !== "shotout") return null;
+
+  const coreChanged =
+    next.tournamentFormat !== saved.tournamentFormat ||
+    next.shotoutFinalStack !== saved.shotoutFinal?.stack ||
+    next.shotoutFinalTemplate !== saved.shotoutFinal?.templateId;
+
+  if (coreChanged) return "shotout_running";
+  if (next.tablesCount === saved.tablesCount) return null;
+
+  if (extras.shotoutFinalStartedAt || next.tablesCount > saved.tablesCount) {
+    return "shotout_running";
+  }
+
+  if (next.tablesCount < getShotoutUsedTablesCount(extras.players)) {
+    return "shotout_tables_occupied";
+  }
+
+  return null;
 }
