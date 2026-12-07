@@ -96,6 +96,7 @@ type EventDetails = TournamentEvent & {
   cancellationClosed: boolean;
   lateEntryWindow?: LateEntryWindow | null;
   firstGame?: boolean;
+  entryPriceOverride?: number | null;
   /** The two ways to open the "1+1" invitation, while nobody has taken it up. */
   inviteLinks?: DuoInviteLinks;
   inviteToken?: string | null;
@@ -627,7 +628,7 @@ export default function ClientEventPage() {
   const firstGame = event.firstGame === true;
   const womenEntryWaived = event.womenEntryWaived === true;
   const freeEntry = firstGame || womenEntryWaived;
-  const regularPrice = freeEntry ? 0 : (event.statusBuyIn ?? event.buyIn);
+  const regularPrice = event.entryPriceOverride ?? (freeEntry ? 0 : (event.statusBuyIn ?? event.buyIn));
   const discountedPrice = Math.round(regularPrice / 2);
   const duoPrice = freeEntry && offersDuo ? 0 : event.duoBuyIn;
   const duoListPrice = freeEntry && event.duoBuyIn !== null ? Math.round(event.duoBuyIn / 2) : null;
@@ -1374,7 +1375,7 @@ export default function ClientEventPage() {
                 {cancelButton}
               </>
             ) : event.inviteOnly ? (
-              <InfoNote>{INVITE_ONLY_MESSAGE}</InfoNote>
+              <InfoNote>{event.entryPriceOverride != null ? "Подтвердите участие кнопкой «да» в боте." : INVITE_ONLY_MESSAGE}</InfoNote>
             ) : queuedTicket && event.waitlistOfferExpiresAt ? (
               // The queue reached them and the place is held for nobody else until the half
               // hour runs out. The room reads full to everyone else, so this seat is theirs

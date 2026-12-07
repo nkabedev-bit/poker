@@ -63,6 +63,9 @@ export async function switchSignupPass(
 
   // A seated player has paid at the door already; a reserved ticket or a place in line is
   // not a ticket yet. Either way there is nothing to switch.
+  if (mine?.entryPriceOverride != null) {
+    return refuse("not_regular", "Цена указана в вашем приглашении.");
+  }
   if (mine?.status !== "signed_up") {
     return refuse("not_signed_up", `Вы не записаны на «${event.title}».`);
   }

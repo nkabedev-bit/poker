@@ -40,7 +40,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // Everyone actually holding a chair. `listEventSignups` also carries the no-shows,
   // whose seat has already gone to somebody in the queue.
   const now = new Date();
-  const seated = signups.filter((signup) => takesSeat(signup.status, null, now));
+  const seated = signups.filter((signup) => takesSeat(signup.status, null, now) &&
+    (signup.status !== "reserved" || signup.entryPriceOverride == null));
 
   return NextResponse.json({
     players: buildSignupList(seated, { findAvatar, findHand, myUserId: auth.user.id }),

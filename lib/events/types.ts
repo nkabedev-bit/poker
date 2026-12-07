@@ -142,6 +142,7 @@ export type EventSignup = {
   /** When the club told this player their ticket was waiting; null until the poster is up. */
   notifiedAt: string | null;
   eventId: string;
+  entryPriceOverride?: number | null;
   id: string;
   status: EventSignupStatus;
   /** Null on a sign-up made from the web: those players have no Telegram at all. */
@@ -260,6 +261,7 @@ export function mapSignupRow(row: Record<string, unknown>): EventSignup {
     notifiedAt: optionalText(row.notified_at),
     duoPartnerUserId: optionalText(row.duo_partner_user_id),
     eventId: String(row.event_id),
+    ...(row.entry_price_override != null ? { entryPriceOverride: Number(row.entry_price_override) } : {}),
     id: String(row.id),
     status: (row.status as EventSignupStatus) ?? "signed_up",
     telegramId: optionalTelegramId(row.telegram_id),

@@ -8,6 +8,9 @@ import {
   CLIENT_BOT_WELCOME_TEXT,
 } from "@/lib/client-bot/registration";
 import { safeAnswerCallbackQuery, safeEditMessageText } from "@/lib/client-bot/callback-query";
+import {
+  dispatchMoscowInvitations, parseQualifierAnswer, qualifierPosterButton, saveQualifierAnswer,
+} from "@/lib/events/moscow-final";
 import { registerMusicCommand } from "@/lib/client-bot/music-command";
 import { registerReviewCommands } from "@/lib/client-bot/review-command";
 import { shouldRefreshAvatar } from "@/lib/client-bot/avatar-policy";
@@ -283,6 +286,33 @@ async function answerPassRefusal(ctx: Context, answer: PassRefusalAnswer) {
 // Menus from before the mini-app take-over may still be sitting in old chats. Answer
 // the callback so Telegram stops spinning, then point the player at the app.
 bot.on("callback_query", async (ctx) => {
+  const qualifier = parseQualifierAnswer(ctx.callbackQuery.data);
+  if (qualifier && ctx.from) {
+    await safeAnswerCallbackQuery(ctx);
+    const supabase = getAdminSupabase();
+    try {
+      const answer = await saveQualifierAnswer(supabase, qualifier.rank, ctx.from.id, qualifier.accept);
+      if (answer === "yes") {
+        await safeEditMessageText(ctx, "Вы записаны на финал отбора в Москву.", qualifierPosterButton());
+      } else {
+        await safeEditMessageText(ctx, answer === "no"
+          ? "Спасибо, записали ваш отказ."
+          : "Это приглашение больше не действует.");
+      }
+      after(async () => {
+        try {
+          await dispatchMoscowInvitations(supabase);
+        } catch (error) {
+          console.error("Could not dispatch the Moscow final updates", error);
+        }
+      });
+    } catch (error) {
+      console.error("Could not save an answer to the Moscow final invitation", error);
+      await ctx.reply("Не получилось записать ответ. Нажмите кнопку ещё раз чуть позже.");
+    }
+    return;
+  }
+
   const passOffer = parsePassOfferCallback(ctx.callbackQuery.data);
   if (passOffer) {
     await answerPassOffer(ctx, passOffer);

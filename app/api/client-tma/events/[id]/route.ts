@@ -105,14 +105,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       signedUp: holdsTicket(mySignup?.status),
       // The desk has sat them down — they may be out already: the seat is being played
       // in, and the screen stops offering to give it back.
-      cancellationClosed: isCancellationClosed(mySignup?.status),
+      cancellationClosed: mySignup?.entryPriceOverride != null || isCancellationClosed(mySignup?.status),
+      entryPriceOverride: mySignup?.entryPriceOverride ?? null,
       // Their place went to somebody in the queue. Said out loud on the screen: the
       // player is neither signed up nor free to sign up again while the room is full.
       seatGivenAway: mySignup?.status === "no_show",
       // A ticket the admin put aside, waiting to be confirmed. Only the three the club
       // sells can be held: the "+1" half is given away by invitation, never reserved.
       reservedTicket:
-        mySignup?.status === "reserved" && isReservableTicket(mySignup.ticketType)
+        mySignup?.status === "reserved" && mySignup.entryPriceOverride == null && isReservableTicket(mySignup.ticketType)
           ? mySignup.ticketType
           : null,
       waitlisted: !event.inviteOnly && mySignup?.status === "waitlist",
@@ -125,10 +126,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           ? mySignup.waitlistOfferExpiresAt
           : null,
       signupsCount: taken?.total ?? 0,
-      firstGame: pricing?.firstGame ?? false,
+      firstGame: mySignup?.entryPriceOverride == null && (pricing?.firstGame ?? false),
       // What the regular ticket costs this player by their status; null for the price list.
-      statusBuyIn: getStatusBuyIn(event.buyIn, pricing?.tier),
-      womenEntryWaived: isWomenEntryWaived(event, auth.user.gender),
+      statusBuyIn: mySignup?.entryPriceOverride ?? getStatusBuyIn(event.buyIn, pricing?.tier),
+      womenEntryWaived: mySignup?.entryPriceOverride == null && isWomenEntryWaived(event, auth.user.gender),
       // The status itself, so the page can say what else it pays less for.
       statusTier: pricing?.tier ?? null,
       ticketType: mySignup?.ticketType ?? "regular",

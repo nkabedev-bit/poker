@@ -22,6 +22,7 @@ import {
 export type EventCardData = TournamentEvent & {
   /** What the club is waiting on this player to answer, if anything. */
   awaiting?: "duo" | "reserved" | null;
+  entryPriceOverride?: number | null;
   firstGame?: boolean;
   lateEntryWindow?: LateEntryWindow | null;
   signedUp: boolean;
@@ -39,6 +40,7 @@ export type EventCardData = TournamentEvent & {
  * own price, where their status lowers it.
  */
 function lowestBuyIn(event: EventCardData) {
+  if (event.entryPriceOverride != null) return event.entryPriceOverride;
   if (event.firstGame || event.womenEntryWaived) return 0;
 
   const prices = [event.statusBuyIn ?? event.buyIn, event.duoBuyIn].filter(
@@ -191,7 +193,7 @@ function FeaturedEventCard({ event }: { event: EventCardData }) {
           {price !== null ? (
             <div className="flex flex-col items-end gap-0.5 px-1">
               <span className="text-[11px] text-club-faint">
-                {event.womenEntryWaived ? "ваш вход" : event.firstGame ? "первая игра" : "вход от"}
+                {event.entryPriceOverride != null || event.womenEntryWaived ? "ваш вход" : event.firstGame ? "первая игра" : "вход от"}
               </span>
               <span className="font-display text-[16px] font-semibold md:text-[17px]">
                 {listPrice ? (

@@ -102,7 +102,7 @@ export function buildCardSession(
     ...(player.earlySeatingBonusChips ? { earlySeatingBonusChips: player.earlySeatingBonusChips } : {}),
     ...(player.entryWaived ? { entryWaived: true } : {}),
     ...(player.entryDiscount === 50 ? { entryDiscount: 50 as const } : {}),
-    ...(player.statusGames === 0 ? { firstGame: true } : {}),
+    ...(player.statusGames === 0 && player.entryPriceOverride == null ? { firstGame: true } : {}),
     // A pass covers the entry only: re-entries and add-ons are still paid for.
     freePass: Boolean(player.freePass),
     paid: player.paid === true,

@@ -76,7 +76,7 @@ export function buildPlayerCharge(
     TournamentPlayer,
     "addons" | "doubleRebuys" | "duoTicket" | "freePass" | "rebuys"
   > &
-    Partial<Pick<TournamentPlayer, "entryDiscount" | "entryWaived" | "label" | "name" | "statusGames">>,
+    Partial<Pick<TournamentPlayer, "entryDiscount" | "entryPriceOverride" | "entryWaived" | "label" | "name" | "statusGames">>,
   prices: FinancePrices,
 ): PlayerCharge {
   const doubleReentries = toCount(player.doubleRebuys);
@@ -89,14 +89,16 @@ export function buildPlayerCharge(
 
   const tier = resolvePlayerTier({ games: player.statusGames, label: player.label });
 
-  const free = player.entryWaived === true || player.statusGames === 0 || Boolean(player.freePass);
+  const free = player.entryPriceOverride != null
+    ? player.entryPriceOverride === 0
+    : player.entryWaived === true || player.statusGames === 0 || Boolean(player.freePass);
   // A "1+1" is one ticket for two, and the pair splits what it costs: each of them owes
   // half, whichever of the two bought it.
   const regularPrice = applyStatusPrice(prices.buyIn, tier, "entry");
   const ticketPrice = player.duoTicket
     ? Math.round(prices.duoBuyIn / 2)
     : player.entryDiscount === 50 ? Math.round(regularPrice / 2) : regularPrice;
-  const ticket = { ...line(free ? 0 : 1, free ? 0 : charged(ticketPrice)), free };
+  const ticket = { ...line(free ? 0 : 1, free ? 0 : player.entryPriceOverride ?? charged(ticketPrice)), free };
 
   const charge = {
     addons: line(addons, charged(applyStatusPrice(prices.addonPrice, tier, "addon"))),

@@ -122,6 +122,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const mine = mySignups.find((signup) => signup.eventId === event.id) ?? null;
   const keepsSeat = holdsTicket(mine?.status) || mine?.status === "reserved";
   const heldTicket = mine?.ticketType;
+  if (mine?.entryPriceOverride != null && mine.status !== "cancelled") {
+    return NextResponse.json({ error: "invite_only", message: "Подтвердите приглашение в боте." }, { status: 403 });
+  }
 
   if (event.inviteOnly && (!keepsSeat || wantsWaitlist || !isReservableTicket(heldTicket))) {
     return NextResponse.json({ error: "invite_only", message: INVITE_ONLY_MESSAGE }, { status: 403 });
@@ -468,6 +471,9 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
   // Asked of the server too, not only hidden on the screen: a page opened before the
   // desk sat the player down still carries the button.
+  if (mine?.entryPriceOverride != null) {
+    return NextResponse.json({ error: "invite_only", message: "По отмене участия напишите администратору." }, { status: 403 });
+  }
   if (isCancellationClosed(mine?.status)) {
     return NextResponse.json(
       { error: "already_seated", message: "Вы уже в турнире — отменить запись нельзя." },

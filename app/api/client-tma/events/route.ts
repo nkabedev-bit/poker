@@ -103,17 +103,18 @@ export async function GET(request: Request) {
         // What the club is waiting on this player to answer, if anything.
         // A partner who has already answered is not in the invitation query at all.
         awaiting:
-          status === "reserved"
+          status === "reserved" && mine?.entryPriceOverride == null
             ? ("reserved" as const)
             : invitedTo.has(event.id)
               ? ("duo" as const)
               : null,
         signedUp: holdsTicket(status),
+        entryPriceOverride: mine?.entryPriceOverride ?? null,
         signupsCount: signupCounts.get(event.id)?.total ?? 0,
-        firstGame: pricing?.firstGame ?? false,
+        firstGame: mine?.entryPriceOverride == null && (pricing?.firstGame ?? false),
         // What the regular ticket costs this player by their status; null for the price list.
-        statusBuyIn: getStatusBuyIn(event.buyIn, pricing?.tier),
-        womenEntryWaived: isWomenEntryWaived(event, auth.user.gender),
+        statusBuyIn: mine?.entryPriceOverride ?? getStatusBuyIn(event.buyIn, pricing?.tier),
+        womenEntryWaived: mine?.entryPriceOverride == null && isWomenEntryWaived(event, auth.user.gender),
         waitlisted: !event.inviteOnly && status === "waitlist",
         // A place is being held for them right now, and the bot's message only opens
         // the app: without this the card would look like any other evening they are

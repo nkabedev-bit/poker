@@ -1,3 +1,6 @@
+import { after } from "next/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { dispatchMoscowInvitations, MOSCOW_QUALIFIER_SOURCE } from "@/lib/events/moscow-final";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildTournamentResultRows } from "@/lib/results/tournament-results";
 import { getTournamentPtsSettings } from "@/lib/pts-rating";
@@ -159,7 +162,18 @@ export async function saveTournamentResults({
       })),
       { onConflict: "started_at,player_name" },
     );
-    if (!error) return { saved: rows.length };
+    if (!error) {
+      if (eventId === MOSCOW_QUALIFIER_SOURCE) {
+        after(async () => {
+          try {
+            await dispatchMoscowInvitations(createSupabaseAdminClient());
+          } catch (error) {
+            console.error("Could not dispatch the Moscow final invitations", error);
+          }
+        });
+      }
+      return { saved: rows.length };
+    }
 
     const missing = columns.find((column) => String(error.message ?? "").includes(column));
     if (!missing) throw error;
