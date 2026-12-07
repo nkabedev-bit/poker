@@ -1,7 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
-import { GrammyError, type Api } from "grammy";
+import { GrammyError, InputFile, type Api } from "grammy";
 import { expect, it, vi } from "vitest";
-import { dispatchStaffAvailability, notifyStaffAvailability } from "@/lib/admin-bot/staff-availability";
+import {
+  buildCurrentStaffAvailabilityPhoto,
+  dispatchStaffAvailability,
+  HEAD_ADMIN_ID,
+  notifyStaffAvailability,
+  STAFF_IDS,
+} from "@/lib/admin-bot/staff-availability";
+import { renderStaffAvailabilityImage } from "@/lib/admin-bot/staff-availability-image";
 
 function database(fetcher: (url: URL, init?: RequestInit) => Response) {
   return createClient("https://db.example", "test-key", {
@@ -9,23 +16,124 @@ function database(fetcher: (url: URL, init?: RequestInit) => Response) {
   });
 }
 
-it("sends a single poll per employee at Moscow noon and falls back when the admin bot cannot reach them", async () => {
-  const polls = new Map<number, string | null>();
+const staffNames: Record<number, string> = {
+  5699661824: "Елена",
+  449127805: "Кирилл",
+  773271508: "Даня",
+  757715517: "Петр",
+  5079025064: "Денис",
+  945913292: "Кристалл",
+  1013152381: "Лиза",
+  947547907: "Анастасия",
+};
+
+function createInMemoryDb() {
+  type PollRow = {
+    week_of: string;
+    telegram_id: number;
+    poll_id: string | null;
+    last_update_id: number | null;
+    selected_days: number[] | null;
+  };
+  const polls: PollRow[] = [];
+  const summaries = new Map<string, { week_of: string; reason: string }>();
+
   const db = database((url, init) => {
-    const body = JSON.parse(String(init?.body));
-    if (init?.method === "POST") {
-      if (polls.has(body.telegram_id)) {
-        return Response.json({ code: "23505" }, { status: 409 });
-      }
-      polls.set(body.telegram_id, null);
-      return new Response(null, { status: 201 });
+    const table = url.pathname.split("/").pop();
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+
+    if (table === "tma_admins") {
+      return Response.json(
+        Object.entries(staffNames).map(([id, name]) => ({ telegram_id: Number(id), name })),
+      );
     }
-    const recipient = Number(url.searchParams.get("telegram_id")?.slice(3));
-    polls.set(recipient, body.poll_id);
-    return new Response(null, { status: 204 });
+
+    if (table === "staff_availability_summaries") {
+      if (method === "POST") {
+        if (summaries.has(body.week_of)) {
+          return Response.json({ code: "23505" }, { status: 409 });
+        }
+        summaries.set(body.week_of, { week_of: body.week_of, reason: body.reason });
+        return new Response(null, { status: 201 });
+      }
+      if (method === "DELETE") {
+        const weekOf = url.searchParams.get("week_of")?.slice(3);
+        if (weekOf) summaries.delete(weekOf);
+        return new Response(null, { status: 204 });
+      }
+      const weekOf = url.searchParams.get("week_of")?.slice(3);
+      const found = weekOf ? summaries.get(weekOf) : null;
+      return Response.json(found ? [found] : []);
+    }
+
+    if (table === "staff_availability_polls") {
+      if (method === "POST") {
+        const exists = polls.some((p) => p.week_of === body.week_of && p.telegram_id === body.telegram_id);
+        if (exists) return Response.json({ code: "23505" }, { status: 409 });
+        polls.push({
+          week_of: body.week_of,
+          telegram_id: body.telegram_id,
+          poll_id: null,
+          last_update_id: null,
+          selected_days: null,
+        });
+        return new Response(null, { status: 201 });
+      }
+      if (method === "PATCH") {
+        const pollIdEq = url.searchParams.get("poll_id")?.slice(3);
+        const weekEq = url.searchParams.get("week_of")?.slice(3);
+        const userEq = url.searchParams.get("telegram_id")?.slice(3);
+        const matched = polls.filter((p) => {
+          if (pollIdEq && p.poll_id !== pollIdEq) return false;
+          if (weekEq && p.week_of !== weekEq) return false;
+          if (userEq && p.telegram_id !== Number(userEq)) return false;
+          return true;
+        });
+        for (const row of matched) {
+          if ("poll_id" in body) row.poll_id = body.poll_id;
+          if ("last_update_id" in body) row.last_update_id = body.last_update_id;
+          if ("selected_days" in body) row.selected_days = body.selected_days;
+        }
+        const prefer = (init?.headers as Record<string, string> | undefined)?.Prefer ?? "";
+        if (prefer.includes("return=representation") || url.searchParams.has("select")) {
+          return Response.json(matched);
+        }
+        return new Response(null, { status: 204 });
+      }
+      if (method === "DELETE") {
+        const weekEq = url.searchParams.get("week_of")?.slice(3);
+        const userEq = url.searchParams.get("telegram_id")?.slice(3);
+        const idx = polls.findIndex((p) => p.week_of === weekEq && p.telegram_id === Number(userEq));
+        if (idx >= 0) polls.splice(idx, 1);
+        return new Response(null, { status: 204 });
+      }
+      // GET
+      let rows = [...polls];
+      const pollIdParam = url.searchParams.get("poll_id");
+      const weekParam = url.searchParams.get("week_of");
+      const userParam = url.searchParams.get("telegram_id");
+      if (pollIdParam?.startsWith("eq.")) rows = rows.filter((p) => p.poll_id === pollIdParam.slice(3));
+      if (weekParam?.startsWith("eq.")) rows = rows.filter((p) => p.week_of === weekParam.slice(3));
+      if (userParam?.startsWith("eq.")) rows = rows.filter((p) => p.telegram_id === Number(userParam.slice(3)));
+      if (url.searchParams.get("order")?.includes("week_of.desc")) {
+        rows.sort((a, b) => b.week_of.localeCompare(a.week_of));
+      }
+      const limit = Number(url.searchParams.get("limit"));
+      if (limit > 0) rows = rows.slice(0, limit);
+      return Response.json(rows);
+    }
+
+    return Response.json([]);
   });
+
+  return { db, polls, summaries };
+}
+
+it("sends weekly polls at Moscow noon, falls back to client bot, and sends deadline photo at 16:00 once", async () => {
+  const { db, polls } = createInMemoryDb();
   const fallbackId = 947547907;
-  const pollFor = (id: number) => ({ poll: { id: String(id) } }) as Awaited<ReturnType<Api["sendPoll"]>>;
+  const pollFor = (id: number) => ({ poll: { id: `poll-${id}` } }) as Awaited<ReturnType<Api["sendPoll"]>>;
   const admin = {
     sendPoll: vi.fn<Api["sendPoll"]>(async (id) => {
       if (id === fallbackId) {
@@ -36,47 +144,141 @@ it("sends a single poll per employee at Moscow noon and falls back when the admi
     }),
   };
   const client = { sendPoll: vi.fn<Api["sendPoll"]>(async (id) => pollFor(Number(id))) };
+  const sendPhoto = vi.fn();
+  const fakeRender = vi.fn(async () => new Uint8Array([137, 80, 78, 71]));
 
-  await dispatchStaffAvailability(db, admin, client, new Date("2026-12-07T08:59:59Z"));
+  await dispatchStaffAvailability(db, admin, client, new Date("2026-12-07T08:59:59Z"), sendPhoto, fakeRender);
   expect(admin.sendPoll).not.toHaveBeenCalled();
 
   const noon = new Date("2026-12-07T09:00:00Z");
-  await expect(dispatchStaffAvailability(db, admin, client, noon)).resolves.toEqual({ sent: 8, skipped: 0, failed: 0 });
+  await expect(dispatchStaffAvailability(db, admin, client, noon, sendPhoto, fakeRender)).resolves.toEqual({
+    sent: 8,
+    skipped: 0,
+    failed: 0,
+    summarySent: false,
+  });
   expect(client.sendPoll).toHaveBeenCalledExactlyOnceWith(
     fallbackId,
     "Добрый день! Отметьте, пожалуйста, в какие дни на этой неделе вы готовы выйти на смену?",
     ["Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"],
     { is_anonymous: false, allows_multiple_answers: true, close_date: Date.parse("2026-12-13T21:00:00Z") / 1000 },
   );
-  expect([...polls.values()]).toHaveLength(8);
-  expect([...polls.values()]).not.toContain(null);
-  await expect(dispatchStaffAvailability(db, admin, client, noon)).resolves.toEqual({ sent: 0, skipped: 8, failed: 0 });
-  expect(admin.sendPoll).toHaveBeenCalledTimes(8);
+  expect(polls).toHaveLength(8);
+  expect(sendPhoto).not.toHaveBeenCalled();
+
+  // At 16:00 MSK (13:00 UTC), sends deadline summary once
+  const deadline = new Date("2026-12-07T13:00:00Z");
+  await expect(dispatchStaffAvailability(db, admin, client, deadline, sendPhoto, fakeRender)).resolves.toEqual({
+    sent: 0,
+    skipped: 8,
+    failed: 0,
+    summarySent: true,
+  });
+  expect(sendPhoto).toHaveBeenCalledTimes(1);
+  expect(sendPhoto.mock.calls[0][0]).toBe(HEAD_ADMIN_ID);
+  expect(sendPhoto.mock.calls[0][1]).toBeInstanceOf(InputFile);
+  expect(sendPhoto.mock.calls[0][2]).toBe("Смены 09.12–13.12 · дедлайн 16:00 (ответили 0 из 8)");
+
+  // Retry at 16:05 MSK does not send a duplicate photo
+  await expect(
+    dispatchStaffAvailability(db, admin, client, new Date("2026-12-07T13:05:00Z"), sendPhoto, fakeRender),
+  ).resolves.toEqual({ sent: 0, skipped: 8, failed: 0, summarySent: false });
+  expect(sendPhoto).toHaveBeenCalledTimes(1);
 });
 
-it("reports selected days and withdrawals using the staff record and ignores duplicate updates", async () => {
-  let lastUpdateId: number | null = null;
-  const db = database((url, init) => {
-    if (url.pathname.endsWith("/tma_admins")) return Response.json([{ name: "Лиза" }]);
-    if (init?.method === "PATCH") {
-      lastUpdateId = JSON.parse(String(init.body)).last_update_id;
-      return Response.json([{ poll_id: "staff-poll" }]);
-    }
-    return Response.json([{ week_of: "2026-12-07", last_update_id: lastUpdateId }]);
+it("stays quiet until all 8 answer, sends one photo, and sends updated photo on later changes", async () => {
+  const { db, polls } = createInMemoryDb();
+  for (const id of STAFF_IDS) {
+    polls.push({ week_of: "2026-12-07", telegram_id: id, poll_id: `poll-${id}`, last_update_id: null, selected_days: null });
+  }
+  const sendPhoto = vi.fn();
+  const fakeRender = vi.fn(async () => new Uint8Array([137, 80, 78, 71]));
+
+  // First 7 employees answer -> no photo yet
+  for (let i = 0; i < 7; i += 1) {
+    const id = STAFF_IDS[i];
+    await notifyStaffAvailability(
+      db,
+      { poll_id: `poll-${id}`, option_ids: [0, 2], user: { id, first_name: staffNames[id], is_bot: false } },
+      100 + i,
+      sendPhoto,
+      fakeRender,
+    );
+  }
+  expect(sendPhoto).not.toHaveBeenCalled();
+
+  // 8th employee answers -> summary photo sent!
+  const lastId = STAFF_IDS[7];
+  await notifyStaffAvailability(
+    db,
+    { poll_id: `poll-${lastId}`, option_ids: [4, 0], user: { id: lastId, first_name: staffNames[lastId], is_bot: false } },
+    107,
+    sendPhoto,
+    fakeRender,
+  );
+  expect(sendPhoto).toHaveBeenCalledTimes(1);
+  expect(sendPhoto.mock.calls[0][0]).toBe(HEAD_ADMIN_ID);
+  expect(sendPhoto.mock.calls[0][2]).toBe("Смены 09.12–13.12 · все заполнили (8/8)");
+
+  // Duplicate update_id is ignored
+  await notifyStaffAvailability(
+    db,
+    { poll_id: `poll-${lastId}`, option_ids: [4, 0], user: { id: lastId, first_name: staffNames[lastId], is_bot: false } },
+    107,
+    sendPhoto,
+    fakeRender,
+  );
+  expect(sendPhoto).toHaveBeenCalledTimes(1);
+
+  // Employee changes vote after summary -> updated photo sent with who changed
+  await notifyStaffAvailability(
+    db,
+    { poll_id: "poll-1013152381", option_ids: [], user: { id: 1013152381, first_name: "Елизавета", is_bot: false } },
+    120,
+    sendPhoto,
+    fakeRender,
+  );
+  expect(sendPhoto).toHaveBeenCalledTimes(2);
+  expect(sendPhoto.mock.calls[1][2]).toBe("Смены 09.12–13.12 · изменение: Лиза\nВсе отметки сняты.");
+});
+
+it("builds current photo for /shifts command and renders a real PNG image", async () => {
+  const { db, polls } = createInMemoryDb();
+  expect(await buildCurrentStaffAvailabilityPhoto(db)).toBeNull();
+
+  for (const id of STAFF_IDS) {
+    polls.push({
+      week_of: "2026-12-07",
+      telegram_id: id,
+      poll_id: `poll-${id}`,
+      last_update_id: id === 1013152381 ? 10 : null,
+      selected_days: id === 1013152381 ? [0, 3, 4] : null,
+    });
+  }
+
+  const result = await buildCurrentStaffAvailabilityPhoto(db);
+  expect(result).not.toBeNull();
+  expect(result?.caption).toBe("Смены 09.12–13.12 · ответили 1 из 8");
+  expect(result?.photo).toBeInstanceOf(InputFile);
+
+  const png = await renderStaffAvailabilityImage({
+    weekOf: "2026-12-07",
+    datesRange: "09.12–13.12",
+    days: [
+      { short: "Ср", full: "Среда", date: "09.12" },
+      { short: "Чт", full: "Четверг", date: "10.12" },
+      { short: "Пт", full: "Пятница", date: "11.12" },
+      { short: "Сб", full: "Суббота", date: "12.12" },
+      { short: "Вс", full: "Воскресенье", date: "13.12" },
+    ],
+    rows: [
+      { telegramId: 1013152381, name: "Лиза", status: "answered", selectedDays: [0, 3, 4] },
+      { telegramId: 449127805, name: "Кирилл", status: "pending", selectedDays: [] },
+    ],
+    answeredCount: 1,
+    totalCount: 2,
   });
-  const notify = vi.fn();
-  const answer = {
-    poll_id: "staff-poll",
-    option_ids: [4, 0],
-    user: { id: 1013152381, first_name: "Елизавета", is_bot: false as const },
-  };
-
-  await notifyStaffAvailability(db, answer, 10, notify);
-  await notifyStaffAvailability(db, answer, 10, notify);
-  await notifyStaffAvailability(db, { ...answer, option_ids: [] }, 11, notify);
-
-  expect(notify.mock.calls).toEqual([
-    [384428007, "Смены 09.12–13.12\nЛиза\nМожет выйти — среда, воскресенье."],
-    [384428007, "Смены 09.12–13.12\nЛиза\nВсе отметки сняты."],
-  ]);
+  // Valid PNG signature: 89 50 4E 47
+  expect(Array.from(png.slice(0, 4))).toEqual([137, 80, 78, 71]);
+  expect(png.byteLength).toBeGreaterThan(5000);
 });

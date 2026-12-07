@@ -1,13 +1,20 @@
-import { GrammyError, type Api } from "grammy";
+import { GrammyError, InputFile, type Api } from "grammy";
 import type { PollAnswer } from "grammy/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { moscowLocalToUtcISO, utcISOToMoscowLocal } from "@/lib/client-bot/schedule-time";
+import {
+  renderStaffAvailabilityImage,
+  type StaffScheduleData,
+  type StaffScheduleRow,
+} from "@/lib/admin-bot/staff-availability-image";
 
-const staffIds = [5699661824, 449127805, 773271508, 757715517, 5079025064, 945913292, 1013152381, 947547907];
-const headAdminId = 384428007;
+export const STAFF_IDS = [5699661824, 449127805, 773271508, 757715517, 5079025064, 945913292, 1013152381, 947547907];
+export const HEAD_ADMIN_ID = 384428007;
 const question = "Добрый день! Отметьте, пожалуйста, в какие дни на этой неделе вы готовы выйти на смену?";
 const days = ["Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"];
+const shortDays = ["Ср", "Чт", "Пт", "Сб", "Вс"];
 const pollsTable = "staff_availability_polls";
+const summariesTable = "staff_availability_summaries";
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
   day: "2-digit",
   month: "2-digit",
@@ -15,12 +22,17 @@ const dateFormat = new Intl.DateTimeFormat("ru-RU", {
 });
 
 type PollApi = Pick<Api, "sendPoll">;
-type NotifyAdmin = (chatId: number, message: string) => Promise<unknown>;
+export type SendPhotoAdmin = (chatId: number, photo: InputFile, caption: string) => Promise<unknown>;
+export type RenderScheduleImage = (schedule: StaffScheduleData) => Promise<Uint8Array>;
 
 function dateInWeek(week: string, offset: number) {
   const date = new Date(week);
   date.setUTCDate(date.getUTCDate() + offset);
   return date;
+}
+
+function formatWeekRange(week: string) {
+  return `${dateFormat.format(dateInWeek(week, 2))}–${dateFormat.format(dateInWeek(week, 6))}`;
 }
 
 function canUseClientBot(error: unknown) {
@@ -30,16 +42,92 @@ function canUseClientBot(error: unknown) {
   );
 }
 
+function normalizeSelectedDays(optionIds: number[]) {
+  return [...new Set(optionIds)]
+    .filter((index) => Number.isInteger(index) && index >= 0 && index < days.length)
+    .sort((a, b) => a - b);
+}
+
+export async function loadStaffSchedule(
+  supabase: SupabaseClient,
+  weekOf: string,
+): Promise<StaffScheduleData> {
+  const [{ data: polls, error: pollsError }, { data: admins, error: adminsError }] = await Promise.all([
+    supabase
+      .from(pollsTable)
+      .select("telegram_id, last_update_id, selected_days")
+      .eq("week_of", weekOf)
+      .in("telegram_id", STAFF_IDS),
+    supabase
+      .from("tma_admins")
+      .select("telegram_id, name")
+      .in("telegram_id", STAFF_IDS),
+  ]);
+
+  if (pollsError) throw pollsError;
+  if (adminsError) throw adminsError;
+
+  const pollByUser = new Map<number, { last_update_id: number | null; selected_days: number[] | null }>();
+  for (const row of polls ?? []) {
+    pollByUser.set(Number(row.telegram_id), {
+      last_update_id: row.last_update_id ?? null,
+      selected_days: Array.isArray(row.selected_days) ? row.selected_days.map(Number) : null,
+    });
+  }
+
+  const nameByUser = new Map<number, string>();
+  for (const admin of admins ?? []) {
+    if (admin.name) nameByUser.set(Number(admin.telegram_id), String(admin.name));
+  }
+
+  const rows: StaffScheduleRow[] = STAFF_IDS.map((telegramId): StaffScheduleRow => {
+    const poll = pollByUser.get(telegramId);
+    const name = nameByUser.get(telegramId) || String(telegramId);
+    if (!poll || poll.last_update_id === null) {
+      return { telegramId, name, status: "pending", selectedDays: [] };
+    }
+    if (poll.selected_days === null) {
+      return { telegramId, name, status: "unknown", selectedDays: [] };
+    }
+    const selectedDays = normalizeSelectedDays(poll.selected_days);
+    return {
+      telegramId,
+      name,
+      status: selectedDays.length > 0 ? "answered" : "withdrawn",
+      selectedDays,
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name, "ru"));
+
+  const answeredCount = rows.filter((row) => row.status !== "pending").length;
+  const scheduleDays = days.map((full, index) => ({
+    full,
+    short: shortDays[index],
+    date: dateFormat.format(dateInWeek(weekOf, index + 2)),
+  }));
+
+  return {
+    weekOf,
+    datesRange: formatWeekRange(weekOf),
+    days: scheduleDays,
+    rows,
+    answeredCount,
+    totalCount: STAFF_IDS.length,
+  };
+}
+
 export async function dispatchStaffAvailability(
   supabase: SupabaseClient,
   adminBot: PollApi,
   clientBot: PollApi | null,
   now: Date,
+  sendPhoto?: SendPhotoAdmin,
+  renderImage: RenderScheduleImage = renderStaffAvailabilityImage,
 ) {
   const local = utcISOToMoscowLocal(now.toISOString());
   const week = local.slice(0, 10);
-  const result = { sent: 0, skipped: 0, failed: 0 };
-  if (new Date(week).getUTCDay() !== 1 || local.slice(11) < "12:00") return result;
+  const time = local.slice(11);
+  const result = { sent: 0, skipped: 0, failed: 0, summarySent: false };
+  if (new Date(week).getUTCDay() !== 1 || time < "12:00") return result;
 
   const nextMonday = dateInWeek(week, 7).toISOString().slice(0, 10);
   const options = {
@@ -48,7 +136,7 @@ export async function dispatchStaffAvailability(
     close_date: Date.parse(moscowLocalToUtcISO(`${nextMonday}T00:00`)) / 1000,
   };
 
-  await Promise.all(staffIds.map(async (telegramId) => {
+  await Promise.all(STAFF_IDS.map(async (telegramId) => {
     try {
       const { error: claimError } = await supabase.from(pollsTable)
         .insert({ week_of: week, telegram_id: telegramId });
@@ -89,6 +177,36 @@ export async function dispatchStaffAvailability(
       result.failed += 1;
     }
   }));
+
+  if (time >= "16:00" && sendPhoto) {
+    try {
+      const { error: claimError } = await supabase.from(summariesTable)
+        .insert({ week_of: week, reason: "deadline" });
+      if (claimError?.code === "23505") {
+        return result;
+      }
+      if (claimError) throw claimError;
+
+      try {
+        const schedule = await loadStaffSchedule(supabase, week);
+        const png = await renderImage(schedule);
+        const caption = schedule.answeredCount >= schedule.totalCount
+          ? `Смены ${schedule.datesRange} · все заполнили (${schedule.answeredCount}/${schedule.totalCount})`
+          : `Смены ${schedule.datesRange} · дедлайн 16:00 (ответили ${schedule.answeredCount} из ${schedule.totalCount})`;
+        await sendPhoto(HEAD_ADMIN_ID, new InputFile(png, `shifts-${week}.png`), caption);
+        result.summarySent = true;
+      } catch (error) {
+        const { error: releaseError } = await supabase.from(summariesTable)
+          .delete().eq("week_of", week).eq("reason", "deadline");
+        if (releaseError) console.error("Could not release staff summary claim", releaseError);
+        throw error;
+      }
+    } catch (error) {
+      console.error("Could not send staff availability deadline summary", { week, error });
+      result.failed += 1;
+    }
+  }
+
   return result;
 }
 
@@ -96,40 +214,104 @@ export async function notifyStaffAvailability(
   supabase: SupabaseClient,
   answer: Pick<PollAnswer, "poll_id" | "option_ids" | "user">,
   updateId: number,
-  notifyAdmin: NotifyAdmin,
+  sendPhoto: SendPhotoAdmin,
+  renderImage: RenderScheduleImage = renderStaffAvailabilityImage,
 ) {
   const user = answer.user;
-  if (!user || !staffIds.includes(user.id)) return;
+  if (!user || !STAFF_IDS.includes(user.id)) return;
 
   const { data: poll, error: pollError } = await supabase.from(pollsTable)
-    .select("week_of, last_update_id")
+    .select("week_of, last_update_id, selected_days")
     .eq("poll_id", answer.poll_id).eq("telegram_id", user.id).maybeSingle();
   if (pollError) throw pollError;
   if (!poll || (poll.last_update_id !== null && poll.last_update_id >= updateId)) return;
   if (poll.last_update_id === null && answer.option_ids.length === 0) return;
 
-  const { data: admin, error: adminError } = await supabase.from("tma_admins")
-    .select("name").eq("telegram_id", user.id).maybeSingle();
-  if (adminError) throw adminError;
-  const name = admin?.name || [user.first_name, user.last_name].filter(Boolean).join(" ");
-  const selected = days.filter((_, index) => answer.option_ids.includes(index));
-  const dates = `${dateFormat.format(dateInWeek(poll.week_of, 2))}–${dateFormat.format(dateInWeek(poll.week_of, 6))}`;
-  const availability = selected.length ? `Может выйти — ${selected.join(", ").toLowerCase()}.` : "Все отметки сняты.";
+  const selectedDays = normalizeSelectedDays(answer.option_ids);
 
   const { data: claimed, error: claimError } = await supabase.from(pollsTable)
-    .update({ last_update_id: updateId }).eq("poll_id", answer.poll_id)
+    .update({ last_update_id: updateId, selected_days: selectedDays })
+    .eq("poll_id", answer.poll_id)
     .or(`last_update_id.is.null,last_update_id.lt.${updateId}`)
     .select("poll_id").maybeSingle();
   if (claimError) throw claimError;
   if (!claimed) return;
 
-  try {
-    await notifyAdmin(headAdminId, `Смены ${dates}\n${name}\n${availability}`);
-  } catch (error) {
+  const rollbackPoll = async () => {
     const { error: releaseError } = await supabase.from(pollsTable)
-      .update({ last_update_id: poll.last_update_id })
+      .update({ last_update_id: poll.last_update_id, selected_days: poll.selected_days })
       .eq("poll_id", answer.poll_id).eq("last_update_id", updateId);
     if (releaseError) console.error("Could not release staff poll answer", releaseError);
+  };
+
+  try {
+    const { data: existingSummary, error: summaryError } = await supabase.from(summariesTable)
+      .select("week_of")
+      .eq("week_of", poll.week_of)
+      .maybeSingle();
+    if (summaryError) throw summaryError;
+
+    const schedule = await loadStaffSchedule(supabase, poll.week_of);
+
+    if (existingSummary) {
+      const row = schedule.rows.find((entry) => entry.telegramId === user.id);
+      const name = row?.name || [user.first_name, user.last_name].filter(Boolean).join(" ");
+      const selectedLabels = days.filter((_, index) => selectedDays.includes(index));
+      const availability = selectedLabels.length
+        ? `Может выйти — ${selectedLabels.join(", ").toLowerCase()}.`
+        : "Все отметки сняты.";
+      const png = await renderImage(schedule);
+      await sendPhoto(
+        HEAD_ADMIN_ID,
+        new InputFile(png, `shifts-${poll.week_of}.png`),
+        `Смены ${schedule.datesRange} · изменение: ${name}\n${availability}`,
+      );
+      return;
+    }
+
+    if (schedule.answeredCount < schedule.totalCount) return;
+
+    const { error: summaryClaimError } = await supabase.from(summariesTable)
+      .insert({ week_of: poll.week_of, reason: "all_answered" });
+    if (summaryClaimError?.code === "23505") return;
+    if (summaryClaimError) throw summaryClaimError;
+
+    try {
+      const png = await renderImage(schedule);
+      await sendPhoto(
+        HEAD_ADMIN_ID,
+        new InputFile(png, `shifts-${poll.week_of}.png`),
+        `Смены ${schedule.datesRange} · все заполнили (${schedule.answeredCount}/${schedule.totalCount})`,
+      );
+    } catch (error) {
+      const { error: releaseSummaryError } = await supabase.from(summariesTable)
+        .delete().eq("week_of", poll.week_of).eq("reason", "all_answered");
+      if (releaseSummaryError) console.error("Could not release staff summary claim", releaseSummaryError);
+      throw error;
+    }
+  } catch (error) {
+    await rollbackPoll();
     throw error;
   }
+}
+
+export async function buildCurrentStaffAvailabilityPhoto(
+  supabase: SupabaseClient,
+  renderImage: RenderScheduleImage = renderStaffAvailabilityImage,
+) {
+  const { data: latest, error } = await supabase.from(pollsTable)
+    .select("week_of")
+    .order("week_of", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!latest?.week_of) return null;
+
+  const schedule = await loadStaffSchedule(supabase, latest.week_of);
+  const png = await renderImage(schedule);
+  return {
+    weekOf: schedule.weekOf,
+    photo: new InputFile(png, `shifts-${schedule.weekOf}.png`),
+    caption: `Смены ${schedule.datesRange} · ответили ${schedule.answeredCount} из ${schedule.totalCount}`,
+  };
 }

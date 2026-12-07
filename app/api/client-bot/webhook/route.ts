@@ -100,12 +100,16 @@ async function sendWelcome(ctx: Context) {
 const bot = createBot(getBotToken());
 
 bot.on("poll_answer", async (ctx) => {
-  await notifyStaffAvailability(getAdminSupabase(), ctx.pollAnswer, ctx.update.update_id,
-    (chatId, message) => {
+  await notifyStaffAvailability(
+    getAdminSupabase(),
+    ctx.pollAnswer,
+    ctx.update.update_id,
+    (chatId, photo, caption) => {
       const token = process.env.TELEGRAM_BOT_TOKEN;
       if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not configured");
-      return createBot(token).api.sendMessage(chatId, message);
-    });
+      return createBot(token).api.sendPhoto(chatId, photo, { caption });
+    },
+  );
 });
 
 /** The pass a "1+1" link carries: t.me/<bot>?start=duo_<token>. */

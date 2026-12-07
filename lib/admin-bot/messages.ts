@@ -69,6 +69,7 @@ export const ADMIN_BOT_MENU_COMMANDS = [
   { command: "free", description: "Выдать проходки: <ник> [сколько]" },
   { command: "role", description: "Роль админа: <telegram_id> флор|дилер" },
   { command: "admins", description: "Админы и их роли" },
+  { command: "shifts", description: "Таблица смен персонала на неделю" },
   { command: "webpass", description: "Пароль входа из браузера: флор|дилер <пароль>" },
 ];
 
@@ -121,6 +122,7 @@ const FLOOR_COMMANDS_MESSAGE = [
 /** Who decides who works the desk: only the two people who run the staff see this. */
 const ACCESS_COMMANDS_MESSAGE = [
   "Управление доступом (только главные):",
+  "/shifts — таблица смен персонала на текущую неделю",
   "/addadmin <telegram_id> <Имя> — выдать доступ к панели (новый админ — дилер)",
   "/admins — список администраторов с ролями",
   "/removeadmin <telegram_id> — забрать доступ",

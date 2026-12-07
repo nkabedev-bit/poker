@@ -18,7 +18,10 @@ import {
   buildBirthdayDigestMessage,
 } from "@/lib/admin-bot/messages";
 import { buildRoleChangedReply, parseRoleCommand, ROLE_COMMAND_HELP } from "@/lib/admin-bot/role-command";
-import { notifyStaffAvailability } from "@/lib/admin-bot/staff-availability";
+import {
+  buildCurrentStaffAvailabilityPhoto,
+  notifyStaffAvailability,
+} from "@/lib/admin-bot/staff-availability";
 import {
   buildWebPasswordSavedReply,
   parseWebPasswordCommand,
@@ -49,8 +52,31 @@ export const maxDuration = 30; // max 30s timeout
 const bot = createBot(process.env.TELEGRAM_BOT_TOKEN || "mock");
 
 bot.on("poll_answer", async (ctx) => {
-  await notifyStaffAvailability(getAdminSupabase(), ctx.pollAnswer, ctx.update.update_id,
-    (chatId, message) => ctx.api.sendMessage(chatId, message));
+  await notifyStaffAvailability(
+    getAdminSupabase(),
+    ctx.pollAnswer,
+    ctx.update.update_id,
+    (chatId, photo, caption) => ctx.api.sendPhoto(chatId, photo, { caption }),
+  );
+});
+
+bot.command("shifts", async (ctx) => {
+  const telegramId = ctx.from?.id;
+  if (!telegramId || !isAccessManager(telegramId)) {
+    return ctx.reply("Это могут только главные админы.");
+  }
+
+  try {
+    const result = await buildCurrentStaffAvailabilityPhoto(getAdminSupabase());
+    if (!result) {
+      return ctx.reply("Опрос по сменам ещё не отправлялся.");
+    }
+    await ctx.replyWithPhoto(result.photo, { caption: result.caption });
+  } catch (err: unknown) {
+    console.error("Error in /shifts command:", err);
+    const message = err instanceof Error ? err.message : String(err);
+    await ctx.reply(`Не удалось собрать таблицу смен: ${message}`);
+  }
 });
 
 bot.command("start", async (ctx) => {

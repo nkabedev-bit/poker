@@ -27,6 +27,13 @@ export async function POST(request: Request) {
   }
 
   const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
-  const result = await dispatchStaffAvailability(supabase, createBot(token).api, getClientBot()?.api ?? null, new Date());
+  const adminApi = createBot(token).api;
+  const result = await dispatchStaffAvailability(
+    supabase,
+    adminApi,
+    getClientBot()?.api ?? null,
+    new Date(),
+    (chatId, photo, caption) => adminApi.sendPhoto(chatId, photo, { caption }),
+  );
   return Response.json(result, { status: result.failed ? 502 : 200 });
 }

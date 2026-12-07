@@ -45,6 +45,7 @@ describe("admin bot messages", () => {
       "/admins",
       "/removeadmin",
       "/role",
+      "/shifts",
     ]) {
       expect(message).toContain(command);
     }
@@ -82,6 +83,7 @@ describe("admin bot messages", () => {
     expect(names).toContain("birthday");
     expect(names).toContain("info");
     expect(names).toContain("resync");
+    expect(names).toContain("shifts");
     // Telegram refuses a command with an empty description.
     expect(ADMIN_BOT_MENU_COMMANDS.every((item) => item.description.length > 0)).toBe(true);
   });
