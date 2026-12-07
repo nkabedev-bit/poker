@@ -77,7 +77,7 @@ export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActiv
       battle_pass: "Неделя Боевого пропуска начинается в понедельник в 12:00 МСК. Каждый порог засчитывается один раз за неделю. История по турнирам содержит накопленный прогресс, включая вклад более ранних игр той же недели. Журнал зачётов привязан к началу турнира, журнал наград — к моменту выдачи.",
       joins: "player_ref связывает строки с клубными никами в players и действует внутри этого файла. game_start связывает прогресс и зачёты с турнирами.",
       wheel: "В журнале один результат на прокрут, включая повторные попытки. Призовыми считаются результаты кроме повторного спина и покерного предсказания.",
-      inventory: "Запас призов показан за полные календарные месяцы, которые пересекают выбранный период. Остатки рассчитаны на момент выгрузки. Доступное к розыгрышу количество указывается для текущего месяца.",
+      inventory: "Запас охватывает полные календарные месяцы выбранного периода. Для текущего месяца указаны выигрыши за текущую неделю и количество призов, которое можно разыграть с учётом обоих лимитов. Неделя начинается в понедельник в 12:00 МСК.",
     },
     players: [...players.values()],
     battle_pass: {
@@ -102,14 +102,17 @@ export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActiv
       draws_by_outcome: prizeBreakdown(draws).map(({ id, count, players }) => ({ outcome: id, count, players })),
       draws: drawLog,
       monthly_inventory: monthlyStock.map((row) => {
-        const { remaining, available } = stockCounts(row);
+        const { remaining, remainingThisWeek, available } = stockCounts(row);
         return {
           month: row.month_start.slice(0, 7),
           prize: row.prize,
           monthly_cap: row.monthly_cap,
           won_this_month: row.won,
           remaining_this_month: remaining,
-          available_now: row.live ? available : null,
+          weekly_cap: row.weekly_cap,
+          won_this_week: row.won_this_week,
+          remaining_this_week: remainingThisWeek,
+          available_now: available,
         };
       }),
     },

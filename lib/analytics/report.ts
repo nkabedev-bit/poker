@@ -19,7 +19,14 @@ export type TaskGameProgress = TaskEvent & {
 };
 export type Reward = Player & { milestone: 3 | 6 | 9; created_at: string; week_start: string };
 export type Draw = Player & { id: string; prize: WheelPrize; created_at: string };
-export type Stock = { prize: WheelPrize; monthly_cap: number; won: number; released: number; live: boolean };
+export type Stock = {
+  prize: WheelPrize;
+  monthly_cap: number;
+  weekly_cap: number;
+  won: number;
+  won_this_week: number | null;
+  available_now: number | null;
+};
 export type Game = { game_start: string; game_title: string; players: number };
 export type PlayerGame = Omit<TaskEvent, "task_id" | "result_value"> & {
   game_knockouts: number;
@@ -81,7 +88,8 @@ export function gameBreakdown(rows: TaskEvent[]) {
 export function stockCounts(item: Stock) {
   return {
     remaining: Math.max(0, item.monthly_cap - item.won),
-    available: item.live ? Math.max(0, item.released - item.won) : 0,
+    remainingThisWeek: item.won_this_week === null ? null : Math.max(0, item.weekly_cap - item.won_this_week),
+    available: item.available_now,
   };
 }
 

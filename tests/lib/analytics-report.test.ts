@@ -32,10 +32,11 @@ describe("Club analytics filters and totals", () => {
     expect(taskBreakdown(tasks)[0]).toMatchObject({ id: "early", count: 2, players: 2 });
   });
 
-  it("distinguishes the month's remaining prizes from the currently available portion", () => {
-    const stock = { prize: "pass" as const, monthly_cap: 10, released: 4, won: 3, live: true };
-    expect(stockCounts(stock)).toEqual({ remaining: 7, available: 1 });
-    expect(stockCounts({ ...stock, live: false })).toEqual({ remaining: 7, available: 0 });
+  it("reports the two remaining limits and the available prizes separately", () => {
+    const stock = { prize: "pass" as const, monthly_cap: 10, weekly_cap: 3, won: 9, won_this_week: 1, available_now: 1 };
+    expect(stockCounts(stock)).toEqual({ remaining: 1, remainingThisWeek: 2, available: 1 });
+    expect(stockCounts({ ...stock, won_this_week: null, available_now: null }))
+      .toEqual({ remaining: 1, remainingThisWeek: null, available: null });
   });
 
   it("keeps the journal on the last page if filtering removed subsequent rows", () => {

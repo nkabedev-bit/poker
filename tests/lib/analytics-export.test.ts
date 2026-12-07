@@ -20,7 +20,7 @@ const activity: Parameters<typeof buildAnalyticsExport>[1] = {
     { ...row, id: "private-draw-id", player_name: "Старый ник", prize: "pass", created_at: row.game_start },
     { id: "another-private-id", account_id: null, player_name: "Гость", prize: "joke", created_at: row.game_start },
   ],
-  monthlyStock: [{ month_start: "2026-12-01", prize: "pass", won: 4, monthly_cap: 10, released: 6, live: true }],
+  monthlyStock: [{ month_start: "2026-12-01", prize: "pass", won: 4, monthly_cap: 10, weekly_cap: 3, won_this_week: 1, available_now: 2 }],
 };
 
 describe("Analytics export", () => {
@@ -57,6 +57,7 @@ describe("Analytics export", () => {
     ]);
     expect(data.lucky_wheel.monthly_inventory[0]).toMatchObject({
       month: "2026-12", won_this_month: 4, remaining_this_month: 6, available_now: 2,
+      weekly_cap: 3, won_this_week: 1, remaining_this_week: 2,
     });
   });
 

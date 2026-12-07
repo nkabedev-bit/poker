@@ -45,8 +45,8 @@ export function WheelReport({ filters, draws, stock }: { filters: Filters; draws
         <Activity filters={filters} bars={timeline(rows, filters, (row) => row.created_at)} label="Прокруты" />
         <Breakdown title="Что выпадало" filters={filters} items={breakdown} />
       </div>
-      <ReportTable title="Запас призов" subtitle={`${monthLabel(filters.month)} · весь клуб`}
-        headers={["Приз", "Лимит на месяц", "Выиграно", "Остаток месяца", "Доступно к розыгрышу"]}
+      <ReportTable title="Запас призов" subtitle={`${monthLabel(filters.month)} · весь клуб · неделя с понедельника 12:00 МСК`}
+        headers={["Приз", "Лимит на месяц", "Выиграно за месяц", "Остаток месяца", "Лимит на неделю", "Выиграно за неделю", "Доступно к розыгрышу"]}
         empty={stock.length ? undefined : "Данные о запасе пока недоступны."}>
         {stock.map((item) => {
           const { available, remaining } = stockCounts(item);
@@ -56,7 +56,9 @@ export function WheelReport({ filters, draws, stock }: { filters: Filters; draws
               <td>{prettyNumber(item.monthly_cap)}</td>
               <td>{prettyNumber(item.won)}</td>
               <td><strong className={styles.stockRemaining}>{prettyNumber(remaining)}</strong></td>
-              <td><span className={styles.availability} data-available={available > 0}>{item.live ? prettyNumber(available) : "—"}</span></td>
+              <td>{prettyNumber(item.weekly_cap)}</td>
+              <td>{item.won_this_week === null ? "—" : prettyNumber(item.won_this_week)}</td>
+              <td><span className={styles.availability} data-available={(available ?? 0) > 0}>{available === null ? "—" : prettyNumber(available)}</span></td>
             </tr>
           );
         })}
