@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { PlateForm } from "@/lib/players/plates";
+import { ludoplateWheelAsset } from "@/lib/battle-pass/public";
 
 /**
  * How a plate is drawn, carried over from the club's design (Claude Design, «Плашки
@@ -159,15 +160,60 @@ function insetBox(distance: number): CSSProperties {
   return { inset: px(distance) };
 }
 
+function drawLudoplate(width: number, height: number): PlateDrawing {
+  const cut = Math.min(12, Math.max(3, height * 0.22));
+  const edge = height < 20 ? 1 : 1.5;
+  const right = Math.min(Math.round(height * 1.04), Math.floor(width * 0.30));
+  const wheelStart = width - right - 1;
+  const points: Point[] = [[cut, 0], [width - 3, 0], [width, 3], [width, height - 3],
+    [width - 3, height], [cut, height], [0, height - cut], [0, cut]];
+  const upperEdge = box(cut, 0, width - cut - 3, edge);
+  const layers: PlateLayer[] = [
+    { style: {
+      ...FULL, clipPath: polygon(points),
+      background: "linear-gradient(100deg,#784899 0%,#41345f 37%,#316061 65%,#a67b42 100%)",
+    } },
+    { style: {
+      ...FULL, clipPath: polygon(insetPolygon(points, edge)),
+      background: "linear-gradient(165deg,#36112c 0%,#210c1f 44%,#120c1b 80%)",
+    } },
+    { style: {
+      ...upperEdge,
+      background: "linear-gradient(90deg,#c779ee 0%,#5a64ce 34%,#57e0d1 62%,#ffe4a0 95%)",
+    } },
+  ];
+
+  if (height >= 20) {
+    layers.push({
+      sheen: true,
+      style: {
+        ...box(cut, 0, Math.max(1, wheelStart - cut), edge + 1),
+        backgroundImage: "linear-gradient(90deg,transparent 37%,#fff5ce 49%,#fff 51%,transparent 62%)",
+        backgroundPosition: "100% 0",
+        backgroundSize: "300% 100%",
+      },
+    });
+  }
+
+  layers.push({ style: {
+    ...box(wheelStart, (height - right) / 2, right, right),
+    backgroundImage: `url("${ludoplateWheelAsset}")`,
+    backgroundRepeat: "no-repeat",
+    backgroundSize: "contain",
+  } });
+
+  return { layers, padLeft: Math.round(Math.max(8, cut + 4)), padRight: right + 4 };
+}
+
 /**
  * Draws a plate of the given shape and colour for a row `width` × `height` pixels.
  * `accent` is the colour as a hex; the plates with their own art ignore it.
  */
 export function drawPlate(form: PlateForm, accent: string, width: number, height: number): PlateDrawing {
-  if (form === "ludoplate") return drawPlate("quads", "#a592e8", width, height);
-
   const w = Math.max(40, width);
   const h = Math.max(8, height);
+  if (form === "ludoplate") return drawLudoplate(w, h);
+
   const A = accent;
   const champion = CHAMPION_FORMS.has(form);
   const level = h < 20 ? 0 : h < 30 ? 1 : 2;

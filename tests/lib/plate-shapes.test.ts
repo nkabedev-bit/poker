@@ -26,15 +26,26 @@ describe("drawing a plate", () => {
     expect(tall.layers.length).toBeGreaterThan(short.layers.length);
   });
 
-  it("gives only a champion's shape the sheen", () => {
+  it("gives champion shapes and the wheel prize the sheen", () => {
     const sheen = (form: Parameters<typeof drawPlate>[0]) =>
       drawPlate(form, "#9A5BD8", 410, 36).layers.some((layer) => layer.sheen);
 
     expect(sheen("royal_flush")).toBe(true);
     expect(sheen("jackpot")).toBe(true);
     expect(sheen("gatsby")).toBe(false);
+    expect(sheen("ludoplate")).toBe(true);
     // Nothing is drawn moving on a row where nothing else is.
     expect(drawPlate("royal_flush", "#9A5BD8", 410, 14).layers.some((layer) => layer.sheen)).toBe(false);
+  });
+
+  it("keeps the wheel medallion within its own end at full-table size", () => {
+    const short = drawPlate("ludoplate", "#9A5BD8", 410, 16);
+    expect(short.layers.at(-1)?.style).toMatchObject({
+      backgroundImage: 'url("/plates/ludoplate-wheel.webp")',
+      width: "17px",
+    });
+    expect(short.padRight).toBe(21);
+    expect(short.layers.some(({ sheen }) => sheen)).toBe(false);
   });
 
   it("sets the APC monogram in letters once there is room for it", () => {

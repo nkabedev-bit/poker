@@ -158,4 +158,27 @@ describe("client mini-app: Боевой пропуск", () => {
     await waitFor(() => expect(intro).toHaveProperty("open", false));
     expect(fetch).toHaveBeenLastCalledWith("/api/client-tma/battle-pass/intro", expect.objectContaining({ method: "POST" }));
   });
+
+  it("prioritizes the winning plate notice and acknowledges it on the way to the profile", async () => {
+    const plateDrawId = "00000000-0000-4000-8000-000000000033";
+    router.push.mockClear();
+    vi.mocked(fetch).mockImplementation(async (_url, options) =>
+      options?.method === "POST" ? new Response(null, { status: 204 }) : Response.json({ show: true, plateDrawId }),
+    );
+    const { container } = render(<WheelLaunchIntro initData="mock-init" />);
+    const dialog = container.querySelector("dialog")!;
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; };
+
+    const notice = await screen.findByRole("dialog", { name: "Вы выиграли Лудоплашку!" });
+    expect(within(notice).getByText(/уже в вашем профиле/)).toBeTruthy();
+    fireEvent.click(within(notice).getByRole("button", { name: "Моя плашка" }));
+
+    expect(router.push).toHaveBeenCalledWith("/client/profile/plate");
+    expect(fetch).toHaveBeenLastCalledWith("/api/client-tma/battle-pass/intro", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ plateDrawId }),
+    }));
+    await waitFor(() => expect(dialog.open).toBe(false));
+  });
 });

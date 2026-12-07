@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
@@ -8,7 +9,7 @@ import {
 } from "lucide-react";
 import { LoadingScreen, PageTitle, PrimaryButton } from "../_components/ui";
 import { useBattlePass } from "../_components/use-battle-pass";
-import { ludoplateLabel, pokerPredictionLabel, weeklyGameMinutesForSpin, type WheelPrize } from "@/lib/battle-pass/public";
+import { ludoplateLabel, ludoplateProfileHref, ludoplateWheelAsset, pokerPredictionLabel, weeklyGameMinutesForSpin, type WheelPrize } from "@/lib/battle-pass/public";
 import { dealerPredictions } from "./predictions";
 import { ReviewRequest } from "./review-request";
 import styles from "./wheel.module.css";
@@ -151,7 +152,9 @@ export default function ClientLuckyWheelPage() {
             <div aria-live="polite" className={styles.outcome}>
               {spinError ? <p role="alert">{spinError}</p> : result ? (
                 <div className={styles.result}>
-                  <result.icon size={22} className={styles.resultIcon} />
+                  {result.id === "plate"
+                    ? <Image alt="" className={styles.resultIcon} src={ludoplateWheelAsset} width={30} height={30} unoptimized />
+                    : <result.icon size={22} className={styles.resultIcon} />}
                   <div>
                     <strong>{result.name}</strong>
                     {result.id === "repeat" ? <p>Спин можно повторить.</p> : null}
@@ -161,7 +164,7 @@ export default function ClientLuckyWheelPage() {
                     ) : null}
                     {result.id === "track" ? <p>Отправьте /music в клиентском боте или покажите выигрыш флору.</p> : null}
                     {result.id === "plate" ? (
-                      <p>Приз действует месяц с момента выигрыша. <Link className="underline underline-offset-2" href="/client/profile/plate">Моя плашка</Link></p>
+                      <p>Приз действует месяц с момента выигрыша. <Link className="underline underline-offset-2" href={ludoplateProfileHref}>Моя плашка</Link></p>
                     ) : null}
                     {prediction ? <p>{prediction}</p> : null}
                   </div>
