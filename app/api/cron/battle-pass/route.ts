@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { notifyClientUser } from "@/lib/client-bot/notify";
 import { syncAchievementSpins } from "@/lib/battle-pass/achievement-spins";
-import { sendWheelPrizeNotices } from "@/lib/battle-pass/prize-notices";
+import { sendWheelAdminDigest, sendWheelPrizeNotices } from "@/lib/battle-pass/prize-notices";
 import { getServerEnv } from "@/lib/env";
 
 export const maxDuration = 60;
@@ -47,6 +47,7 @@ export async function POST(request: Request) {
     }
 
     await sendWheelPrizeNotices(supabase);
+    await sendWheelAdminDigest(supabase);
     await syncAchievementSpins(supabase);
     return NextResponse.json({ ok: true });
   } catch (error) {

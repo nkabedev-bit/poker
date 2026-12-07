@@ -17,7 +17,10 @@ vi.mock("@/lib/env", () => ({
 }));
 vi.mock("@/lib/client-bot/notify", () => ({ notifyClientUser: mocks.notify }));
 vi.mock("@/lib/battle-pass/achievement-spins", () => ({ syncAchievementSpins: async () => {} }));
-vi.mock("@/lib/battle-pass/prize-notices", () => ({ sendWheelPrizeNotices: async () => {} }));
+vi.mock("@/lib/battle-pass/prize-notices", () => ({
+  sendWheelPrizeNotices: async () => {},
+  sendWheelAdminDigest: async () => false,
+}));
 
 const { POST } = await import("@/app/api/cron/battle-pass/route");
 
