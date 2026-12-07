@@ -28,6 +28,12 @@ const itemFieldMeta: Record<ReportTab, { label: string; all: string }> = {
   signups: { label: "Статус", all: "Все статусы" },
 };
 
+function previousMonthRange(today: string) {
+  const firstOfThisMonth = `${today.slice(0, 7)}-01`;
+  const lastOfPrevMonth = shiftDay(firstOfThisMonth, -1);
+  return { from: `${lastOfPrevMonth.slice(0, 7)}-01`, to: lastOfPrevMonth };
+}
+
 export function FilterBar({ filters, today, games = [], playerName }: {
   filters: Filters;
   today: string;
@@ -35,10 +41,13 @@ export function FilterBar({ filters, today, games = [], playerName }: {
   playerName?: string;
 }) {
   const wheel = filters.tab === "wheel";
+  const prevMonth = previousMonthRange(today);
   const presets = [
-    { name: "7 дней", from: shiftDay(today, -6) },
-    { name: "30 дней", from: shiftDay(today, -29) },
-    { name: "Этот месяц", from: `${today.slice(0, 7)}-01` },
+    { name: "7 дней", from: shiftDay(today, -6), to: today },
+    { name: "30 дней", from: shiftDay(today, -29), to: today },
+    { name: "Этот месяц", from: `${today.slice(0, 7)}-01`, to: today },
+    { name: "Прошлый месяц", from: prevMonth.from, to: prevMonth.to },
+    { name: "90 дней", from: shiftDay(today, -89), to: today },
   ];
   const labels = tabItemLabels[filters.tab];
   const itemField = itemFieldMeta[filters.tab];
@@ -48,9 +57,9 @@ export function FilterBar({ filters, today, games = [], playerName }: {
       <div className={styles.filterHeading}>
         <div className={styles.panelTitle}><ListFilter size={16} /><h2>Фильтры</h2></div>
         <div className={styles.presets} aria-label="Быстрый выбор периода">
-          {presets.map(({ name, from }) => (
-            <Link key={name} prefetch={false} aria-current={filters.from === from && filters.to === today ? "true" : undefined}
-              href={reportHref(filters, { from, to: today, game: "" })}>{name}</Link>
+          {presets.map(({ name, from, to }) => (
+            <Link key={name} prefetch={false} aria-current={filters.from === from && filters.to === to ? "true" : undefined}
+              href={reportHref(filters, { from, to, game: "" })}>{name}</Link>
           ))}
         </div>
       </div>

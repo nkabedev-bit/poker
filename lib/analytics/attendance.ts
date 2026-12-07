@@ -101,6 +101,35 @@ export function newcomerConversion(rows: AttendanceEntry[]) {
   };
 }
 
+export function cleanDisplayName(value: string) {
+  const cleaned = value
+    .replace(/[\u200B-\u200F\u2060\u2800\u3164\uFEFF\u00AD]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || "Без имени";
+}
+
+export function attendancePlayerBreakdown(rows: AttendanceEntry[], totalGames?: number) {
+  const gamesCount = totalGames ?? new Set(rows.map((row) => new Date(row.game_start).toISOString())).size;
+  return [...Map.groupBy(rows, playerKey)]
+    .map(([, items]) => {
+      const sorted = [...items].sort((a, b) => Date.parse(b.game_start) - Date.parse(a.game_start));
+      const latest = sorted[0];
+      return {
+        id: latest.account_id,
+        name: cleanDisplayName(latest.player_name),
+        visits: items.length,
+        totalCareerGames: Math.max(...items.map((item) => item.career_game_number)),
+        shareOfGames: gamesCount > 0 ? items.length / gamesCount : 0,
+        lastGameStart: latest.game_start,
+        rebuys: items.reduce((sum, item) => sum + item.rebuys, 0),
+      };
+    })
+    .sort((a, b) => b.visits - a.visits
+      || b.totalCareerGames - a.totalCareerGames
+      || a.name.localeCompare(b.name, "ru"));
+}
+
 export function attendanceWeekdayBreakdown(rows: AttendanceEntry[]) {
   const buckets = weekdayLabels.map((label, dayIndex) => ({
     dayIndex,
