@@ -36,6 +36,19 @@ function namesOf(holders: Array<{ name: string }> | undefined) {
 }
 
 describe("buildClubAchievements", () => {
+  it("counts each tournament once even if the player led at several breaks", () => {
+    const games = Array.from({ length: 10 }, (_, index) =>
+      evening(index + 1, [{ name: "Anna" }, { name: "Boris" }]).map((row) => ({
+        ...row,
+        chipLeadBreakStreak: row.playerName === "Anna" ? 1 : index < 9 ? 2 : 0,
+      })),
+    ).flat();
+    const club = buildClubAchievements(games, []);
+
+    expect(namesOf(club.holders["held-the-crown"])).toEqual(["Boris"]);
+    expect(namesOf(club.holders["leader-ten"])).toEqual(["Anna"]);
+  });
+
   it("counts everyone who has played, and nobody who has not", () => {
     const club = buildClubAchievements(
       evening(1, [{ name: "Anna", telegramId: 1 }, { name: "Boris" }, { name: "Cyril" }]),

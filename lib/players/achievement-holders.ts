@@ -29,7 +29,7 @@ const CACHE_TTL_MS = 5 * 60_000;
 
 const RESULT_COLUMNS = "telegram_id, player_key, player_name, place, knockouts, started_at";
 /** Added to the table later, by migrations the club runs by hand. */
-const OPTIONAL_RESULT_COLUMNS = ["rebuys", "seat_order", "final_table_size"] as const;
+const OPTIONAL_RESULT_COLUMNS = ["rebuys", "seat_order", "final_table_size", "chip_lead_break_streak"] as const;
 
 export type ClubResultRow = PlayerResultRow & {
   playerKey: string;
@@ -79,6 +79,7 @@ export type ClubAchievementsContext = {
 };
 
 type RawResult = {
+  chip_lead_break_streak?: number | string | null;
   final_table_size?: number | string | null;
   knockouts: number | string | null;
   place: number | null;
@@ -250,6 +251,7 @@ async function readAllResults(supabase: SupabaseClient): Promise<ClubResultRow[]
   }
 
   return rows.map((row) => ({
+    chipLeadBreakStreak: Number(row.chip_lead_break_streak ?? 0),
     finalTableSize:
       row.final_table_size === null || row.final_table_size === undefined
         ? null

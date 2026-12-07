@@ -73,6 +73,42 @@ const Pistol = ({ size = 24, ...props }: IconProps) => (
   </svg>
 );
 
+function CrownPause({ size = 24, ...props }: IconProps) {
+  return (
+    <svg
+      fill="none"
+      height={size}
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      viewBox="0 0 24 24"
+      width={size}
+      {...props}
+    >
+      <path d="m3 6 4.5 3L12 3l4.5 6L21 6l-2 8H5zM10 17v4m4-4v4" />
+    </svg>
+  );
+}
+
+function ChipTen({ size = 24, ...props }: IconProps) {
+  return (
+    <svg
+      fill="none"
+      height={size}
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      viewBox="0 0 24 24"
+      width={size}
+      {...props}
+    >
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M12 2.5v3m0 13v3M2.5 12h3m13 0h3M8 10l1.5-1v6" />
+      <rect x="12.5" y="9" width="3.5" height="6" rx="1.75" />
+    </svg>
+  );
+}
+
 const ICONS: Record<AchievementIconName, ComponentType<IconProps>> = {
   "alarm-clock": AlarmClock,
   anvil: Anvil,
@@ -83,9 +119,11 @@ const ICONS: Record<AchievementIconName, ComponentType<IconProps>> = {
   "calendar-check": CalendarCheck,
   "calendar-range": CalendarRange,
   check: Check,
+  "chip-ten": ChipTen,
   clock: Clock,
   compass: Compass,
   crown: Crown,
+  "crown-pause": CrownPause,
   dumbbell: Dumbbell,
   eye: Eye,
   flag: Flag,

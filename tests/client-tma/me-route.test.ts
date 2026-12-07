@@ -44,12 +44,14 @@ const supabase = {
 // Every counter different from the others, so a field sent under the wrong name shows.
 const COUNTED: PlayerStats = {
   bestAttendanceStreak: 9,
+  bestChipLeadBreakStreak: 3,
   bestFinalsInWeek: 2,
   bestMissStreak: 5,
   bestTop9Streak: 3,
   bestTopTenSeasonStreak: 4,
   bestTournamentBounty: 8.5,
   bestWinStreak: 11,
+  chipLeadTournaments: 10,
   cleanPodiums: 1,
   cleanWins: 13,
   comebackWins: 2,
@@ -93,13 +95,13 @@ describe("client mini-app API: свой профиль", () => {
     expect(stats).toEqual(COUNTED);
   });
 
-  it("lights up a clean podium and a comeback on the player's own screen", async () => {
+  it("lights up podium, comeback and chip-leader achievements on the player's own screen", async () => {
     const { stats } = await openOwnProfile();
     const earned = getAchievements({ ...EMPTY_PLAYER_STATS, ...stats })
       .filter((achievement) => achievement.earned)
       .map((achievement) => achievement.id);
 
-    expect(earned).toEqual(expect.arrayContaining(["no-insurance", "comeback"]));
+    expect(earned).toEqual(expect.arrayContaining(["no-insurance", "comeback", "held-the-crown", "leader-ten"]));
   });
 
   // The avatar wears it everywhere, the player's own profile first.

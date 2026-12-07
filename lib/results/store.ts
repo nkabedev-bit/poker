@@ -36,6 +36,32 @@ async function resolveGameTitle(
   return { eventId: event?.id ?? null, title: event?.title || fallbackTitle };
 }
 
+async function readChipLeadStreaks(supabase: SupabaseClient, tournamentId: string, startedAt: string) {
+  const { data: breaks, error } = await supabase
+    .from("tournament_break_chip_counts")
+    .select("break_number, leader_ids")
+    .eq("tournament_id", tournamentId)
+    .eq("started_at", startedAt)
+    .order("break_number");
+
+  if (error || !breaks) {
+    if (error && error.code !== "PGRST205" && error.code !== "42P01") {
+      console.warn("Failed to read break chip leaders", error);
+    }
+    return null;
+  }
+
+  const streaks = new Map<string, { lastBreak: number; run: number; best: number }>();
+  for (const { break_number, leader_ids } of breaks as { break_number: number; leader_ids: string[] }[]) {
+    for (const id of leader_ids) {
+      const previous = streaks.get(id);
+      const run = previous && previous.lastBreak === break_number - 1 ? previous.run + 1 : 1;
+      streaks.set(id, { lastBreak: break_number, run, best: Math.max(previous?.best ?? 0, run) });
+    }
+  }
+  return streaks;
+}
+
 /**
  * Stores the finishing table of a tournament. Called at the moment the game ends and
  * before the roster is wiped, so the evening survives as history.
@@ -66,6 +92,11 @@ export async function saveTournamentResults({
     .select("name")
     .eq("id", tournamentId)
     .maybeSingle();
+
+  const chipLeadStreaks = extras.settings.sheetsSessionStartedAt
+    ? await readChipLeadStreaks(supabase, tournamentId, startedAt.toISOString())
+    : null;
+  const playerIdByName = new Map(players.map((player) => [player.name || "Без имени", player.id]));
 
   // Games belong to the season that was collecting them, not to whatever period a date
   // could be read as later. With no season open the game is stored outside the rating.
@@ -110,9 +141,14 @@ export async function saveTournamentResults({
     // Null would say "nobody knows"; the roster knows, so zero is written as zero.
     rebuys: (index: number) => rows[index].rebuys,
     seat_order: (index: number) => rows[index].seatOrder,
+    chip_lead_break_streak: (index: number) =>
+      chipLeadStreaks?.get(playerIdByName.get(rows[index].playerName) ?? "")?.best ?? 0,
   };
 
-  let columns = Object.keys(optionalColumns) as Array<keyof typeof optionalColumns>;
+  const availableColumns = Object.keys(optionalColumns) as Array<keyof typeof optionalColumns>;
+  let columns = chipLeadStreaks
+    ? availableColumns
+    : availableColumns.filter((column) => column !== "chip_lead_break_streak");
   for (;;) {
     const { error } = await supabase.from("tournament_results").upsert(
       baseRows.map((row, index) => ({

@@ -174,12 +174,14 @@ export async function GET(request: Request) {
     // existed count too, because the club's old sheets were imported into the same table.
     stats: {
       bestAttendanceStreak: stats.bestAttendanceStreak,
+      bestChipLeadBreakStreak: stats.bestChipLeadBreakStreak,
       bestFinalsInWeek: stats.bestFinalsInWeek,
       bestMissStreak: stats.bestMissStreak,
       bestTop9Streak: stats.bestTop9Streak,
       bestTopTenSeasonStreak: stats.bestTopTenSeasonStreak,
       bestTournamentBounty: stats.bestTournamentBounty,
       bestWinStreak: stats.bestWinStreak,
+      chipLeadTournaments: stats.chipLeadTournaments,
       cleanPodiums: stats.cleanPodiums,
       cleanWins: stats.cleanWins,
       comebackWins: stats.comebackWins,

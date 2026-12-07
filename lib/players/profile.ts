@@ -13,6 +13,7 @@ import { readAllPages } from "@/lib/supabase/read-all-pages";
 const FIELD_GAMES_PER_REQUEST = 100;
 
 type StoredGame = {
+  chip_lead_break_streak?: number | string | null;
   final_table_size?: number | string | null;
   knockouts: number | string | null;
   place: number | null;
@@ -22,6 +23,7 @@ type StoredGame = {
 };
 
 export type PlayedGame = {
+  chipLeadBreakStreak?: number;
   /** How many places made the final table that evening; null before it was kept. */
   finalTableSize?: number | null;
   knockouts: number;
@@ -49,7 +51,7 @@ export type ProfileOwner = { accountId: string | null; nickname: string; telegra
  * missing — those games simply say they do not know.
  */
 const GAME_COLUMNS = "place, knockouts, started_at";
-const OPTIONAL_GAME_COLUMNS = ["rebuys", "seat_order", "final_table_size"] as const;
+const OPTIONAL_GAME_COLUMNS = ["rebuys", "seat_order", "final_table_size", "chip_lead_break_streak"] as const;
 
 function readNullableNumber(value: unknown) {
   return value === null || value === undefined ? null : Number(value);
@@ -101,6 +103,9 @@ export async function readPlayerGames(
   }
 
   return games.map((record) => ({
+    ...(record.chip_lead_break_streak != null
+      ? { chipLeadBreakStreak: Number(record.chip_lead_break_streak) }
+      : {}),
     finalTableSize: readNullableNumber(record.final_table_size),
     knockouts: Number(record.knockouts ?? 0),
     place: record.place,

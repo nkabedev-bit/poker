@@ -1,6 +1,7 @@
 export type PlayerStats = {
   // Longest run of the club's tournaments attended without missing one.
   bestAttendanceStreak: number;
+  bestChipLeadBreakStreak: number;
   // Most final tables inside any seven days.
   bestFinalsInWeek: number;
   // Best number of knockouts in a single tournament (bounty shares, so a split knockout
@@ -14,6 +15,7 @@ export type PlayerStats = {
   bestTopTenSeasonStreak: number;
   // Longest run of wins in the player's own games.
   bestWinStreak: number;
+  chipLeadTournaments: number;
   // Podiums taken on the first bullet, with no re-entry bought that evening.
   cleanPodiums: number;
   // Wins taken on the first bullet, with no re-entry bought that evening.
@@ -53,9 +55,11 @@ export type AchievementIcon =
   | "calendar-check"
   | "calendar-range"
   | "check"
+  | "chip-ten"
   | "clock"
   | "compass"
   | "crown"
+  | "crown-pause"
   | "dumbbell"
   | "eye"
   | "flag"
@@ -186,7 +190,9 @@ const ACHIEVEMENT_SECTIONS: { items: AchievementDefinition[]; title: string }[] 
     title: "Специальные достижения",
     items: [
       { description: "Последнее место", goal: 1, icon: "briefcase", id: "early-flight", metric: "lastPlace", title: "Ранний рейс" },
+      { description: "Быть чиплидером два перерыва подряд в одном турнире", goal: 2, icon: "crown-pause", id: "held-the-crown", metric: "bestChipLeadBreakStreak", title: "Удержал корону" },
       { description: "3 сезона подряд в топ-10 рейтинга", goal: 3, icon: "eye", id: "in-sight", metric: "bestTopTenSeasonStreak", title: "В поле зрения" },
+      { description: "Быть чиплидером хотя бы на одном перерыве в каждом из 10 турниров", goal: 10, icon: "chip-ten", id: "leader-ten", metric: "chipLeadTournaments", title: "Десятка лидера" },
     ],
   },
   {
@@ -271,12 +277,14 @@ export const ACHIEVEMENTS_TOTAL = ACHIEVEMENT_SECTIONS.reduce(
 
 export const EMPTY_PLAYER_STATS: PlayerStats = {
   bestAttendanceStreak: 0,
+  bestChipLeadBreakStreak: 0,
   bestFinalsInWeek: 0,
   bestMissStreak: 0,
   bestTop9Streak: 0,
   bestTopTenSeasonStreak: 0,
   bestTournamentBounty: 0,
   bestWinStreak: 0,
+  chipLeadTournaments: 0,
   cleanPodiums: 0,
   cleanWins: 0,
   comebackWins: 0,

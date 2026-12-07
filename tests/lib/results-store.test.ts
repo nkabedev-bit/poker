@@ -28,7 +28,7 @@ function player(overrides: Partial<TournamentPlayer>): TournamentPlayer {
  * The club's database, missing whichever late columns a test names. Every upsert is
  * recorded, the ones it refused as well.
  */
-function database(missing: string[]) {
+function database(missing: string[], breaks?: { break_number: number; leader_ids: string[] }[]) {
   const upserts: Array<Array<Record<string, unknown>>> = [];
 
   const chain = () => {
@@ -45,6 +45,10 @@ function database(missing: string[]) {
   };
 
   const from = (table: string) => {
+    if (table === "tournament_break_chip_counts") {
+      const query = { ...chain(), order: async () => ({ data: breaks ?? null, error: null }) };
+      return { select: () => ({ eq: () => ({ eq: () => query }) }) };
+    }
     if (table !== "tournament_results") return chain();
 
     return {
@@ -109,6 +113,26 @@ describe("saveTournamentResults — columns the club has not added yet", () => {
     expect(upserts[0]).toEqual([expect.objectContaining({ place: null, telegram_id: 77 })]);
     expect(await readPlayerPricing(supabase, identity)).toMatchObject({ firstGame: false });
     expect(buildPlayerCharge({ ...newcomer, statusGames: 1 }, getFinancePrices({ buyIn: 1250 })).total).toBe(1250);
+  });
+
+  it("archives the longest chip-leader streak without crossing missing breaks", async () => {
+    const { supabase, upserts } = database([], [
+      { break_number: 1, leader_ids: ["a", "b"] },
+      { break_number: 3, leader_ids: ["a", "b"] },
+      { break_number: 4, leader_ids: ["a"] },
+    ]);
+    await saveTournamentResults({
+      extras: mergeTournamentExtras({ settings: { sheetsSessionStartedAt: "2026-09-27T15:00:00.000Z" } }),
+      players: [
+        player({ id: "a", name: "Chura", finishPlace: 1 }),
+        player({ id: "b", name: "Vera", finishPlace: 2 }),
+        player({ id: "c", name: "Guest", finishPlace: 3 }),
+      ],
+      supabase,
+      tournamentId: "tournament-1",
+    });
+
+    expect(upserts[0].map((row) => row.chip_lead_break_streak)).toEqual([2, 1, 0]);
   });
 
   it("writes how early each player sat down where the column is there", async () => {

@@ -1,6 +1,7 @@
 import { buildNicknameKey } from "@/lib/players/nickname-key";
 
 export type PlayerResultRow = {
+  chipLeadBreakStreak?: number | null;
   /**
    * How many places made the final table that evening; null for a game stored before
    * the club kept it, which counts nine.
@@ -18,6 +19,7 @@ export type PlayerResultRow = {
 export type ComputedPlayerStats = {
   // Longest run of the club's tournaments the player came to without missing one.
   bestAttendanceStreak: number;
+  bestChipLeadBreakStreak: number;
   // Most final tables inside any seven days.
   bestFinalsInWeek: number;
   bestMissStreak: number;
@@ -25,6 +27,7 @@ export type ComputedPlayerStats = {
   bestTournamentBounty: number;
   // Longest run of wins in the player's own games.
   bestWinStreak: number;
+  chipLeadTournaments: number;
   // Podium finishes taken on the first bullet, without buying a re-entry.
   cleanPodiums: number;
   // Wins taken on the first bullet, without buying a re-entry.
@@ -202,6 +205,7 @@ export function computePlayerStats(
 
   return {
     bestAttendanceStreak: countBestAttendanceStreak(played, clubGames),
+    bestChipLeadBreakStreak: played.reduce((best, row) => Math.max(best, row.chipLeadBreakStreak ?? 0), 0),
     bestFinalsInWeek: countBestFinalsInWeek(played),
     bestMissStreak,
     bestTop9Streak,
@@ -210,6 +214,9 @@ export function computePlayerStats(
       0,
     ),
     bestWinStreak,
+    chipLeadTournaments: new Set(
+      played.filter((row) => (row.chipLeadBreakStreak ?? 0) > 0).map((row) => timeOf(row.startedAt)),
+    ).size,
     // A row that knows nothing about re-entries earns nothing: the club would rather
     // withhold the badge than hand it out on an evening it cannot vouch for.
     cleanPodiums: played.filter((row) => isPodium(row.place) && row.rebuys === 0).length,
