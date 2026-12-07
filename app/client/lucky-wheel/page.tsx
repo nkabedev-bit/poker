@@ -182,6 +182,12 @@ export default function ClientLuckyWheelPage() {
               <span><strong>Достижения</strong><small>За каждые 3 достижения — 1 спин</small></span>
               <ChevronRight size={17} />
             </Link>
+            <div className={styles.passLink}>
+              <span><strong>Приглашение друга</strong><small>1 спин, когда приглашённый вами друг сыграет свой первый турнир</small></span>
+            </div>
+            <div className={styles.passLink}>
+              <span><strong>Возвращение к игре</strong><small>1 спин за сыгранный турнир после перерыва в 21 день или больше</small></span>
+            </div>
             <div className={styles.gameTime}>
               <strong>15 часов игры за неделю — 1 спин</strong>
               <small>{data.gameTimeSpinEarned ? "Спин за эту неделю начислен" : `${gameTime} из 15 ч`}</small>
