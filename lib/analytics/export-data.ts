@@ -1,5 +1,17 @@
 import { prizeLabels, reportTimeZone, taskLabels, type ReportPeriod } from "./filters";
 import {
+  attendanceBreakdown, attendanceGameBreakdown, attendanceSegment, newcomerConversion,
+  type AttendanceEntry, type LapsedPlayer,
+} from "./attendance";
+import {
+  revenueArticleBreakdown, revenueCategory, revenueCategoryBreakdown, revenueGameBreakdown, revenueSummary,
+  type RevenueEntry,
+} from "./revenue";
+import {
+  isLateCancellation, signupStatusBreakdown, signupsSummary,
+  type SignupCancellation, type SignupEntry, type SignupEventSummary,
+} from "./signups";
+import {
   countPlayers, isWin, prizeBreakdown, stockCounts, taskBreakdown,
   type Draw, type Game, type MonthlyStock, type PlayerGame, type Reward, type TaskEvent,
 } from "./report";
@@ -11,6 +23,9 @@ type ExportActivity = {
   playerGames: PlayerGame[];
   draws: Draw[];
   monthlyStock: MonthlyStock[];
+  attendance?: { entries: AttendanceEntry[]; lapsed: LapsedPlayer[] };
+  revenue?: { entries: RevenueEntry[] };
+  signups?: { events: SignupEventSummary[]; entries: SignupEntry[]; cancellations: SignupCancellation[] };
 };
 
 const rewardRules = {
@@ -21,6 +36,12 @@ const rewardRules = {
 
 export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActivity, exportedAt: string) {
   const { tasks, rewards, games, playerGames, draws, monthlyStock } = activity;
+  const attendanceEntries = activity.attendance?.entries ?? [];
+  const attendanceLapsed = activity.attendance?.lapsed ?? [];
+  const revenueEntries = activity.revenue?.entries ?? [];
+  const signupEvents = activity.signups?.events ?? [];
+  const signupEntries = activity.signups?.entries ?? [];
+  const signupCancellations = activity.signups?.cancellations ?? [];
   const players = new Map<string, { player_ref: string; nickname: string }>();
 
   function playerRef(id: string | null, nickname: string) {
@@ -66,6 +87,69 @@ export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActiv
     outcome: row.prize,
   }));
   const wins = draws.filter(isWin);
+  const attendanceLog = attendanceEntries.map((row) => ({
+    player_ref: playerRef(row.account_id, row.player_name),
+    nickname: row.player_name,
+    game_start: row.game_start,
+    game_title: row.game_title,
+    segment: attendanceSegment(row),
+    career_game_number: row.career_game_number,
+    place: row.place,
+    knockouts: row.knockouts,
+    rebuys: row.rebuys,
+    early_seating: row.early,
+    returned_next_game_at: row.next_game_start,
+  }));
+  const lapsedLog = attendanceLapsed.map((row) => ({
+    player_ref: playerRef(row.account_id, row.player_name),
+    total_games: row.total_games,
+    last_game_start: row.last_game_start,
+    days_since_last: row.days_since_last,
+  }));
+  const conversion = newcomerConversion(attendanceEntries);
+  const revSummary = revenueSummary(revenueEntries);
+  const revenueLog = revenueEntries.map((row) => ({
+    player_ref: playerRef(row.account_id, row.player_name),
+    nickname: row.player_name,
+    game_start: row.game_start,
+    game_title: row.game_title,
+    category: revenueCategory(row),
+    ticket_type: row.ticket_type,
+    free_entry: row.free_entry,
+    free_reason: row.free_reason,
+    tier: row.tier,
+    ticket_sum: row.ticket_sum,
+    reentries_count: row.reentries_count,
+    reentries_sum: row.reentries_sum,
+    double_reentries_count: row.double_reentries_count,
+    double_reentries_sum: row.double_reentries_sum,
+    addons_count: row.addons_count,
+    addons_sum: row.addons_sum,
+    total_sum: row.total_sum,
+    paid: row.paid,
+    payment_method: row.payment_method,
+    paid_at: row.paid_at,
+  }));
+  const signupsSum = signupsSummary(signupEvents, signupEntries, signupCancellations);
+  const signupLog = signupEntries.map((row) => ({
+    player_ref: playerRef(row.account_id, row.player_name),
+    nickname: row.player_name,
+    game_start: row.game_start,
+    game_title: row.game_title,
+    status: row.status,
+    ticket_type: row.ticket_type,
+    use_pass: row.use_pass,
+    created_at: row.created_at,
+  }));
+  const cancellationLog = signupCancellations.map((row) => ({
+    player_ref: playerRef(row.account_id, row.player_name),
+    nickname: row.player_name,
+    game_start: row.game_start,
+    game_title: row.game_title,
+    cancelled_at: row.cancelled_at,
+    hours_before_start: row.hours_before_start,
+    late: isLateCancellation(row),
+  }));
 
   return {
     schema_version: 1,
@@ -73,11 +157,14 @@ export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActiv
     period: { from: period.from, to: period.to, inclusive: true, timezone: reportTimeZone },
     exported_at: exportedAt,
     notes: {
-      scope: "Выгрузка включает обе вкладки за выбранный период. Фильтры по игроку, заданию, турниру и призу относятся к экрану отчёта.",
+      scope: "Выгрузка включает все вкладки аналитики за выбранный период (Боевой пропуск, Колесо удачи, Посещаемость, Выручка, Записи и явка). Фильтры по игроку, заданию, турниру и категории относятся к экрану отчёта.",
       battle_pass: "Неделя Боевого пропуска начинается в понедельник в 12:00 МСК. Каждый порог засчитывается один раз за неделю. История по турнирам содержит накопленный прогресс, включая вклад более ранних игр той же недели. Журнал зачётов привязан к началу турнира, журнал наград — к моменту выдачи.",
-      joins: "player_ref связывает строки с клубными никами в players и действует внутри этого файла. game_start связывает прогресс и зачёты с турнирами.",
+      joins: "player_ref связывает строки с клубными никами в players и действует внутри этого файла. game_start связывает прогресс, зачёты, посещаемость, кассу и записи с турнирами.",
       wheel: "В журнале один результат на прокрут, включая повторные попытки. Призовыми считаются результаты кроме повторного спина и покерного предсказания.",
-      inventory: "Запас охватывает полные календарные месяцы выбранного периода. Для текущего месяца указаны выигрыши за текущую неделю и количество призов, которое можно разыграть с учётом обоих лимитов. Неделя начинается в понедельник в 12:00 МСК.",
+      inventory: "Запас призов показан за полные календарные месяцы, которые пересекают выбранный период. Остатки рассчитаны на момент выгрузки. Доступное к розыгрышу количество указывается для текущего месяца.",
+      attendance: "Сегмент игрока определяется номером его карьерной игры на момент турнира (1 — новичок, 2–5 — вернувшийся, 6+ — регуляр). Остывшие регуляры — от 3 игр в клубе без визитов 14+ дней на конец периода.",
+      revenue: "Снимки кассы сохраняются при финише турнира и обновляются при доплатах в settling.",
+      signups: "Поздней считается отмена за 3 часа и меньше до старта турнира.",
     },
     players: [...players.values()],
     battle_pass: {
@@ -115,6 +202,49 @@ export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActiv
           available_now: available,
         };
       }),
+    },
+    attendance: {
+      summary: {
+        entries: attendanceEntries.length,
+        unique_players: countPlayers(attendanceEntries),
+        tournaments: attendanceGameBreakdown(attendanceEntries).length,
+        newcomers: conversion.totalNewcomers,
+        newcomers_returned: conversion.returned,
+        newcomers_returned_30d: conversion.returnedWithin30d,
+      },
+      by_segment: attendanceBreakdown(attendanceEntries).map(({ id, count, players }) => ({ segment: id, count, players })),
+      tournaments: attendanceGameBreakdown(attendanceEntries),
+      lapsed_regulars: lapsedLog,
+      entries: attendanceLog,
+    },
+    revenue: {
+      summary: revSummary,
+      by_category: revenueCategoryBreakdown(revenueEntries).map(({ id, count, sum, players }) => ({
+        category: id, count, sum, players,
+      })),
+      by_article: revenueArticleBreakdown(revenueEntries),
+      tournaments: revenueGameBreakdown(revenueEntries),
+      entries: revenueLog,
+    },
+    signups: {
+      summary: signupsSum,
+      by_status: signupStatusBreakdown(signupEntries).map(({ id, count, players }) => ({ status: id, count, players })),
+      events: signupEvents.map((event) => ({
+        game_start: event.game_start,
+        game_title: event.game_title,
+        max_players: event.max_players,
+        buy_in: event.buy_in,
+        signed_up: event.signed_up,
+        seated: event.seated,
+        no_show: event.no_show,
+        cancelled: event.cancelled,
+        waitlist: event.waitlist,
+        reserved: event.reserved,
+        duo_count: event.duo_count,
+        pass_count: event.pass_count,
+      })),
+      entries: signupLog,
+      cancellations: cancellationLog,
     },
   };
 }

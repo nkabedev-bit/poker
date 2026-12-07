@@ -4,12 +4,24 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { readAllPages } from "@/lib/supabase/read-all-pages";
 import { getServerEnv } from "@/lib/env";
 import { reportBounds, type Filters, type ReportPeriod } from "./filters";
+import type { AttendanceEntry, LapsedPlayer } from "./attendance";
+import type { RevenueEntry } from "./revenue";
+import type { SignupCancellation, SignupEntry, SignupEventSummary } from "./signups";
 import type { Draw, Game, MonthlyStock, PlayerGame, Reward, Stock, TaskEvent, TaskGameProgress } from "./report";
 
 type Bounds = ReturnType<typeof reportBounds>;
 type PassActivity = { tasks: TaskEvent[]; rewards: Reward[]; games: Game[] };
 type PassReport = PassActivity & { tab: "pass"; progress: TaskGameProgress[] };
 type WheelReport = { tab: "wheel"; draws: Draw[]; stock: Stock[] };
+type AttendanceReport = { tab: "attendance"; entries: AttendanceEntry[]; lapsed: LapsedPlayer[] };
+type RevenueReport = { tab: "revenue"; entries: RevenueEntry[] };
+type SignupsReport = {
+  tab: "signups";
+  events: SignupEventSummary[];
+  entries: SignupEntry[];
+  cancellations: SignupCancellation[];
+};
+export type AnalyticsReport = PassReport | WheelReport | AttendanceReport | RevenueReport | SignupsReport;
 
 function reportClient() {
   const env = getServerEnv();
@@ -50,7 +62,50 @@ async function readDraws(supabase: SupabaseClient, bounds: Bounds): Promise<Draw
   }));
 }
 
-export async function readReport(filters: Filters): Promise<PassReport | WheelReport> {
+async function readAttendanceData(supabase: SupabaseClient, bounds: Bounds) {
+  const [entries, lapsed] = await Promise.all([
+    readAllPages<AttendanceEntry>((from, to) => supabase
+      .rpc("analytics_attendance_entries", { p_from: bounds.from, p_to: bounds.to })
+      .order("game_start", { ascending: false }).order("player_name").range(from, to)),
+    readAllPages<LapsedPlayer>((from, to) => supabase
+      .rpc("analytics_attendance_lapsed", { p_as_of: bounds.to, p_min_games: 3, p_inactive_days: 14 })
+      .order("total_games", { ascending: false }).order("last_game_start", { ascending: false }).range(from, to)),
+  ]);
+  return { entries, lapsed };
+}
+
+async function readRevenueData(supabase: SupabaseClient, bounds: Bounds) {
+  const entries = await readAllPages<RevenueEntry>((from, to) => supabase
+    .rpc("analytics_revenue_entries", { p_from: bounds.from, p_to: bounds.to })
+    .order("game_start", { ascending: false }).order("player_name").range(from, to));
+  return { entries };
+}
+
+async function readSignupsData(supabase: SupabaseClient, bounds: Bounds) {
+  const [events, entries, cancellations] = await Promise.all([
+    readAllPages<SignupEventSummary>((from, to) => supabase
+      .rpc("analytics_signup_events", { p_from: bounds.from, p_to: bounds.to })
+      .order("game_start", { ascending: false }).range(from, to)),
+    readAllPages<SignupEntry>((from, to) => supabase
+      .rpc("analytics_signup_entries", { p_from: bounds.from, p_to: bounds.to })
+      .order("game_start", { ascending: false }).order("created_at", { ascending: false }).range(from, to)),
+    readAllPages<SignupCancellation>((from, to) => supabase
+      .rpc("analytics_signup_cancellations", { p_from: bounds.from, p_to: bounds.to })
+      .order("cancelled_at", { ascending: false }).range(from, to)),
+  ]);
+  return { events, entries, cancellations };
+}
+
+async function optionalExport<T>(label: string, fallback: T, loader: () => Promise<T>): Promise<T> {
+  try {
+    return await loader();
+  } catch (error) {
+    console.warn(`Optional analytics export section (${label}) unavailable`, error);
+    return fallback;
+  }
+}
+
+export async function readReport(filters: Filters): Promise<AnalyticsReport> {
   const supabase = reportClient();
   const bounds = reportBounds(filters);
 
@@ -69,6 +124,21 @@ export async function readReport(filters: Filters): Promise<PassReport | WheelRe
     return { tab: "pass", ...activity, progress };
   }
 
+  if (filters.tab === "attendance") {
+    const data = await readAttendanceData(supabase, bounds);
+    return { tab: "attendance", ...data };
+  }
+
+  if (filters.tab === "revenue") {
+    const data = await readRevenueData(supabase, bounds);
+    return { tab: "revenue", ...data };
+  }
+
+  if (filters.tab === "signups") {
+    const data = await readSignupsData(supabase, bounds);
+    return { tab: "signups", ...data };
+  }
+
   const [draws, stock] = await Promise.all([
     readDraws(supabase, bounds),
     supabase.rpc("analytics_lucky_wheel_stock", { p_month: `${filters.month}-01` }),
@@ -80,7 +150,7 @@ export async function readReport(filters: Filters): Promise<PassReport | WheelRe
 export async function readExportActivity(period: ReportPeriod) {
   const supabase = reportClient();
   const bounds = reportBounds(period);
-  const [pass, playerGames, draws, monthlyStock] = await Promise.all([
+  const [pass, playerGames, draws, monthlyStock, attendance, revenue, signups] = await Promise.all([
     readPassActivity(supabase, bounds),
     readAllPages<PlayerGame>((from, to) => supabase
       .rpc("analytics_battle_pass_player_games", { p_from: bounds.from, p_to: bounds.to })
@@ -90,6 +160,13 @@ export async function readExportActivity(period: ReportPeriod) {
     readAllPages<MonthlyStock>((from, to) => supabase
       .rpc("analytics_lucky_wheel_stock_range", { p_from: period.from, p_to: period.to })
       .order("month_start").order("prize").range(from, to)),
+    optionalExport("attendance", { entries: [] as AttendanceEntry[], lapsed: [] as LapsedPlayer[] }, () => readAttendanceData(supabase, bounds)),
+    optionalExport("revenue", { entries: [] as RevenueEntry[] }, () => readRevenueData(supabase, bounds)),
+    optionalExport("signups", {
+      events: [] as SignupEventSummary[],
+      entries: [] as SignupEntry[],
+      cancellations: [] as SignupCancellation[],
+    }, () => readSignupsData(supabase, bounds)),
   ]);
-  return { ...pass, playerGames, draws, monthlyStock };
+  return { ...pass, playerGames, draws, monthlyStock, attendance, revenue, signups };
 }

@@ -7,6 +7,7 @@ import { getTournamentPtsSettings } from "@/lib/pts-rating";
 import { getOpenRegularSeason } from "@/lib/seasons/store";
 import type { TournamentExtras, TournamentPlayer } from "@/lib/timer/types";
 import { resolveMedalKey } from "@/lib/client/medals";
+import { saveTournamentFinances } from "@/lib/finance/finances-store";
 import { getFinalTableSize } from "@/lib/tables/seating";
 
 /**
@@ -171,6 +172,22 @@ export async function saveTournamentResults({
             console.error("Could not dispatch the Moscow final invitations", error);
           }
         });
+      }
+      try {
+        const financeClient = process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
+          ? createSupabaseAdminClient()
+          : supabase;
+        await saveTournamentFinances({
+          eventId,
+          extras,
+          players,
+          startedAt,
+          supabase: financeClient,
+          title,
+          tournamentId,
+        });
+      } catch (financeError) {
+        console.error("Failed to save tournament finances snapshot", financeError);
       }
       return { saved: rows.length };
     }

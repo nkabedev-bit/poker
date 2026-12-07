@@ -19,6 +19,21 @@
   --accent-wash: #74d4bd15;
 }
 
+.shell[data-tab="attendance"] {
+  --accent: #7ab8f5;
+  --accent-wash: #7ab8f515;
+}
+
+.shell[data-tab="revenue"] {
+  --accent: #7ad49b;
+  --accent-wash: #7ad49b15;
+}
+
+.shell[data-tab="signups"] {
+  --accent: #f0a375;
+  --accent-wash: #f0a37515;
+}
+
 .shell a { text-decoration: none; }
 .shell :is(a, button, input, select):focus-visible {
   outline: 2px solid var(--accent);

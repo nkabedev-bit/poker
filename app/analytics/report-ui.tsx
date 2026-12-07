@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ListFilter, Search } from "lucide-react";
-import { prizeLabels, reportHref, reportTimeZone, shiftDay, taskLabels, type Filters } from "@/lib/analytics/filters";
+import { reportHref, reportTimeZone, shiftDay, tabItemLabels, type Filters, type ReportTab } from "@/lib/analytics/filters";
 import styles from "./analytics.module.css";
 
 const date = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: reportTimeZone });
@@ -10,11 +10,23 @@ const time = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: reportTimeZone,
 });
 const number = new Intl.NumberFormat("ru-RU");
+const money = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 0 });
+const percent = new Intl.NumberFormat("ru-RU", { style: "percent", maximumFractionDigits: 1 });
 
 export const prettyNumber = (value: number | string) => typeof value === "number" ? number.format(value) : value;
+export const prettyMoney = (value: number) => money.format(value);
+export const prettyPercent = (value: number | null) => value === null ? "—" : percent.format(value);
 export const dayLabel = (value: string) => date.format(new Date(value));
 export const timeLabel = (value: string) => time.format(new Date(value));
 export const monthLabel = (value: string) => month.format(new Date(`${value}-01`)).replace(/\s*г\.$/, "");
+
+const itemFieldMeta: Record<ReportTab, { label: string; all: string }> = {
+  pass: { label: "Задание", all: "Все задания" },
+  wheel: { label: "Приз", all: "Все призы" },
+  attendance: { label: "Сегмент", all: "Все игроки" },
+  revenue: { label: "Оплата", all: "Все категории" },
+  signups: { label: "Статус", all: "Все статусы" },
+};
 
 export function FilterBar({ filters, today, games = [], playerName }: {
   filters: Filters;
@@ -28,7 +40,8 @@ export function FilterBar({ filters, today, games = [], playerName }: {
     { name: "30 дней", from: shiftDay(today, -29) },
     { name: "Этот месяц", from: `${today.slice(0, 7)}-01` },
   ];
-  const labels = wheel ? prizeLabels : taskLabels;
+  const labels = tabItemLabels[filters.tab];
+  const itemField = itemFieldMeta[filters.tab];
 
   return (
     <section className={styles.filters} aria-label="Фильтры отчёта">
@@ -51,9 +64,9 @@ export function FilterBar({ filters, today, games = [], playerName }: {
           <span><Search size={15} /><input name="q" type="search" defaultValue={filters.q} placeholder="Ник игрока" maxLength={120} /></span>
         </label>
         <label>
-          {wheel ? "Приз" : "Задание"}
-          <select name="item" aria-label={wheel ? "Приз" : "Задание"} defaultValue={filters.item}>
-            <option value="">{wheel ? "Все призы" : "Все задания"}</option>
+          {itemField.label}
+          <select name="item" aria-label={itemField.label} defaultValue={filters.item}>
+            <option value="">{itemField.all}</option>
             {Object.entries(labels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
@@ -100,8 +113,11 @@ export function Metrics({ items }: { items: { label: string; value: number | str
   );
 }
 
-export function Activity({ filters, bars, label }: {
-  filters: Filters; bars: { from: string; to: string; count: number }[]; label: string;
+export function Activity({ filters, bars, label, formatValue = prettyNumber }: {
+  filters: Filters;
+  bars: { from: string; to: string; count: number }[];
+  label: string;
+  formatValue?: (value: number) => string;
 }) {
   const highest = Math.max(0, ...bars.map(({ count }) => count));
   const step = Math.max(1, Math.ceil(highest / 4));
@@ -115,12 +131,12 @@ export function Activity({ filters, bars, label }: {
       </header>
       {highest > 0 ? (
         <div className={styles.chart} aria-label={`Динамика · ${label.toLocaleLowerCase("ru")}`}>
-          <div className={styles.scale} aria-hidden="true">{ticks.map((tick) => <span key={tick}>{prettyNumber(tick)}</span>)}</div>
+          <div className={styles.scale} aria-hidden="true">{ticks.map((tick) => <span key={tick}>{formatValue(tick)}</span>)}</div>
           <div className={styles.plot}>
             <div className={styles.gridLines} aria-hidden="true">{ticks.map((tick) => <i key={tick} />)}</div>
             <div className={styles.bars}>
               {bars.map(({ from, to, count }, index) => {
-                const title = `${dayLabel(from)}${from !== to ? ` – ${dayLabel(to)}` : ""} · ${prettyNumber(count)}`;
+                const title = `${dayLabel(from)}${from !== to ? ` – ${dayLabel(to)}` : ""} · ${formatValue(count)}`;
                 return (
                   <div className={styles.chartColumn} key={from}>
                     <Link prefetch={false} href={reportHref(filters, { from, to })}
@@ -143,9 +159,11 @@ export function Activity({ filters, bars, label }: {
   );
 }
 
-export function Breakdown({ title, items, filters }: {
-  title: string; filters: Filters;
-  items: { id: string; label: string; count: number; players: number }[];
+export function Breakdown({ title, items, filters, formatValue = prettyNumber }: {
+  title: string;
+  filters: Filters;
+  items: { id: string; label: string; count: number; players: number; detail?: string }[];
+  formatValue?: (value: number) => string;
 }) {
   const otherFilters = { ...filters, item: "" };
   const largest = Math.max(1, ...items.map(({ count }) => count));
@@ -156,14 +174,14 @@ export function Breakdown({ title, items, filters }: {
         {filters.item ? <Link className={styles.textLink} prefetch={false} href={reportHref(otherFilters)}>Все</Link> : null}
       </header>
       <ul className={styles.breakdown}>
-        {items.map(({ id, label, count, players }) => (
+        {items.map(({ id, label, count, players, detail }) => (
           <li key={id}>
             <Link prefetch={false} href={reportHref(filters, { item: filters.item === id ? "" : id })}
               aria-current={filters.item === id ? "true" : undefined}>
               <span className={styles.breakdownLabel}>{label}</span>
-              <strong>{prettyNumber(count)}</strong>
+              <strong>{formatValue(count)}</strong>
               <span className={styles.miniBar} aria-hidden="true"><i style={{ width: `${count * 100 / largest}%` }} /></span>
-              <small>Игроков {prettyNumber(players)}</small>
+              <small>{detail ?? `Игроков ${prettyNumber(players)}`}</small>
             </Link>
           </li>
         ))}

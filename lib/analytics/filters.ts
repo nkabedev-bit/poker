@@ -1,4 +1,7 @@
 import { ludoplateLabel, pokerPredictionLabel, type WheelPrize } from "@/lib/battle-pass/public";
+import { attendanceSegmentLabels } from "./attendance";
+import { revenueCategoryLabels } from "./revenue";
+import { signupStatusLabels } from "./signups";
 
 export const reportTimeZone = "Europe/Moscow";
 const calendarFormat = new Intl.DateTimeFormat("sv-SE", {
@@ -25,7 +28,16 @@ export const prizeLabels = {
   plate: ludoplateLabel, repeat: "Повторный спин", joke: pokerPredictionLabel,
 } satisfies Record<WheelPrize, string>;
 
-export type ReportTab = "pass" | "wheel";
+export const reportTabs = ["pass", "wheel", "attendance", "revenue", "signups"] as const;
+export type ReportTab = (typeof reportTabs)[number];
+
+export const tabItemLabels: Record<ReportTab, Record<string, string>> = {
+  pass: taskLabels,
+  wheel: prizeLabels,
+  attendance: attendanceSegmentLabels,
+  revenue: revenueCategoryLabels,
+  signups: signupStatusLabels,
+};
 export type ProgressStatus = "done" | "partial" | "none";
 export const progressLabels: Record<ProgressStatus, string> = {
   done: "Выполнено", partial: "В процессе", none: "Без прогресса",
@@ -72,7 +84,10 @@ export function exportHref({ from, to }: ReportPeriod) {
 
 export function readFilters(query: Query, today: string): Filters {
   const get = (key: string) => typeof query[key] === "string" ? query[key] : "";
-  const tab = get("tab") === "wheel" ? "wheel" : "pass";
+  const requestedTab = get("tab");
+  const tab: ReportTab = (reportTabs as readonly string[]).includes(requestedTab)
+    ? requestedTab as ReportTab
+    : "pass";
   const start = get("from");
   const end = get("to");
   const days = [
@@ -81,7 +96,7 @@ export function readFilters(query: Query, today: string): Filters {
   ].sort();
   const requestedMonth = get("month");
   const requestedItem = get("item");
-  const item = Object.hasOwn(tab === "pass" ? taskLabels : prizeLabels, requestedItem) ? requestedItem : "";
+  const item = Object.hasOwn(tabItemLabels[tab], requestedItem) ? requestedItem : "";
   const game = get("game");
   const week = get("week");
   const progress = get("progress");
@@ -97,7 +112,7 @@ export function readFilters(query: Query, today: string): Filters {
     q: get("q").trim().slice(0, 120),
     player: /^[a-f\d-]{36}$/i.test(get("player")) ? get("player").toLowerCase() : "",
     item,
-    game: tab === "pass" && game && Number.isFinite(Date.parse(game)) ? new Date(game).toISOString() : "",
+    game: tab !== "wheel" && game && Number.isFinite(Date.parse(game)) ? new Date(game).toISOString() : "",
     week: tab === "pass" && item && week && Number.isFinite(Date.parse(week)) ? new Date(week).toISOString() : "",
     progress: tab === "pass" && item && Object.hasOwn(progressLabels, progress) ? progress as ProgressStatus : "",
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,

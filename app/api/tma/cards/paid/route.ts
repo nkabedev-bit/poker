@@ -7,6 +7,7 @@ import { readPaymentMethod } from "@/lib/finance/payment-method";
 import { getFinancePrices } from "@/lib/finance/player-charge";
 import { getSettlingPlayers } from "@/lib/timer/lifecycle";
 import { setEveningDebtPaid } from "@/lib/debts/store";
+import { updateTournamentFinancePayment } from "@/lib/finance/finances-store";
 import type { TournamentPlayer } from "@/lib/timer/types";
 
 export const dynamic = "force-dynamic";
@@ -95,6 +96,18 @@ export async function POST(request: Request) {
       });
     } catch (debtError) {
       console.error("Failed to settle the evening's debt", debtError);
+    }
+    try {
+      await updateTournamentFinancePayment({
+        supabase: auth.supabase,
+        gameStartedAt,
+        player: updated,
+        paid,
+        paymentMethod,
+        paidAt: updated.paidAt ?? null,
+      });
+    } catch (financeError) {
+      console.error("Failed to update tournament finance payment", financeError);
     }
   }
 
