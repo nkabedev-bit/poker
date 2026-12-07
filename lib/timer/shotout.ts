@@ -2,8 +2,8 @@ import { getItpParticipants } from "@/lib/itp";
 import { isTournamentUnderway } from "@/lib/timer/calculate";
 import type { PublicTournamentState, TournamentPlayer } from "@/lib/timer/types";
 
-const INCLUDED_ENTRIES = 40;
-const POINTS_PER_EXTRA_ENTRY = 100;
+const INCLUDED_PLAYERS = 40;
+const POINTS_PER_EXTRA_PLAYER = 100;
 const TABLE_PLACE_WEIGHTS = [200, 150, 100, 75, 50];
 const FINAL_BONUS_WEIGHTS = [400, 275, 175, 100];
 
@@ -13,10 +13,7 @@ export function getShotoutScoring(
   tablesCount: number,
 ) {
   const participants = getItpParticipants(players);
-  // Rebuys already include double re-entries. A double is still one new entry.
-  const entries = participants.reduce((total, player) =>
-    total + 1 + Math.max(0, Math.trunc(Number(player.rebuys) || 0)), 0);
-  const fund = guarantee + POINTS_PER_EXTRA_ENTRY * Math.max(0, entries - INCLUDED_ENTRIES);
+  const fund = guarantee + POINTS_PER_EXTRA_PLAYER * Math.max(0, participants.length - INCLUDED_PLAYERS);
   const tableSizes = new Map<number, number>();
   for (const player of participants) {
     const table = player.shotoutTable ?? player.table;

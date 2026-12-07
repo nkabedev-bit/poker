@@ -43,9 +43,9 @@ function shotoutPlayers(tableSizes: number[]) {
 describe("Shotout results", () => {
   it.each([
     { guarantee: 3250, reentries: 0, fund: 3250, finalists: [600, 475, 375, 300], tablePlaces: [150, 100, 75, 50] },
-    { guarantee: 3250, reentries: 5, fund: 3750, finalists: [691, 548, 433, 346], tablePlaces: [173, 115, 87, 58] },
-    { guarantee: 6500, reentries: 5, fund: 7000, finalists: [1291, 1023, 808, 646], tablePlaces: [323, 215, 162, 108] },
-  ])("pays the full fund of $fund with a guarantee of $guarantee and $reentries re-entries", ({
+    { guarantee: 3250, reentries: 5, fund: 3250, finalists: [600, 475, 375, 300], tablePlaces: [150, 100, 75, 50] },
+    { guarantee: 6500, reentries: 5, fund: 6500, finalists: [1200, 950, 750, 600], tablePlaces: [300, 200, 150, 100] },
+  ])("pays the full fund of $fund regardless of $reentries re-entries", ({
     guarantee, reentries, fund, finalists, tablePlaces,
   }) => {
     const players = shotoutPlayers([10, 10, 10, 10]);
@@ -62,8 +62,8 @@ describe("Shotout results", () => {
     expect(rows.reduce((sum, { points }) => sum + points, 0)).toBe(fund);
   });
 
-  it.each([[35, 0, 3250], [40, 1, 3350], [40, 10, 4250]])(
-    "calculates the fund at %i players and %i re-entries",
+  it.each([[35, 10, 3250], [40, 1, 3250], [41, 0, 3350], [41, 16, 3350]])(
+    "calculates the fund at %i unique players and %i re-entries",
     (playerCount, reentries, fund) => {
       const players = shotoutPlayers([10, 10, 10, playerCount - 30]);
       players[0].rebuys = reentries;

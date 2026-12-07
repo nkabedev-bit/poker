@@ -13,6 +13,7 @@ import {
   normalizePlacePoints,
 } from "@/lib/pts-rating";
 import { calculateItp, countItpPlayers } from "@/lib/itp";
+import { getShotoutScoring } from "@/lib/timer/shotout";
 import {
   TOURNAMENT_PRESET_LABELS,
   TOURNAMENT_PRESET_NAMES,
@@ -310,14 +311,20 @@ function renderTemplateOptions(names: string[], bound: string | null | undefined
 export function LeaderboardTables({ extras }: { extras: TournamentExtras }) {
   const rows = buildPtsStandingsRows(extras.players, getTournamentPtsSettings(extras));
   const playerCount = countItpPlayers(extras.players);
-  const { fund, placePoints } = calculateItp(extras.settings.pointsGuarantee, playerCount);
+  const { pointsGuarantee, tournamentFormat, tablesCount } = extras.settings;
+  const itp = calculateItp(pointsGuarantee, playerCount);
+  const shotout = tournamentFormat === "shotout"
+    ? getShotoutScoring(extras.players, pointsGuarantee, tablesCount)
+    : null;
+  const fund = shotout?.fund ?? itp.fund;
+  const paidPlaces = shotout?.paidPlaces ?? itp.placePoints.length;
 
   return (
     <section className="poker-panel leaderboard-panel">
       <div className="panel-heading">
         <div>
           <h2>Текущие PTS результаты</h2>
-          <p className="muted">Фонд ITP — {fund.toLocaleString("ru-RU")} · Игроков — {playerCount} · Мест в ITP — {placePoints.length}</p>
+          <p className="muted">Фонд ITP — {fund.toLocaleString("ru-RU")} · Игроков — {playerCount} · Мест в ITP — {paidPlaces}</p>
         </div>
         <form action={refreshLeaderboard}>
           <button className="ghost-button" type="submit">
