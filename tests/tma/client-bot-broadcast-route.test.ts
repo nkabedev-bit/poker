@@ -90,4 +90,65 @@ describe("POST /api/tma/client-bot/broadcast", () => {
     expect(await response.json()).toEqual({ failed: 0, sent: 1200, total: 1200 });
     expect(new Set(mocks.bot.api.sendMessage.mock.calls.map(([chatId]) => chatId)).size).toBe(1200);
   });
+
+  it("sends a targeted broadcast only to the selected recipients and skips club announcements", async () => {
+    const inCalls: unknown[][] = [];
+    const query = {
+      in: (...args: unknown[]) => {
+        inCalls.push(args);
+        return query;
+      },
+      not: async () => ({ data: [{ chat_id: 7001 }, { chat_id: 7002 }], error: null }),
+      select: () => query,
+    };
+    mocks.requireTmaAuth.mockResolvedValue({ supabase: { from: () => query }, userId: 1 });
+
+    const form = new FormData();
+    form.set("message", "Персональное приглашение");
+    form.set("targetMode", "selected");
+    form.append("recipientIds", "user-1");
+    form.append("recipientIds", "user-2");
+
+    const response = await broadcast(form);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ failed: 0, sent: 2, total: 2 });
+    expect(inCalls).toEqual([["id", ["user-1", "user-2"]]]);
+    expect(mocks.bot.api.sendMessage.mock.calls).toEqual([
+      [7001, "Персональное приглашение"],
+      [7002, "Персональное приглашение"],
+    ]);
+    expect(mocks.recordClubAnnouncement).not.toHaveBeenCalled();
+  });
+
+  it("rejects a targeted broadcast with no recipients selected", async () => {
+    mocks.requireTmaAuth.mockResolvedValue({ supabase: subscribers(1), userId: 1 });
+    const form = new FormData();
+    form.set("message", "Привет");
+    form.set("targetMode", "selected");
+
+    const response = await broadcast(form);
+
+    expect(response.status).toBe(400);
+    expect(mocks.bot.api.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("rejects a targeted broadcast when none of the chosen players have a bot chat", async () => {
+    const query = {
+      in: () => query,
+      not: async () => ({ data: [], error: null }),
+      select: () => query,
+    };
+    mocks.requireTmaAuth.mockResolvedValue({ supabase: { from: () => query }, userId: 1 });
+
+    const form = new FormData();
+    form.set("message", "Привет");
+    form.set("targetMode", "selected");
+    form.append("recipientIds", "web-only-user");
+
+    const response = await broadcast(form);
+
+    expect(response.status).toBe(400);
+    expect(mocks.bot.api.sendMessage).not.toHaveBeenCalled();
+  });
 });

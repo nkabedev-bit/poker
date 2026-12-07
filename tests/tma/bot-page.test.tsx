@@ -119,4 +119,66 @@ describe("TMABotPage", () => {
       await waitFor(() => expect(screen.queryByRole("button", { name: "Сохранить объявления" })).toBeNull());
     });
   });
+
+  describe("targeted broadcast by nicknames", () => {
+    it("suggests club players as the desk types and sends only to the picked nicknames", async () => {
+      const broadcastForms: FormData[] = [];
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.startsWith("/api/tma/client-bot/recipients")) {
+          const q = new URL(url, "http://localhost").searchParams.get("q") ?? "";
+          if (q.toLowerCase().includes("kab")) {
+            return Response.json({
+              players: [
+                { avatarUrl: null, hasChat: true, id: "u-kab", key: "kabedev", name: "Kabedev" },
+                { avatarUrl: null, hasChat: false, id: "u-web", key: "kabweb", name: "KabWeb" },
+              ],
+            });
+          }
+          if (q.toLowerCase().includes("ace")) {
+            return Response.json({
+              players: [{ avatarUrl: null, hasChat: true, id: "u-ace", key: "ace", name: "Ace" }],
+            });
+          }
+          return Response.json({ players: [] });
+        }
+        if (url === "/api/tma/client-bot/broadcast" && init?.method === "POST") {
+          broadcastForms.push(init.body as FormData);
+          return Response.json({ failed: 0, sent: 2, total: 2 });
+        }
+        if (url === "/api/tma/client-bot/home-announcements") return Response.json({ items: [] });
+        if (url === "/api/tma/client-bot/scheduled") return Response.json({ items: [] });
+        return Response.json({ ratingUrl: "", scheduleText: "" });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      render(<TMABotPage />);
+      const byNicknames = await screen.findByRole("button", { name: "По никнеймам" });
+      fireEvent.click(byNicknames);
+
+      const search = screen.getByLabelText("Поиск игрока по никнейму");
+      fireEvent.change(search, { target: { value: "kab" } });
+
+      const kabOption = await screen.findByRole("option", { name: /Kabedev/ });
+      const webOption = screen.getByRole("option", { name: /KabWeb/ }) as HTMLButtonElement;
+      expect(webOption.disabled).toBe(true);
+
+      fireEvent.click(kabOption);
+      expect(screen.getByRole("listitem").textContent).toContain("Kabedev");
+
+      fireEvent.change(search, { target: { value: "ace" } });
+      fireEvent.click(await screen.findByRole("option", { name: /Ace/ }));
+
+      fireEvent.change(screen.getByLabelText("Сообщение"), {
+        target: { value: "Ждём вас на финале" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Отправить выбранным (2)" }));
+
+      expect(await screen.findByText("Отправлено: 2 из 2")).toBeTruthy();
+      expect(broadcastForms).toHaveLength(1);
+      expect(broadcastForms[0].get("targetMode")).toBe("selected");
+      expect(broadcastForms[0].getAll("recipientIds")).toEqual(["u-kab", "u-ace"]);
+      expect(broadcastForms[0].get("message")).toBe("Ждём вас на финале");
+    });
+  });
 });

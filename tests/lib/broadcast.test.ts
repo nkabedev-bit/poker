@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GrammyError } from "grammy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readBroadcastChats, sendToChats } from "@/lib/client-bot/broadcast";
+import { readBroadcastChats, readBroadcastChatsByUserIds, sendToChats } from "@/lib/client-bot/broadcast";
 
 /** The accounts table with `count` chats, handing out the page it is asked for. */
 function subscribers(count: number) {
@@ -60,6 +60,37 @@ describe("readBroadcastChats", () => {
       "cs",
       JSON.stringify({ notificationsConsent: false }),
     ]);
+  });
+});
+
+describe("readBroadcastChatsByUserIds", () => {
+  it("returns empty without querying when no ids are given", async () => {
+    const from = vi.fn();
+    expect(await readBroadcastChatsByUserIds({ from } as unknown as SupabaseClient, [])).toEqual([]);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("deduplicates ids and returns only numeric chats for those accounts", async () => {
+    const inCalls: unknown[][] = [];
+    const query = {
+      in: (...args: unknown[]) => {
+        inCalls.push(args);
+        return query;
+      },
+      not: async () => ({
+        data: [{ chat_id: "7001" }, { chat_id: 7002 }, { chat_id: 7001 }],
+        error: null,
+      }),
+      select: () => query,
+    };
+
+    const chats = await readBroadcastChatsByUserIds(
+      { from: () => query } as unknown as SupabaseClient,
+      ["u1", "u2", "u1", "  "],
+    );
+
+    expect(inCalls).toEqual([["id", ["u1", "u2"]]]);
+    expect(chats).toEqual([7001, 7002]);
   });
 });
 

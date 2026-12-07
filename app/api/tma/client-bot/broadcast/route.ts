@@ -2,7 +2,12 @@ import { Bot, InputFile } from "grammy";
 import type { Message } from "grammy/types";
 import { NextResponse } from "next/server";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
-import { getClientBot, readBroadcastChats, sendToChats } from "@/lib/client-bot/broadcast";
+import {
+  getClientBot,
+  readBroadcastChats,
+  readBroadcastChatsByUserIds,
+  sendToChats,
+} from "@/lib/client-bot/broadcast";
 import { recordClubAnnouncement } from "@/lib/client-bot/announcement-log";
 
 export const dynamic = "force-dynamic";
@@ -57,14 +62,34 @@ export async function POST(request: Request) {
   const message = String(formData.get("message") ?? "").trim();
   const files = formData.getAll("attachments").filter(isUpload);
   const attachments: Attachment[] = files.map((file) => ({ file, fileId: null }));
+  const targetMode = String(formData.get("targetMode") ?? "").trim();
+  const recipientIds = Array.from(
+    new Set(
+      formData
+        .getAll("recipientIds")
+        .map((value) => (typeof value === "string" ? value.trim() : ""))
+        .filter(Boolean),
+    ),
+  );
+  const isTargeted = targetMode === "selected" || recipientIds.length > 0;
 
   if (!message && files.length === 0) {
     return NextResponse.json({ error: "Message or attachment is required" }, { status: 400 });
   }
 
+  if (isTargeted && recipientIds.length === 0) {
+    return NextResponse.json({ error: "Выберите хотя бы одного игрока" }, { status: 400 });
+  }
+
   // Отложка: если задан будущий sendAt — кладём в очередь, не отправляем сейчас.
   const sendAtRaw = String(formData.get("sendAt") ?? "").trim();
   if (sendAtRaw) {
+    if (isTargeted) {
+      return NextResponse.json(
+        { error: "Отложенная рассылка не поддерживается для точечной отправки" },
+        { status: 400 },
+      );
+    }
     const sendAt = new Date(sendAtRaw);
     if (Number.isNaN(sendAt.getTime()) || sendAt.getTime() <= Date.now()) {
       return NextResponse.json({ error: "sendAt must be a future date" }, { status: 400 });
@@ -92,12 +117,18 @@ export async function POST(request: Request) {
 
   let chats: number[];
   try {
-    chats = await readBroadcastChats(auth.supabase);
+    chats = isTargeted
+      ? await readBroadcastChatsByUserIds(auth.supabase, recipientIds)
+      : await readBroadcastChats(auth.supabase);
   } catch (error) {
     return NextResponse.json(
       { error: (error as { message?: string })?.message ?? "Не удалось прочитать подписчиков" },
       { status: 500 },
     );
+  }
+
+  if (isTargeted && chats.length === 0) {
+    return NextResponse.json({ error: "У выбранных игроков нет чата с ботом" }, { status: 400 });
   }
 
   const deliver = async (chatId: number) => {
@@ -132,7 +163,10 @@ export async function POST(request: Request) {
 
   // The copy the app shows, written once the bot has had its turn: everybody reads it,
   // and for a player without Telegram it is the only place this ever appears.
-  await recordClubAnnouncement(auth.supabase, message);
+  // Targeted messages stay private to the chosen players, so they never enter the club feed.
+  if (!isTargeted) {
+    await recordClubAnnouncement(auth.supabase, message);
+  }
 
   return NextResponse.json({ failed, sent, total: chats.length });
 }

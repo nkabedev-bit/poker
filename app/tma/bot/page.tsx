@@ -1,17 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   CalendarDays,
   CalendarPlus,
+  Check,
   Clock,
   Link,
   Loader2,
   Megaphone,
   Paperclip,
   Plus,
+  Search,
   Send,
   Trash2,
   X,
@@ -20,6 +22,7 @@ import { getTelegramWebApp, useTMA } from "../layout";
 import { MoreTabs } from "../more-tabs";
 import { ScreenHeader, SectionLabel, ToggleRow } from "../ui";
 import { moscowLocalToUtcISO, utcISOToMoscowLocal } from "@/lib/client-bot/schedule-time";
+import { buildNicknameKey } from "@/lib/players/nickname-key";
 import {
   HOME_ANNOUNCEMENT_MAX_LENGTH,
   HOME_ANNOUNCEMENTS_LIMIT,
@@ -43,6 +46,16 @@ type ScheduledBroadcast = {
   sent_at: string | null;
   result: { sent?: number; failed?: number; total?: number; error?: string } | null;
 };
+
+type BroadcastRecipient = {
+  avatarUrl: string | null;
+  hasChat: boolean;
+  id: string;
+  key: string;
+  name: string;
+};
+
+const RECIPIENT_SEARCH_DELAY_MS = 200;
 
 /** A card of the players' home carousel while the desk edits it; new ones have no id yet. */
 type AnnouncementEdit = {
@@ -101,6 +114,14 @@ export default function TMABotPage() {
   const [settings, setSettings] = useState<ClientBotSettings>(emptySettings);
   const [message, setMessage] = useState("");
   const [files, setFiles] = useState<FileList | null>(null);
+  const [targetMode, setTargetMode] = useState<"all" | "selected">("all");
+  const [recipients, setRecipients] = useState<BroadcastRecipient[]>([]);
+  const [recipientQuery, setRecipientQuery] = useState("");
+  const [recipientMatches, setRecipientMatches] = useState<BroadcastRecipient[]>([]);
+  const [searchingRecipients, setSearchingRecipients] = useState(false);
+  const [searchedQuery, setSearchedQuery] = useState("");
+  const recipientSearchTimer = useRef<number | null>(null);
+  const recipientSearchSeq = useRef(0);
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
   const [scheduleAt, setScheduleAt] = useState("");
   const [scheduled, setScheduled] = useState<ScheduledBroadcast[]>([]);
@@ -167,8 +188,98 @@ export default function TMABotPage() {
       void fetchScheduled();
       void fetchAnnouncements();
     }, 0);
-    return () => window.clearTimeout(timeout);
+    return () => {
+      window.clearTimeout(timeout);
+      if (recipientSearchTimer.current) window.clearTimeout(recipientSearchTimer.current);
+    };
   }, [fetchSettings, fetchScheduled, fetchAnnouncements]);
+
+  const searchRecipients = useCallback(
+    async (query: string) => {
+      const trimmed = query.trim();
+      if (buildNicknameKey(trimmed).length < 2) {
+        setRecipientMatches([]);
+        setSearchedQuery("");
+        setSearchingRecipients(false);
+        return;
+      }
+
+      const seq = ++recipientSearchSeq.current;
+      setSearchingRecipients(true);
+      try {
+        const res = await fetch(`/api/tma/client-bot/recipients?q=${encodeURIComponent(trimmed)}`, {
+          headers: { "X-Telegram-Init-Data": initData },
+        });
+        if (seq !== recipientSearchSeq.current) return;
+        if (res.ok) {
+          const data = (await res.json()) as { players?: BroadcastRecipient[] };
+          setRecipientMatches(data.players ?? []);
+        } else {
+          setRecipientMatches([]);
+        }
+        setSearchedQuery(trimmed);
+      } catch {
+        if (seq !== recipientSearchSeq.current) return;
+        setRecipientMatches([]);
+        setSearchedQuery(trimmed);
+      } finally {
+        if (seq === recipientSearchSeq.current) setSearchingRecipients(false);
+      }
+    },
+    [initData],
+  );
+
+  const typeRecipientQuery = (value: string) => {
+    setRecipientQuery(value);
+    if (recipientSearchTimer.current) window.clearTimeout(recipientSearchTimer.current);
+
+    if (buildNicknameKey(value).length < 2) {
+      recipientSearchSeq.current += 1;
+      setRecipientMatches([]);
+      setSearchedQuery("");
+      setSearchingRecipients(false);
+      return;
+    }
+
+    recipientSearchTimer.current = window.setTimeout(
+      () => void searchRecipients(value),
+      RECIPIENT_SEARCH_DELAY_MS,
+    );
+  };
+
+  const addRecipient = (player: BroadcastRecipient) => {
+    if (!player.hasChat) return;
+    setRecipients((current) =>
+      current.some((item) => item.id === player.id) ? current : [...current, player],
+    );
+    if (recipientSearchTimer.current) window.clearTimeout(recipientSearchTimer.current);
+    recipientSearchSeq.current += 1;
+    setRecipientQuery("");
+    setRecipientMatches([]);
+    setSearchedQuery("");
+    setSearchingRecipients(false);
+    getTelegramWebApp()?.HapticFeedback.impactOccurred("light");
+  };
+
+  const removeRecipient = (id: string) => {
+    setRecipients((current) => current.filter((item) => item.id !== id));
+  };
+
+  const handleRecipientKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    const selectable = recipientMatches.filter(
+      (match) => match.hasChat && !recipients.some((item) => item.id === match.id),
+    );
+    if (selectable.length === 0) return;
+
+    const queryKey = buildNicknameKey(recipientQuery);
+    const exact = selectable.find((match) => match.key === queryKey);
+    const chosen = exact ?? (selectable.length === 1 ? selectable[0] : null);
+    if (!chosen) return;
+
+    event.preventDefault();
+    addRecipient(chosen);
+  };
 
   const saveSettings = async () => {
     setSaving(true);
@@ -202,11 +313,16 @@ export default function TMABotPage() {
       getTelegramWebApp()?.showAlert("Введите сообщение или добавьте вложение");
       return;
     }
-    if (scheduleEnabled && !scheduleAt) {
+    if (targetMode === "selected" && recipients.length === 0) {
+      getTelegramWebApp()?.showAlert("Выберите хотя бы одного игрока");
+      setStatus("Выберите хотя бы одного игрока");
+      return;
+    }
+    if (targetMode === "all" && scheduleEnabled && !scheduleAt) {
       getTelegramWebApp()?.showAlert("Укажите дату и время отправки");
       return;
     }
-    if (scheduleEnabled && !message.trim()) {
+    if (targetMode === "all" && scheduleEnabled && !message.trim()) {
       getTelegramWebApp()?.showAlert("Отложенная рассылка — только текст, введите сообщение");
       return;
     }
@@ -216,7 +332,11 @@ export default function TMABotPage() {
     try {
       const formData = new FormData();
       formData.set("message", message);
-      if (scheduleEnabled) {
+      if (targetMode === "selected") {
+        formData.set("targetMode", "selected");
+        recipients.forEach((recipient) => formData.append("recipientIds", recipient.id));
+        Array.from(files ?? []).forEach((file) => formData.append("attachments", file));
+      } else if (scheduleEnabled) {
         formData.set("sendAt", moscowLocalToUtcISO(scheduleAt));
       } else {
         Array.from(files ?? []).forEach((file) => formData.append("attachments", file));
@@ -233,6 +353,12 @@ export default function TMABotPage() {
 
       setMessage("");
       setFiles(null);
+      if (targetMode === "selected") {
+        setRecipients([]);
+        setRecipientQuery("");
+        setRecipientMatches([]);
+        setSearchedQuery("");
+      }
       if (data.scheduled) {
         setScheduleEnabled(false);
         setScheduleAt("");
@@ -242,8 +368,12 @@ export default function TMABotPage() {
         setStatus(`Отправлено: ${data.sent} из ${data.total}`);
       }
       getTelegramWebApp()?.HapticFeedback.notificationOccurred("success");
-    } catch {
-      setStatus("Не удалось отправить рассылку");
+    } catch (error) {
+      const text =
+        error instanceof Error && error.message && error.message !== "broadcast_failed"
+          ? error.message
+          : "Не удалось отправить рассылку";
+      setStatus(text);
       getTelegramWebApp()?.HapticFeedback.notificationOccurred("error");
     } finally {
       setSending(false);
@@ -370,15 +500,161 @@ export default function TMABotPage() {
 
       <SectionLabel title="Рассылка" />
       <div className="tma-card">
+        <div
+          aria-label="Кому отправить"
+          className="tma-segment !bg-[color:var(--tma-surface-2)]"
+          role="group"
+        >
+          <button
+            aria-pressed={targetMode === "all"}
+            type="button"
+            onClick={() => setTargetMode("all")}
+          >
+            Всем
+          </button>
+          <button
+            aria-pressed={targetMode === "selected"}
+            type="button"
+            onClick={() => {
+              setTargetMode("selected");
+              setScheduleEnabled(false);
+            }}
+          >
+            По никнеймам
+          </button>
+        </div>
+
+        {targetMode === "selected" ? (
+          <div className="flex flex-col gap-2">
+            {recipients.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5" role="list" aria-label="Выбранные получатели">
+                {recipients.map((recipient) => (
+                  <span
+                    key={recipient.id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[color:var(--tma-line)] bg-[color:var(--tma-surface-2)] py-1 pl-1.5 pr-2 text-[13px] font-semibold"
+                    role="listitem"
+                  >
+                    {recipient.avatarUrl ? (
+                      <img
+                        alt=""
+                        className="h-5 w-5 shrink-0 rounded-full object-cover"
+                        src={recipient.avatarUrl}
+                      />
+                    ) : (
+                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[color:var(--tma-surface-3)] text-[11px] font-bold text-[color:var(--tma-hint)]">
+                        {recipient.name.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="max-w-[160px] truncate">{recipient.name}</span>
+                    <button
+                      aria-label={`Убрать ${recipient.name}`}
+                      className="inline-flex items-center justify-center text-[color:var(--tma-hint)]"
+                      type="button"
+                      onClick={() => removeRecipient(recipient.id)}
+                    >
+                      <X size={14} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            <label className="tma-search !bg-[color:var(--tma-surface-2)]">
+              {searchingRecipients ? (
+                <Loader2 className="shrink-0 animate-spin" size={16} />
+              ) : (
+                <Search className="shrink-0" size={16} />
+              )}
+              <input
+                aria-label="Поиск игрока по никнейму"
+                autoComplete="off"
+                placeholder="Введите никнейм игрока"
+                value={recipientQuery}
+                onChange={(event) => typeRecipientQuery(event.target.value)}
+                onKeyDown={handleRecipientKeyDown}
+              />
+              {recipientQuery ? (
+                <button
+                  aria-label="Очистить поиск"
+                  className="inline-flex shrink-0 items-center justify-center text-[color:var(--tma-hint)]"
+                  type="button"
+                  onClick={() => typeRecipientQuery("")}
+                >
+                  <X size={16} />
+                </button>
+              ) : null}
+            </label>
+
+            {recipientMatches.length > 0 ? (
+              <div
+                aria-label="Подсказки игроков"
+                className="flex flex-col overflow-hidden rounded-[12px] border border-[color:var(--tma-line)] bg-[color:var(--tma-surface-2)] divide-y divide-[color:var(--tma-line)]"
+                role="listbox"
+              >
+                {recipientMatches.map((match) => {
+                  const added = recipients.some((item) => item.id === match.id);
+                  const disabled = added || !match.hasChat;
+                  return (
+                    <button
+                      key={match.id}
+                      className="flex min-h-[44px] w-full items-center gap-2.5 px-3 py-2 text-left disabled:opacity-60"
+                      disabled={disabled}
+                      role="option"
+                      aria-selected={added}
+                      type="button"
+                      onClick={() => addRecipient(match)}
+                    >
+                      {match.avatarUrl ? (
+                        <img
+                          alt=""
+                          className="h-7 w-7 shrink-0 rounded-full object-cover"
+                          src={match.avatarUrl}
+                        />
+                      ) : (
+                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[color:var(--tma-surface-3)] text-[12px] font-bold text-[color:var(--tma-hint)]">
+                          {match.name.slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">
+                        {match.name}
+                      </span>
+                      {added ? (
+                        <span className="tma-badge tma-badge--green gap-1">
+                          <Check size={12} /> добавлен
+                        </span>
+                      ) : !match.hasChat ? (
+                        <span className="tma-badge">нет бота</span>
+                      ) : (
+                        <span className="tma-badge tma-badge--blue">в клубе</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : searchedQuery && searchedQuery === recipientQuery.trim() && !searchingRecipients ? (
+              <p className="tma-hint">Игрок «{searchedQuery}» не найден</p>
+            ) : recipients.length === 0 ? (
+              <p className="tma-hint">
+                Начните вводить ник — подсказка покажет игроков клуба. Рассылка уйдёт только
+                выбранным.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <textarea
           aria-label="Сообщение"
           className="min-h-28"
-          placeholder="Сообщение пользователям клиентского бота"
+          placeholder={
+            targetMode === "selected"
+              ? "Сообщение выбранным игрокам"
+              : "Сообщение пользователям клиентского бота"
+          }
           value={message}
           onChange={(event) => setMessage(event.target.value)}
         />
 
-        {!scheduleEnabled ? (
+        {targetMode === "selected" || !scheduleEnabled ? (
           <label className="tma-btn tma-btn--inset tma-btn--link">
             <Paperclip size={16} />
             <span>{files?.length ? `Вложений: ${files.length}` : "Добавить вложения"}</span>
@@ -391,26 +667,30 @@ export default function TMABotPage() {
           </label>
         ) : null}
 
-        <ToggleRow
-          checked={scheduleEnabled}
-          label={
-            <span className="flex items-center gap-2">
-              <Clock size={16} /> Отправить позже
-            </span>
-          }
-          onChange={(checked) => {
-            setScheduleEnabled(checked);
-            if (checked) setFiles(null);
-          }}
-        />
+        {targetMode === "all" ? (
+          <>
+            <ToggleRow
+              checked={scheduleEnabled}
+              label={
+                <span className="flex items-center gap-2">
+                  <Clock size={16} /> Отправить позже
+                </span>
+              }
+              onChange={(checked) => {
+                setScheduleEnabled(checked);
+                if (checked) setFiles(null);
+              }}
+            />
 
-        {scheduleEnabled ? (
-          <input
-            aria-label="Когда отправить (МСК)"
-            type="datetime-local"
-            value={scheduleAt}
-            onChange={(event) => setScheduleAt(event.target.value)}
-          />
+            {scheduleEnabled ? (
+              <input
+                aria-label="Когда отправить (МСК)"
+                type="datetime-local"
+                value={scheduleAt}
+                onChange={(event) => setScheduleAt(event.target.value)}
+              />
+            ) : null}
+          </>
         ) : null}
 
         <button
@@ -420,7 +700,13 @@ export default function TMABotPage() {
           onClick={sendBroadcast}
         >
           {sending ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}
-          {scheduleEnabled ? "Запланировать" : "Отправить всем"}
+          {targetMode === "selected"
+            ? recipients.length > 0
+              ? `Отправить выбранным (${recipients.length})`
+              : "Отправить выбранным"
+            : scheduleEnabled
+              ? "Запланировать"
+              : "Отправить всем"}
         </button>
       </div>
 

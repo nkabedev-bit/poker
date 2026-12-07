@@ -49,6 +49,41 @@ export async function readBroadcastChats(supabase: SupabaseClient): Promise<numb
   return rows.map((row) => Number(row.chat_id));
 }
 
+const RECIPIENT_LOOKUP_CHUNK = 200;
+
+/**
+ * Chats for a hand-picked list of club accounts (targeted broadcast). Ignores the
+ * general-announcements opt-out because the desk is writing to these players directly,
+ * and skips accounts without a Telegram chat.
+ */
+export async function readBroadcastChatsByUserIds(
+  supabase: SupabaseClient,
+  userIds: string[],
+): Promise<number[]> {
+  const uniqueIds = Array.from(new Set(userIds.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) return [];
+
+  const chats = new Set<number>();
+  for (let offset = 0; offset < uniqueIds.length; offset += RECIPIENT_LOOKUP_CHUNK) {
+    const chunk = uniqueIds.slice(offset, offset + RECIPIENT_LOOKUP_CHUNK);
+    const { data, error } = await supabase
+      .from("client_bot_users")
+      .select("chat_id")
+      .in("id", chunk)
+      .not("chat_id", "is", null);
+
+    if (error) throw error;
+
+    for (const row of (data ?? []) as Array<{ chat_id: number | string | null }>) {
+      if (row.chat_id !== null && row.chat_id !== undefined) {
+        chats.add(Number(row.chat_id));
+      }
+    }
+  }
+
+  return Array.from(chats);
+}
+
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
