@@ -9,7 +9,7 @@
   ],
   "routes": [
     {
-      "src": "^/(client(?:/.*)?|api/client-tma/.*)$",
+      "src": "^/(client(?:/.*)?|api/client-tma/.*|api/auth/code(?:/send)?)$",
       "dest": "https://pokerptz.ru/$1",
       "headers": {
         "x-vercel-enable-rewrite-caching": "0"

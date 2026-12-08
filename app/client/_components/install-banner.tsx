@@ -80,7 +80,7 @@ export function InstallBanner() {
             Нажмите «Поделиться» <Share aria-hidden className="inline align-[-3px]" size={15} />, затем
             «На экран „Домой“» <SquarePlus aria-hidden className="inline align-[-3px]" size={15} />. Нет такого
             пункта — значит, сайт открылся внутри Telegram: сначала откройте его в Safari. Потом зайдите в
-            приложение с иконки и войдите через тот же Яндекс.
+            приложение с иконки и войдите тем же способом.
           </p>
         ) : null}
         {hint === "menu" ? (

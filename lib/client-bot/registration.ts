@@ -20,7 +20,9 @@ export type ClientBotProfileAnswers = {
 };
 
 export const CLIENT_BOT_WELCOME_TEXT =
-  "Добро пожаловать!\n\nТурниры, рейтинг и сервис клуба — в приложении. Открой его кнопкой ниже.";
+  "Добро пожаловать!\n\n" +
+  "Турниры, рейтинг и сервис клуба — в приложении. Открой его кнопкой ниже.\n\n" +
+  "Чтобы зайти на сайт в обычном браузере без Яндекса — нажми «Получить пароль» или отправь /password.";
 
 export const CLIENT_BOT_PROFILE_SHEET_HEADERS = [
   "Дата заполнения",
@@ -76,6 +78,18 @@ export function getClientMiniAppUrl() {
   return host ? `https://${host.replace(/\/+$/, "")}/client` : "";
 }
 
+/** Where a player enters the personal password issued by `/password`. */
+export function getClientLoginUrl() {
+  const miniAppUrl = getClientMiniAppUrl();
+  if (!miniAppUrl) return "";
+
+  try {
+    return `${new URL(miniAppUrl).origin}/client/login`;
+  } catch {
+    return "";
+  }
+}
+
 /**
  * The bot's only keyboard: a single button into the mini-app. Without a configured
  * URL the button is dropped rather than sent broken — the welcome text still lands.
@@ -100,20 +114,34 @@ export function getClientBackupMiniAppUrl() {
   return relayRoot ? `${new URL(relayRoot).origin}/client` : "";
 }
 
+export const GET_PASSWORD_CALLBACK_DATA = "client:get_password";
+export const GET_PASSWORD_BUTTON_TEXT = "Получить пароль";
+
+export function buildGetPasswordButton() {
+  return { text: GET_PASSWORD_BUTTON_TEXT, callback_data: GET_PASSWORD_CALLBACK_DATA } as const;
+}
+
+export function buildGetPasswordReplyMarkup() {
+  return {
+    inline_keyboard: [[buildGetPasswordButton()]],
+  };
+}
+
 /**
- * The welcome's keyboard: the way in, and under it the way round for a player whose
- * app will not open. The bot still answers them, because it runs through the relay.
- * Every other message keeps the single button.
+ * The welcome's keyboard: open the mini-app, open the backup relay entry (if configured),
+ * or get a personal browser password so the player can sign in without Yandex or a VPN.
  */
 export function buildClientWelcomeReplyMarkup() {
   const { inline_keyboard: mainRows } = buildClientMiniAppReplyMarkup();
+  if (mainRows.length === 0) return { inline_keyboard: [] };
+
   const backupUrl = getClientBackupMiniAppUrl();
-  if (mainRows.length === 0 || !backupUrl) return { inline_keyboard: mainRows };
 
   return {
     inline_keyboard: [
       ...mainRows,
-      [{ text: "Не открывается? Запасной вход", web_app: { url: backupUrl } }],
+      ...(backupUrl ? [[{ text: "Не открывается? Запасной вход", web_app: { url: backupUrl } }]] : []),
+      [buildGetPasswordButton()],
     ],
   };
 }

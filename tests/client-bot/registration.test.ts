@@ -33,7 +33,7 @@ describe("client bot", () => {
     expect(buildClientMiniAppReplyMarkup()).toEqual({ inline_keyboard: [] });
   });
 
-  it("offers the way in through the relay under the main button in the welcome", () => {
+  it("offers the way in through the relay and password button under the main button in the welcome", () => {
     process.env.CLIENT_TMA_URL = "https://example.com/client";
     process.env.TELEGRAM_API_ROOT = "https://relay.example.com/api/tg-relay";
 
@@ -46,6 +46,7 @@ describe("client bot", () => {
             web_app: { url: "https://relay.example.com/client" },
           },
         ],
+        [{ text: "Получить пароль", callback_data: "client:get_password" }],
       ],
     });
     // Notifications keep the single button.
@@ -55,13 +56,14 @@ describe("client bot", () => {
     delete process.env.TELEGRAM_API_ROOT;
   });
 
-  it("keeps the welcome to the main button when there is no relay", () => {
+  it("includes the password button in the welcome even when there is no relay", () => {
     process.env.CLIENT_TMA_URL = "https://example.com/client";
     delete process.env.TELEGRAM_API_ROOT;
 
     expect(buildClientWelcomeReplyMarkup()).toEqual({
       inline_keyboard: [
         [{ text: "🎰 Открыть приложение", web_app: { url: "https://example.com/client" } }],
+        [{ text: "Получить пароль", callback_data: "client:get_password" }],
       ],
     });
 

@@ -6,7 +6,9 @@ import { notifyStaffAvailability } from "@/lib/admin-bot/staff-availability";
 import {
   buildClientWelcomeReplyMarkup,
   CLIENT_BOT_WELCOME_TEXT,
+  GET_PASSWORD_CALLBACK_DATA,
 } from "@/lib/client-bot/registration";
+import { buildPasswordReply, issueClientLoginPassword } from "@/lib/client-bot/password-command";
 import { safeAnswerCallbackQuery, safeEditMessageText } from "@/lib/client-bot/callback-query";
 import {
   dispatchMoscowInvitations, parseQualifierAnswer, qualifierPosterButton, saveQualifierAnswer,
@@ -56,6 +58,7 @@ function getBotToken() {
 }
 
 async function upsertClientBotUser(ctx: Context) {
+  if (ctx.chat?.type && ctx.chat.type !== "private") return;
   const telegramId = ctx.from?.id;
   const chatId = ctx.chat?.id;
   if (!telegramId || !chatId) return;
@@ -117,6 +120,8 @@ bot.on("poll_answer", async (ctx) => {
 
 /** The pass a "1+1" link carries: t.me/<bot>?start=duo_<token>. */
 const DUO_INVITE_PREFIX = "duo_";
+/** Deep link from the web login page: t.me/<bot>?start=password. */
+const PASSWORD_START_PAYLOAD = "password";
 
 bot.command("start", async (ctx) => {
   await upsertClientBotUser(ctx);
@@ -125,6 +130,11 @@ bot.command("start", async (ctx) => {
   // now — upsert made it — so the ticket's second half is theirs before they are even
   // shown the door into the app.
   const payload = String(ctx.match ?? "").trim();
+  if (payload === PASSWORD_START_PAYLOAD) {
+    await replyWithLoginPassword(ctx);
+    return;
+  }
+
   if (payload.startsWith(DUO_INVITE_PREFIX)) {
     await takeUpDuoInvite(ctx, payload.slice(DUO_INVITE_PREFIX.length));
   }
@@ -171,6 +181,46 @@ async function takeUpDuoInvite(ctx: Context, token: string) {
 registerMusicCommand(bot, getAdminSupabase);
 const secretToken = process.env.CLIENT_TELEGRAM_WEBHOOK_SECRET;
 if (secretToken) registerReviewCommands(bot, getAdminSupabase);
+
+/**
+ * Issues a personal web login password for this player so they can sign in on the
+ * website from a regular browser without Yandex ID or Telegram's mini-app.
+ */
+async function replyWithLoginPassword(ctx: Context) {
+  if (ctx.chat?.type !== "private") {
+    await ctx.reply("Напишите мне в личные сообщения, чтобы получить пароль для входа.");
+    return;
+  }
+
+  await upsertClientBotUser(ctx);
+
+  const telegramId = ctx.from?.id;
+  if (!telegramId) {
+    await ctx.reply("Не удалось определить ваш аккаунт.");
+    return;
+  }
+
+  const outcome = await issueClientLoginPassword(getAdminSupabase(), {
+    secret: process.env.SESSION_SECRET,
+    telegramId,
+  });
+
+  if (!outcome.ok) {
+    const message =
+      outcome.reason === "not_configured"
+        ? "Вход по паролю пока не настроен на сервере."
+        : outcome.reason === "account_missing"
+          ? "Аккаунт не найден. Нажмите /start, чтобы зарегистрироваться."
+          : "Не удалось создать пароль. Попробуйте позже.";
+    await ctx.reply(message);
+    return;
+  }
+
+  const { replyMarkup, text } = buildPasswordReply(outcome);
+  await ctx.reply(text, { parse_mode: "HTML", reply_markup: replyMarkup });
+}
+
+bot.command("password", replyWithLoginPassword);
 
 bot.on("message", async (ctx) => {
   await upsertClientBotUser(ctx);
@@ -286,6 +336,12 @@ async function answerPassRefusal(ctx: Context, answer: PassRefusalAnswer) {
 // Menus from before the mini-app take-over may still be sitting in old chats. Answer
 // the callback so Telegram stops spinning, then point the player at the app.
 bot.on("callback_query", async (ctx) => {
+  if (ctx.callbackQuery.data === GET_PASSWORD_CALLBACK_DATA) {
+    await safeAnswerCallbackQuery(ctx);
+    await replyWithLoginPassword(ctx);
+    return;
+  }
+
   const qualifier = parseQualifierAnswer(ctx.callbackQuery.data);
   if (qualifier && ctx.from) {
     await safeAnswerCallbackQuery(ctx);
