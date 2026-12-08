@@ -1,6 +1,14 @@
 # HTTPS for the club. Caddy gets and renews the certificates itself (Let's Encrypt, with
 # ZeroSSL as the fallback) once the domains point at this server.
 
+{
+	# Disable HTTP/3 (QUIC): many VPN clients drop UDP/443 or fragment QUIC packets,
+	# causing Telegram WebView to hang on loading.
+	servers {
+		protocols h1 h2
+	}
+}
+
 {$APP_DOMAIN} {
 	encode zstd gzip
 	reverse_proxy club-app:3000 {
