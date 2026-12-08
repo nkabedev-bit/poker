@@ -25,6 +25,7 @@ import {
   prettyNumber,
   prettyPercent,
   ReportTable,
+  SheetsDataNotice,
   timeLabel,
 } from "./report-ui";
 import styles from "./analytics.module.css";
@@ -50,6 +51,7 @@ export function RevenueReport({ filters, entries }: {
 
   return (
     <>
+      <SheetsDataNotice from={filters.from} />
       <Metrics items={[
         { label: "Выручка начислено", value: prettyMoney(summary.billed), detail: `Оплачено · ${prettyMoney(summary.collected)}` },
         {

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ListFilter, Search } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ListFilter, Search } from "lucide-react";
 import { reportHref, reportTimeZone, shiftDay, tabItemLabels, type Filters, type ReportTab } from "@/lib/analytics/filters";
 import styles from "./analytics.module.css";
 
@@ -48,6 +48,7 @@ export function FilterBar({ filters, today, games = [], playerName }: {
     { name: "Этот месяц", from: `${today.slice(0, 7)}-01`, to: today },
     { name: "Прошлый месяц", from: prevMonth.from, to: prevMonth.to },
     { name: "90 дней", from: shiftDay(today, -89), to: today },
+    { name: "С мая", from: "2026-05-01", to: today },
   ];
   const labels = tabItemLabels[filters.tab];
   const itemField = itemFieldMeta[filters.tab];
@@ -247,4 +248,16 @@ export function Pagination({ filters, page, pages, total, offset, visible, detai
 
 export function LedgerHint() {
   return <span className={styles.ledgerHint}><ArrowDownRight size={13} /> Последние сверху</span>;
+}
+
+export const PRE_SEPTEMBER_CUTOFF = "2026-09-01";
+
+export function SheetsDataNotice({ from }: { from: string }) {
+  if (from >= PRE_SEPTEMBER_CUTOFF) return null;
+  return (
+    <div className={styles.sheetsNotice} role="note">
+      <AlertTriangle size={17} aria-hidden="true" />
+      <span>Внимание, это данные с гугл таблиц. Возможно в реальности все было иначе</span>
+    </div>
+  );
 }

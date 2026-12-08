@@ -25,6 +25,7 @@ import {
   prettyNumber,
   prettyPercent,
   ReportTable,
+  SheetsDataNotice,
   timeLabel,
 } from "./report-ui";
 import styles from "./analytics.module.css";
@@ -69,6 +70,7 @@ export function AttendanceReport({ filters, entries, lapsed }: {
 
   return (
     <>
+      <SheetsDataNotice from={filters.from} />
       <Metrics items={[
         { label: "Посадок за период", value: rows.length, detail: "Игроко-вечеров на турнирах" },
         { label: "Уникальных игроков", value: countPlayers(rows), detail: "С привязанным аккаунтом" },
