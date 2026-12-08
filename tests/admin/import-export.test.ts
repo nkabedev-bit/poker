@@ -99,6 +99,7 @@ const baseState: PublicTournamentState = {
       blindAlertSeconds: 15,
       blindAlertSound: "custom",
       buyIn: 300,
+      funGame: true,
       isBounty: true,
       maxAddons: 2,
       maxPlayersPerTable: 8,

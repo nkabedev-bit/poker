@@ -469,6 +469,19 @@ export function SettingsForm({
           </>
         ) : null}
       </div>
+      <label className="checkbox-field">
+        <input
+          aria-describedby="fun-game-help"
+          defaultChecked={settings.funGame}
+          name="funGame"
+          type="checkbox"
+          value="yes"
+        />
+        Фан игра
+      </label>
+      <p className="field-help" id="fun-game-help">
+        Если галочка стоит, игра не учитывается в таблице рейтинга.
+      </p>
       <div className="panel-heading">
         <h2>💰 Цены</h2>
       </div>

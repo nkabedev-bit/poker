@@ -35,6 +35,25 @@ describe("re-entry settings UI", () => {
     cleanup();
   });
 
+  it("loads the saved fun game setting and allows it to be cleared", () => {
+    const { container } = render(
+      <SettingsForm
+        action={vi.fn()}
+        extras={mergeTournamentExtras({ settings: { funGame: true } })}
+        publicUrl="/screen/demo"
+        tournament={tournament}
+      />,
+    );
+
+    const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name: "Фан игра" });
+    const form = container.querySelector("form")!;
+    expect(checkbox.checked).toBe(true);
+    expect(new FormData(form).get("funGame")).toBe("yes");
+
+    fireEvent.click(checkbox);
+    expect(new FormData(form).has("funGame")).toBe(false);
+  });
+
   it("shows max re-entry count only when re-entry is enabled", () => {
     render(
       <SettingsForm

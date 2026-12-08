@@ -122,6 +122,7 @@ export async function saveTournamentResults({
   // tries again, so a finished game is never lost to a migration nobody has run yet —
   // nor its medal and re-entries to the newest one.
   const baseRows = rows.map((row) => ({
+    counts_for_rating: !extras.settings.funGame,
     event_id: eventId,
     knockouts: row.knockouts,
     place: row.place,

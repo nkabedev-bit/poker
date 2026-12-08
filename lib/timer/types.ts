@@ -268,6 +268,7 @@ export type TournamentExtras = {
      * either way.
      */
     cardsEnabled: boolean;
+    funGame: boolean;
     isBounty: boolean;
     maxPlayersPerTable: number;
     maxAddons: number;

@@ -74,6 +74,7 @@ export const defaultTournamentExtras: TournamentExtras = {
     buyIn: 1250,
     duoBuyIn: 2000,
     doubleRebuyPrice: 2000,
+    funGame: false,
     isBounty: false,
     maxPlayersPerTable: 10,
     maxAddons: 1,

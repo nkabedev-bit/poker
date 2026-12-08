@@ -73,10 +73,13 @@ function database(missing: string[], breaks?: { break_number: number; leader_ids
   return { supabase: { from } as never, upserts };
 }
 
-async function finish(missing: string[], { maxPlayersPerTable = 9 } = {}) {
+async function finish(
+  missing: string[],
+  { funGame = false, maxPlayersPerTable = 9 } = {},
+) {
   const { supabase, upserts } = database(missing);
   const extras = mergeTournamentExtras({
-    settings: { maxPlayersPerTable, sheetsSessionStartedAt: "2026-09-27T15:00:00.000Z" },
+    settings: { funGame, maxPlayersPerTable, sheetsSessionStartedAt: "2026-09-27T15:00:00.000Z" },
   });
   await saveTournamentResults({
     extras,
@@ -182,5 +185,15 @@ describe("saveTournamentResults — columns the club has not added yet", () => {
     for (const column of late) {
       expect(stored).not.toHaveProperty(column);
     }
+  });
+});
+
+describe("saveTournamentResults — rating eligibility", () => {
+  it("keeps fun games in history and excludes all their results from the rating", async () => {
+    const [regularRows] = await finish([]);
+    const [funRows] = await finish([], { funGame: true });
+
+    expect(regularRows.map((row) => row.counts_for_rating)).toEqual([true, true]);
+    expect(funRows).toEqual(regularRows.map((row) => ({ ...row, counts_for_rating: false })));
   });
 });
