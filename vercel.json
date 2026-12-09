@@ -9,6 +9,20 @@
   ],
   "routes": [
     {
+      "src": "^/api/tg-hook/client$",
+      "dest": "https://pokerptz.ru/api/client-bot/webhook",
+      "headers": {
+        "x-vercel-enable-rewrite-caching": "0"
+      }
+    },
+    {
+      "src": "^/api/tg-hook/admin$",
+      "dest": "https://pokerptz.ru/api/bot/webhook",
+      "headers": {
+        "x-vercel-enable-rewrite-caching": "0"
+      }
+    },
+    {
       "src": "^/(client(?:/.*)?|api/client-tma/.*|api/auth/code(?:/send)?)$",
       "dest": "https://pokerptz.ru/$1",
       "headers": {
