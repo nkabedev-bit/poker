@@ -6,13 +6,15 @@ import {
   dispatchStaffAvailability,
   getMoscowWeekMonday,
   HEAD_ADMIN_ID,
+  isSchedulableStaffId,
   isValidWeekMonday,
+  loadSchedulableStaff,
   notifyStaffAvailability,
-  STAFF_IDS,
   syncStaffAvailabilitySummaryPhoto,
   updateStaffAvailabilityFromApp,
 } from "@/lib/admin-bot/staff-availability";
 import { renderStaffAvailabilityImage } from "@/lib/admin-bot/staff-availability-image";
+import { ACCESS_MANAGER_IDS } from "@/lib/tma/roles";
 
 function database(fetcher: (url: URL, init?: RequestInit) => Response) {
   return createClient("https://db.example", "test-key", {
@@ -31,7 +33,9 @@ const staffNames: Record<number, string> = {
   947547907: "Анастасия",
 };
 
-function createInMemoryDb() {
+const STAFF_IDS = Object.keys(staffNames).map(Number);
+
+function createInMemoryDb(extraAdmins: Array<{ telegram_id: number; name: string; role?: string }> = []) {
   type PollRow = {
     week_of: string;
     telegram_id: number;
@@ -48,9 +52,15 @@ function createInMemoryDb() {
     const body = init?.body ? JSON.parse(String(init.body)) : null;
 
     if (table === "tma_admins") {
-      return Response.json(
-        Object.entries(staffNames).map(([id, name]) => ({ telegram_id: Number(id), name })),
-      );
+      return Response.json([
+        ...ACCESS_MANAGER_IDS.map((id) => ({ telegram_id: id, name: `Главный ${id}`, role: "floor" })),
+        ...Object.entries(staffNames).map(([id, name]) => ({
+          telegram_id: Number(id),
+          name,
+          role: Number(id) === 5079025064 ? "floor" : "dealer",
+        })),
+        ...extraAdmins.map((admin) => ({ role: "dealer", ...admin })),
+      ]);
     }
 
     if (table === "staff_availability_summaries") {
@@ -356,4 +366,18 @@ it("updates staff availability from TMA without breaking poll_id/last_update_id 
   expect(sendPhoto.mock.calls[0]?.[2]).toBe(
     "Смены 09.12–13.12 · изменение: Кирилл\nМожет выйти — среда, пятница.",
   );
+});
+
+it("loads staff dynamically from tma_admins (including newly added admins) and excludes access managers", async () => {
+  const yuraId = 999888777;
+  const { db } = createInMemoryDb([{ telegram_id: yuraId, name: "Юра", role: "dealer" }]);
+
+  const staff = await loadSchedulableStaff(db);
+  expect(staff.map((m) => m.telegramId)).toContain(yuraId);
+  for (const managerId of ACCESS_MANAGER_IDS) {
+    expect(staff.map((m) => m.telegramId)).not.toContain(managerId);
+    expect(isSchedulableStaffId(managerId)).toBe(false);
+  }
+  expect(isSchedulableStaffId(yuraId)).toBe(true);
+  expect(staff).toHaveLength(STAFF_IDS.length + 1);
 });

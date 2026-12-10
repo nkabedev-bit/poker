@@ -2,16 +2,17 @@ import { after, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   getMoscowWeekMonday,
+  isSchedulableStaffId,
   isValidWeekMonday,
+  loadSchedulableStaff,
   loadStaffSchedule,
-  STAFF_IDS,
   syncStaffAvailabilitySummaryPhoto,
   updateStaffAvailabilityFromApp,
 } from "@/lib/admin-bot/staff-availability";
 import { moscowLocalToUtcISO, utcISOToMoscowLocal } from "@/lib/client-bot/schedule-time";
 import { createBot } from "@/lib/telegram/bot-client";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
-import { readRole, type TmaRole } from "@/lib/tma/roles";
+import { type TmaRole } from "@/lib/tma/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -19,20 +20,6 @@ function addDaysToIsoDate(isoDate: string, offset: number): string {
   const date = new Date(`${isoDate}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + offset);
   return date.toISOString().slice(0, 10);
-}
-
-async function loadStaffRoles(supabase: SupabaseClient): Promise<Map<number, TmaRole>> {
-  const { data } = await supabase
-    .from("tma_admins")
-    .select("telegram_id, role")
-    .in("telegram_id", STAFF_IDS);
-
-  const roles = new Map<number, TmaRole>();
-  for (const row of data ?? []) {
-    const id = Number(row.telegram_id);
-    roles.set(id, readRole(id, row.role));
-  }
-  return roles;
 }
 
 async function loadWeekEventTitles(
@@ -73,11 +60,12 @@ async function buildScheduleResponse(
   viewer: { userId: number | null; role: TmaRole },
   preloaded?: Awaited<ReturnType<typeof loadStaffSchedule>>,
 ) {
-  const [schedule, roles, eventTitles] = await Promise.all([
-    preloaded ? Promise.resolve(preloaded) : loadStaffSchedule(supabase, weekOf),
-    loadStaffRoles(supabase),
+  const [staff, eventTitles] = await Promise.all([
+    loadSchedulableStaff(supabase),
     loadWeekEventTitles(supabase, weekOf).catch(() => new Map<string, string[]>()),
   ]);
+  const schedule = preloaded ?? (await loadStaffSchedule(supabase, weekOf, staff));
+  const roles = new Map<number, TmaRole>(staff.map((member) => [member.telegramId, member.role]));
 
   const currentWeekOf = getMoscowWeekMonday(new Date());
 
@@ -105,7 +93,7 @@ async function buildScheduleResponse(
     viewer: {
       telegramId: viewer.userId,
       role: viewer.role,
-      canEdit: viewer.userId !== null && STAFF_IDS.includes(viewer.userId),
+      canEdit: viewer.userId !== null && isSchedulableStaffId(viewer.userId),
     },
   };
 }
@@ -141,9 +129,9 @@ export async function PUT(request: Request) {
     );
   }
 
-  if (!STAFF_IDS.includes(auth.userId)) {
+  if (!isSchedulableStaffId(auth.userId)) {
     return NextResponse.json(
-      { error: "Вас нет в списке стаффа для графика смен" },
+      { error: "Главные админы не участвуют в графике смен" },
       { status: 403 },
     );
   }

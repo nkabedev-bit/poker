@@ -7,9 +7,39 @@ import {
   type StaffScheduleData,
   type StaffScheduleRow,
 } from "@/lib/admin-bot/staff-availability-image";
+import { isAccessManager, readRole, type TmaRole } from "@/lib/tma/roles";
 
-export const STAFF_IDS = [5699661824, 449127805, 773271508, 757715517, 5079025064, 945913292, 1013152381, 947547907];
 export const HEAD_ADMIN_ID = 384428007;
+
+export type StaffMember = {
+  telegramId: number;
+  name: string;
+  role: TmaRole;
+};
+
+/** Everyone in tma_admins except the two head access managers participates in shift polls. */
+export function isSchedulableStaffId(telegramId: number): boolean {
+  return Number.isInteger(telegramId) && !isAccessManager(telegramId);
+}
+
+export async function loadSchedulableStaff(supabase: SupabaseClient): Promise<StaffMember[]> {
+  const { data, error } = await supabase
+    .from("tma_admins")
+    .select("telegram_id, name, role");
+  if (error) throw error;
+
+  return (data ?? [])
+    .map((row) => {
+      const telegramId = Number(row.telegram_id);
+      return {
+        telegramId,
+        name: (typeof row.name === "string" && row.name.trim()) || String(telegramId),
+        role: readRole(telegramId, row.role),
+      };
+    })
+    .filter((member) => isSchedulableStaffId(member.telegramId))
+    .sort((a, b) => a.name.localeCompare(b.name, "ru"));
+}
 const question = "Добрый день! Отметьте, пожалуйста, в какие дни на этой неделе вы готовы выйти на смену?";
 const days = ["Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"];
 const shortDays = ["Ср", "Чт", "Пт", "Сб", "Вс"];
@@ -67,52 +97,46 @@ function normalizeSelectedDays(optionIds: number[]) {
 export async function loadStaffSchedule(
   supabase: SupabaseClient,
   weekOf: string,
+  preloadedStaff?: StaffMember[],
 ): Promise<StaffScheduleData> {
-  const [{ data: polls, error: pollsError }, { data: admins, error: adminsError }] = await Promise.all([
-    supabase
+  const staff = preloadedStaff ?? (await loadSchedulableStaff(supabase));
+  const staffIds = staff.map((member) => member.telegramId);
+
+  let polls: Array<{ telegram_id: unknown; last_update_id: unknown; selected_days: unknown }> = [];
+  if (staffIds.length > 0) {
+    const { data, error: pollsError } = await supabase
       .from(pollsTable)
       .select("telegram_id, last_update_id, selected_days")
       .eq("week_of", weekOf)
-      .in("telegram_id", STAFF_IDS),
-    supabase
-      .from("tma_admins")
-      .select("telegram_id, name")
-      .in("telegram_id", STAFF_IDS),
-  ]);
-
-  if (pollsError) throw pollsError;
-  if (adminsError) throw adminsError;
+      .in("telegram_id", staffIds);
+    if (pollsError) throw pollsError;
+    polls = data ?? [];
+  }
 
   const pollByUser = new Map<number, { last_update_id: number | null; selected_days: number[] | null }>();
-  for (const row of polls ?? []) {
+  for (const row of polls) {
     pollByUser.set(Number(row.telegram_id), {
-      last_update_id: row.last_update_id ?? null,
+      last_update_id: row.last_update_id !== null && row.last_update_id !== undefined ? Number(row.last_update_id) : null,
       selected_days: Array.isArray(row.selected_days) ? row.selected_days.map(Number) : null,
     });
   }
 
-  const nameByUser = new Map<number, string>();
-  for (const admin of admins ?? []) {
-    if (admin.name) nameByUser.set(Number(admin.telegram_id), String(admin.name));
-  }
-
-  const rows: StaffScheduleRow[] = STAFF_IDS.map((telegramId): StaffScheduleRow => {
-    const poll = pollByUser.get(telegramId);
-    const name = nameByUser.get(telegramId) || String(telegramId);
+  const rows: StaffScheduleRow[] = staff.map((member): StaffScheduleRow => {
+    const poll = pollByUser.get(member.telegramId);
     if (!poll || (poll.last_update_id === null && poll.selected_days === null)) {
-      return { telegramId, name, status: "pending", selectedDays: [] };
+      return { telegramId: member.telegramId, name: member.name, status: "pending", selectedDays: [] };
     }
     if (poll.selected_days === null) {
-      return { telegramId, name, status: "unknown", selectedDays: [] };
+      return { telegramId: member.telegramId, name: member.name, status: "unknown", selectedDays: [] };
     }
     const selectedDays = normalizeSelectedDays(poll.selected_days);
     return {
-      telegramId,
-      name,
+      telegramId: member.telegramId,
+      name: member.name,
       status: selectedDays.length > 0 ? "answered" : "withdrawn",
       selectedDays,
     };
-  }).sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  });
 
   const answeredCount = rows.filter((row) => row.status !== "pending").length;
   const scheduleDays = days.map((full, index) => ({
@@ -127,7 +151,7 @@ export async function loadStaffSchedule(
     days: scheduleDays,
     rows,
     answeredCount,
-    totalCount: STAFF_IDS.length,
+    totalCount: staff.length,
   };
 }
 
@@ -152,7 +176,10 @@ export async function dispatchStaffAvailability(
     close_date: Date.parse(moscowLocalToUtcISO(`${nextMonday}T00:00`)) / 1000,
   };
 
-  await Promise.all(STAFF_IDS.map(async (telegramId) => {
+  const staff = await loadSchedulableStaff(supabase);
+  if (staff.length === 0) return result;
+
+  await Promise.all(staff.map(async ({ telegramId }) => {
     try {
       const { error: claimError } = await supabase.from(pollsTable)
         .insert({ week_of: week, telegram_id: telegramId });
@@ -234,7 +261,7 @@ export async function notifyStaffAvailability(
   renderImage: RenderScheduleImage = renderStaffAvailabilityImage,
 ) {
   const user = answer.user;
-  if (!user || !STAFF_IDS.includes(user.id)) return;
+  if (!user || !isSchedulableStaffId(user.id)) return;
 
   const { data: poll, error: pollError } = await supabase.from(pollsTable)
     .select("week_of, last_update_id, selected_days")
@@ -320,7 +347,7 @@ export async function updateStaffAvailabilityFromApp(
   },
 ): Promise<{ schedule: StaffScheduleData; selectedDays: number[] }> {
   const { telegramId, weekOf } = params;
-  if (!STAFF_IDS.includes(telegramId)) {
+  if (!isSchedulableStaffId(telegramId)) {
     throw new Error("Employee is not in the shift schedule roster");
   }
   if (!isValidWeekMonday(weekOf)) {
