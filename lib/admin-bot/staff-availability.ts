@@ -35,6 +35,22 @@ function formatWeekRange(week: string) {
   return `${dateFormat.format(dateInWeek(week, 2))}–${dateFormat.format(dateInWeek(week, 6))}`;
 }
 
+export function getMoscowWeekMonday(now: Date = new Date()): string {
+  const localDay = utcISOToMoscowLocal(now.toISOString()).slice(0, 10);
+  const date = new Date(`${localDay}T00:00:00Z`);
+  const dayOfWeek = date.getUTCDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  date.setUTCDate(date.getUTCDate() + diffToMonday);
+  return date.toISOString().slice(0, 10);
+}
+
+export function isValidWeekMonday(weekOf: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekOf)) return false;
+  const date = new Date(`${weekOf}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== weekOf) return false;
+  return date.getUTCDay() === 1;
+}
+
 function canUseClientBot(error: unknown) {
   return error instanceof GrammyError && (
     error.error_code === 403 ||
@@ -83,7 +99,7 @@ export async function loadStaffSchedule(
   const rows: StaffScheduleRow[] = STAFF_IDS.map((telegramId): StaffScheduleRow => {
     const poll = pollByUser.get(telegramId);
     const name = nameByUser.get(telegramId) || String(telegramId);
-    if (!poll || poll.last_update_id === null) {
+    if (!poll || (poll.last_update_id === null && poll.selected_days === null)) {
       return { telegramId, name, status: "pending", selectedDays: [] };
     }
     if (poll.selected_days === null) {
@@ -291,6 +307,124 @@ export async function notifyStaffAvailability(
     }
   } catch (error) {
     await rollbackPoll();
+    throw error;
+  }
+}
+
+export async function updateStaffAvailabilityFromApp(
+  supabase: SupabaseClient,
+  params: {
+    telegramId: number;
+    weekOf: string;
+    selectedDays: number[];
+  },
+): Promise<{ schedule: StaffScheduleData; selectedDays: number[] }> {
+  const { telegramId, weekOf } = params;
+  if (!STAFF_IDS.includes(telegramId)) {
+    throw new Error("Employee is not in the shift schedule roster");
+  }
+  if (!isValidWeekMonday(weekOf)) {
+    throw new Error("Invalid weekOf: expected Monday YYYY-MM-DD");
+  }
+
+  const selectedDays = normalizeSelectedDays(params.selectedDays);
+
+  const { data: existing, error: readError } = await supabase
+    .from(pollsTable)
+    .select("week_of")
+    .eq("week_of", weekOf)
+    .eq("telegram_id", telegramId)
+    .maybeSingle();
+  if (readError) throw readError;
+
+  if (existing) {
+    const { error: updateError } = await supabase
+      .from(pollsTable)
+      .update({ selected_days: selectedDays })
+      .eq("week_of", weekOf)
+      .eq("telegram_id", telegramId);
+    if (updateError) throw updateError;
+  } else {
+    const { error: insertError } = await supabase
+      .from(pollsTable)
+      .insert({ week_of: weekOf, telegram_id: telegramId, selected_days: selectedDays });
+    if (insertError?.code === "23505") {
+      const { error: retryError } = await supabase
+        .from(pollsTable)
+        .update({ selected_days: selectedDays })
+        .eq("week_of", weekOf)
+        .eq("telegram_id", telegramId);
+      if (retryError) throw retryError;
+    } else if (insertError) {
+      throw insertError;
+    }
+  }
+
+  const schedule = await loadStaffSchedule(supabase, weekOf);
+  return { schedule, selectedDays };
+}
+
+export async function syncStaffAvailabilitySummaryPhoto(
+  supabase: SupabaseClient,
+  params: {
+    telegramId: number;
+    weekOf: string;
+    selectedDays: number[];
+    schedule?: StaffScheduleData;
+  },
+  sendPhoto: SendPhotoAdmin,
+  renderImage: RenderScheduleImage = renderStaffAvailabilityImage,
+) {
+  const { telegramId, weekOf } = params;
+  const selectedDays = normalizeSelectedDays(params.selectedDays);
+
+  const { data: existingSummary, error: summaryError } = await supabase
+    .from(summariesTable)
+    .select("week_of")
+    .eq("week_of", weekOf)
+    .maybeSingle();
+  if (summaryError) throw summaryError;
+
+  const schedule = params.schedule ?? (await loadStaffSchedule(supabase, weekOf));
+
+  if (existingSummary) {
+    const row = schedule.rows.find((entry) => entry.telegramId === telegramId);
+    const name = row?.name || String(telegramId);
+    const selectedLabels = days.filter((_, index) => selectedDays.includes(index));
+    const availability = selectedLabels.length
+      ? `Может выйти — ${selectedLabels.join(", ").toLowerCase()}.`
+      : "Все отметки сняты.";
+    const png = await renderImage(schedule);
+    await sendPhoto(
+      HEAD_ADMIN_ID,
+      new InputFile(png, `shifts-${weekOf}.png`),
+      `Смены ${schedule.datesRange} · изменение: ${name}\n${availability}`,
+    );
+    return;
+  }
+
+  if (schedule.answeredCount < schedule.totalCount) return;
+
+  const { error: summaryClaimError } = await supabase
+    .from(summariesTable)
+    .insert({ week_of: weekOf, reason: "all_answered" });
+  if (summaryClaimError?.code === "23505") return;
+  if (summaryClaimError) throw summaryClaimError;
+
+  try {
+    const png = await renderImage(schedule);
+    await sendPhoto(
+      HEAD_ADMIN_ID,
+      new InputFile(png, `shifts-${weekOf}.png`),
+      `Смены ${schedule.datesRange} · все заполнили (${schedule.answeredCount}/${schedule.totalCount})`,
+    );
+  } catch (error) {
+    const { error: releaseSummaryError } = await supabase
+      .from(summariesTable)
+      .delete()
+      .eq("week_of", weekOf)
+      .eq("reason", "all_answered");
+    if (releaseSummaryError) console.error("Could not release staff summary claim", releaseSummaryError);
     throw error;
   }
 }

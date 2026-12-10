@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState, useSyncExt
 import Script from "next/script";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CircleEllipsis, Clock, CreditCard, Skull, Users } from "lucide-react";
+import { CalendarDays, CircleEllipsis, Clock, CreditCard, Skull, Users } from "lucide-react";
 import { canOpenScreen, type TmaRole } from "@/lib/tma/roles";
 import {
   browserWebApp,
@@ -87,8 +87,15 @@ const TABS = [
   { href: "/tma/eliminations", icon: <Skull size={22} />, label: "Вылеты", match: ["/eliminations"] },
   { href: "/tma/cards", icon: <CreditCard size={22} />, label: "Касса", match: ["/cards"] },
   { href: "/tma/control", icon: <Clock size={22} />, label: "Турнир", match: ["/control"] },
-  { href: "/tma/events", icon: <CircleEllipsis size={22} />, label: "Ещё", match: ["/events", "/bot"] },
+  { href: "/tma/events", icon: <CircleEllipsis size={22} />, label: "Ещё", match: ["/events", "/bot", "/schedule"] },
 ] as const;
+
+const DEALER_SCHEDULE_TAB = {
+  href: "/tma/schedule",
+  icon: <CalendarDays size={22} />,
+  label: "График",
+  match: ["/schedule"],
+} as const;
 
 /**
  * The screens worked during play carry the clock on top. The tournament screen shows it
@@ -224,7 +231,10 @@ export default function TMALayout({ children }: { children: React.ReactNode }) {
   // Until the role is known, a floor's screen waits rather than greeting a dealer with
   // refusals; the room and the knockouts open straight away for everyone.
   const screenReady = role ? !screenClosed : roleChecked || canOpenScreen("dealer", pathname);
-  const tabs = role === "dealer" ? TABS.filter((tab) => canOpenScreen("dealer", tab.href)) : TABS;
+  const tabs =
+    role === "dealer"
+      ? [...TABS.filter((tab) => canOpenScreen("dealer", tab.href)), DEALER_SCHEDULE_TAB]
+      : TABS;
 
   return (
     <>

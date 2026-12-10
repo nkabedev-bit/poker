@@ -3,17 +3,20 @@
 import Link from "next/link";
 
 /**
- * The "Ещё" tab holds the work done away from the tables: the posters, and the players'
- * bot with its broadcasts and settings. A strip on top switches between the two.
+ * The "Ещё" tab holds the work done away from the tables: the posters, the players'
+ * bot with its broadcasts and settings, and the weekly staff shift schedule.
  */
-export function MoreTabs({ current }: { current: "bot" | "events" }) {
+export function MoreTabs({ current }: { current: "bot" | "events" | "schedule" }) {
   return (
     <nav aria-label="Разделы" className="tma-segment">
       <Link aria-current={current === "events" ? "page" : undefined} href="/tma/events">
         Афиши
       </Link>
       <Link aria-current={current === "bot" ? "page" : undefined} href="/tma/bot">
-        Рассылка и бот
+        Бот
+      </Link>
+      <Link aria-current={current === "schedule" ? "page" : undefined} href="/tma/schedule">
+        График
       </Link>
     </nav>
   );

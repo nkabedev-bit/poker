@@ -109,7 +109,7 @@ describe("TMALayout", () => {
 
     await screen.findByText("TMA content");
     await waitFor(() =>
-      expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Зал", "Вылеты"]),
+      expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Зал", "Вылеты", "График"]),
     );
     expect(navigation.replace).not.toHaveBeenCalled();
   });
@@ -213,7 +213,7 @@ describe("TMALayout in a phone's browser", () => {
     fireEvent.click(screen.getByRole("button", { name: "Войти" }));
 
     await screen.findByText("TMA content");
-    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Зал", "Вылеты"]);
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Зал", "Вылеты", "График"]);
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/tma/session",
       expect.objectContaining({ body: JSON.stringify({ password: "dealer-password" }), method: "POST" }),

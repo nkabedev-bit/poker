@@ -20,11 +20,12 @@ describe("readRole", () => {
 });
 
 describe("canOpenScreen", () => {
-  it("opens the room, the sign-ups and the knockouts to a dealer", () => {
+  it("opens the room, the sign-ups, the knockouts and the staff schedule to a dealer", () => {
     expect(canOpenScreen("dealer", "/tma/players")).toBe(true);
     expect(canOpenScreen("dealer", "/tma/chips")).toBe(true);
     expect(canOpenScreen("dealer", "/tma/signups")).toBe(true);
     expect(canOpenScreen("dealer", "/tma/eliminations")).toBe(true);
+    expect(canOpenScreen("dealer", "/tma/schedule")).toBe(true);
   });
 
   it("closes the cash desk, the tournament and «Ещё» to a dealer", () => {

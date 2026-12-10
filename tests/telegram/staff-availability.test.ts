@@ -4,9 +4,13 @@ import { expect, it, vi } from "vitest";
 import {
   buildCurrentStaffAvailabilityPhoto,
   dispatchStaffAvailability,
+  getMoscowWeekMonday,
   HEAD_ADMIN_ID,
+  isValidWeekMonday,
   notifyStaffAvailability,
   STAFF_IDS,
+  syncStaffAvailabilitySummaryPhoto,
+  updateStaffAvailabilityFromApp,
 } from "@/lib/admin-bot/staff-availability";
 import { renderStaffAvailabilityImage } from "@/lib/admin-bot/staff-availability-image";
 
@@ -281,4 +285,75 @@ it("builds current photo for /shifts command and renders a real PNG image", asyn
   // Valid PNG signature: 89 50 4E 47
   expect(Array.from(png.slice(0, 4))).toEqual([137, 80, 78, 71]);
   expect(png.byteLength).toBeGreaterThan(5000);
+});
+
+it("computes and validates Moscow week Mondays", () => {
+  // Thu Dec 10 2026 05:00 MSK -> Mon Dec 7 2026
+  expect(getMoscowWeekMonday(new Date("2026-12-10T02:00:00Z"))).toBe("2026-12-07");
+  // Sun Dec 13 2026 23:30 MSK -> still Mon Dec 7 2026
+  expect(getMoscowWeekMonday(new Date("2026-12-13T20:30:00Z"))).toBe("2026-12-07");
+  // Mon Dec 14 2026 00:05 MSK -> Mon Dec 14 2026
+  expect(getMoscowWeekMonday(new Date("2026-12-13T21:05:00Z"))).toBe("2026-12-14");
+
+  expect(isValidWeekMonday("2026-12-07")).toBe(true);
+  expect(isValidWeekMonday("2026-12-08")).toBe(false); // Tuesday
+  expect(isValidWeekMonday("not-a-date")).toBe(false);
+});
+
+it("updates staff availability from TMA without breaking poll_id/last_update_id and syncs summary PNG", async () => {
+  const { db, polls, summaries } = createInMemoryDb();
+  for (const id of STAFF_IDS) {
+    polls.push({
+      week_of: "2026-12-07",
+      telegram_id: id,
+      poll_id: `poll-${id}`,
+      last_update_id: id === 1013152381 ? 42 : null,
+      selected_days: id === 1013152381 ? [0] : null,
+    });
+  }
+
+  // Liza edits her poll response in TMA: last_update_id and poll_id stay intact
+  const edited = await updateStaffAvailabilityFromApp(db, {
+    telegramId: 1013152381,
+    weekOf: "2026-12-07",
+    selectedDays: [4, 1, 1],
+  });
+  expect(edited.selectedDays).toEqual([1, 4]);
+  const lizaRow = polls.find((row) => row.telegram_id === 1013152381);
+  expect(lizaRow?.poll_id).toBe("poll-1013152381");
+  expect(lizaRow?.last_update_id).toBe(42);
+  expect(lizaRow?.selected_days).toEqual([1, 4]);
+
+  // Kirill answers directly in TMA before answering in the bot (last_update_id is null)
+  const kirillEdited = await updateStaffAvailabilityFromApp(db, {
+    telegramId: 449127805,
+    weekOf: "2026-12-07",
+    selectedDays: [0, 2],
+  });
+  expect(kirillEdited.schedule.answeredCount).toBe(2);
+  expect(
+    kirillEdited.schedule.rows.find((row) => row.telegramId === 449127805),
+  ).toMatchObject({ status: "answered", selectedDays: [0, 2] });
+
+  // Once a summary has already been sent, editing in TMA sends an updated PNG to head admin
+  summaries.set("2026-12-07", { week_of: "2026-12-07", reason: "deadline" });
+  const sendPhoto = vi.fn().mockResolvedValue({});
+  const fakeRender = vi.fn().mockResolvedValue(new Uint8Array([137, 80, 78, 71]));
+  await syncStaffAvailabilitySummaryPhoto(
+    db,
+    {
+      telegramId: 449127805,
+      weekOf: "2026-12-07",
+      selectedDays: [0, 2],
+      schedule: kirillEdited.schedule,
+    },
+    sendPhoto,
+    fakeRender,
+  );
+
+  expect(sendPhoto).toHaveBeenCalledTimes(1);
+  expect(sendPhoto.mock.calls[0]?.[0]).toBe(HEAD_ADMIN_ID);
+  expect(sendPhoto.mock.calls[0]?.[2]).toBe(
+    "Смены 09.12–13.12 · изменение: Кирилл\nМожет выйти — среда, пятница.",
+  );
 });
