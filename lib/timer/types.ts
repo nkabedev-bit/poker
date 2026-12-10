@@ -3,6 +3,7 @@ import type { PaymentMethod } from "@/lib/finance/payment-method";
 import type { KnockoutBanner } from "@/lib/knockouts/banner";
 import type { PlateChoice } from "@/lib/players/plates";
 import type { Raffle } from "@/lib/raffle/raffle";
+import type { UpcomingTournamentAnnouncement } from "@/lib/timer/upcoming-announcements";
 
 export type TimerStatus =
   | "not_started"
@@ -362,6 +363,14 @@ export type PublicTournamentState = {
   extras: TournamentExtras;
   lateEntryStage?: string;
   lateEntryUntil?: string;
+  /** Upcoming published club posters after tonight's game. */
+  upcomingAnnouncements?: UpcomingTournamentAnnouncement[];
+  /** Client Telegram bot username (without @) for the signup QR on announcement slides. */
+  signupBotUsername?: string | null;
+  /** Data URL of the QR code pointing to the club's Telegram bot for quick signup. */
+  signupQrDataUrl?: string | null;
+  /** Data URL of the QR code pointing to the club's Telegram channel for announcements. */
+  channelQrDataUrl?: string | null;
   /**
    * The fingerprint this state was read at, which the screen's pulse compares against.
    * Missing in the demo and when it could not be read; the screen then refreshes once.

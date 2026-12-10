@@ -20,6 +20,7 @@ const MYSTERY_PRIZE_ICONS: Record<MysteryPrizeIcon, LucideIcon> = {
 };
 
 type ModeRulesScreenProps = {
+  hasAnnouncements?: boolean;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   rules: ModeRules;
@@ -31,7 +32,12 @@ type ModeRulesScreenProps = {
  * Drawn after the club's deck on its own 16:9 canvas, scaled to fit the screen: a TV
  * that is not quite 16:9 gets dark margins rather than a slide pulled out of shape.
  */
-export function ModeRulesScreen({ isFullscreen, onToggleFullscreen, rules }: ModeRulesScreenProps) {
+export function ModeRulesScreen({
+  hasAnnouncements = false,
+  isFullscreen,
+  onToggleFullscreen,
+  rules,
+}: ModeRulesScreenProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scale = useStageScale(rootRef);
 
@@ -78,7 +84,15 @@ export function ModeRulesScreen({ isFullscreen, onToggleFullscreen, rules }: Mod
           </div>
 
           <footer className="mode-rules__footer">
-            Играем без денежных ставок · фишки не имеют денежного эквивалента
+            <span>Играем без денежных ставок · фишки не имеют денежного эквивалента</span>
+            {hasAnnouncements ? (
+              <span aria-hidden className="upcoming-screen__indicator mode-rules__indicator">
+                <span className="upcoming-screen__indicator-current">Правила</span>
+                <span className="upcoming-screen__pip upcoming-screen__pip--active" />
+                <span className="upcoming-screen__pip" />
+                <span>Афиша</span>
+              </span>
+            ) : null}
           </footer>
         </section>
 

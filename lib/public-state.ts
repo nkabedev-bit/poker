@@ -1,8 +1,11 @@
 import "server-only";
 
+import QRCode from "qrcode";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readClientBotUsername } from "@/lib/client-bot/bot-username";
 import { loadDemoPublicState } from "@/lib/demo-overrides";
 import { hasPublicEnv } from "@/lib/env";
+import { countActiveSignups, listEvents } from "@/lib/events/store";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { mergeTournamentExtras } from "@/lib/tournament-extras";
 import { countGamesByNickname } from "@/lib/players/games-played";
@@ -12,6 +15,11 @@ import { readLudoplateExpirations } from "@/lib/battle-pass/ludoplate";
 import { loadPlayerPlates } from "@/lib/players/plate-store";
 import { isWheelPlateForm, resolveShownPlate } from "@/lib/players/plates";
 import { resolvePlayerTier } from "@/lib/players/tier";
+import {
+  CLUB_CHANNEL_URL,
+  selectUpcomingAnnouncements,
+  type UpcomingTournamentAnnouncement,
+} from "@/lib/timer/upcoming-announcements";
 import type {
   BlindLevel,
   PublicTournamentState,
@@ -194,6 +202,35 @@ export async function loadPublicState(
 
   const merged = mergeTournamentExtras(extras?.data);
 
+  const now = new Date();
+  let upcomingAnnouncements: UpcomingTournamentAnnouncement[] = [];
+  let signupBotUsername: string | null = null;
+  let signupQrDataUrl: string | null = null;
+  let channelQrDataUrl: string | null = null;
+  try {
+    const [publishedEvents, botUsername, channelQr] = await Promise.all([
+      listEvents(supabase, { publishedOnly: true }),
+      readClientBotUsername(),
+      getQrDataUrl(CLUB_CHANNEL_URL),
+    ]);
+    signupBotUsername = botUsername;
+    channelQrDataUrl = channelQr;
+
+    const futureIds = publishedEvents
+      .filter((item) => new Date(item.startsAt).getTime() > now.getTime())
+      .map((item) => item.id);
+    const signupCounts = futureIds.length > 0
+      ? await countActiveSignups(supabase, futureIds, now)
+      : new Map();
+    upcomingAnnouncements = selectUpcomingAnnouncements(publishedEvents, signupCounts, now);
+
+    if (botUsername) {
+      signupQrDataUrl = await getQrDataUrl(`https://t.me/${botUsername}`);
+    }
+  } catch (error) {
+    console.error("Failed to load upcoming announcements for the board", error);
+  }
+
   // The board shows what each player has earned by turning up, so the count of their
   // past evenings travels with them. Read here rather than stored on the roster: a
   // corrected game should change the badge the same night.
@@ -246,6 +283,31 @@ export async function loadPublicState(
     extras: { ...merged, players },
     lateEntryStage: event?.late_entry_stage ?? undefined,
     lateEntryUntil: event?.late_entry_until ?? undefined,
+    upcomingAnnouncements,
+    signupBotUsername,
+    signupQrDataUrl,
+    channelQrDataUrl,
     version,
   };
+}
+
+const qrDataUrlCache = new Map<string, string>();
+
+async function getQrDataUrl(url: string): Promise<string | null> {
+  const cached = qrDataUrlCache.get(url);
+  if (cached) return cached;
+
+  try {
+    const dataUrl = await QRCode.toDataURL(url, {
+      color: { dark: "#0a0a0c", light: "#f5f3ee" },
+      errorCorrectionLevel: "M",
+      margin: 1,
+      width: 260,
+    });
+    qrDataUrlCache.set(url, dataUrl);
+    return dataUrl;
+  } catch (error) {
+    console.error("Failed to build QR for the board", error);
+    return null;
+  }
 }

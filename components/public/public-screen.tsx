@@ -38,6 +38,11 @@ import { KnockoutOverlay } from "@/components/public/knockout-overlay";
 import { ModeRulesScreen } from "@/components/public/mode-rules-screen";
 import { TableMergeOverlay } from "@/components/public/table-merge-overlay";
 import { TimerDisplay } from "@/components/public/timer-display";
+import { UpcomingAnnouncementsScreen } from "@/components/public/upcoming-announcements-screen";
+import {
+  ANNOUNCEMENT_ROTATION_MS,
+  chunkAnnouncements,
+} from "@/lib/timer/upcoming-announcements";
 import { getPlatePadding, PlateArt, usePlateDrawing } from "@/components/player-plate";
 import {
   fullRefreshInterval,
@@ -557,6 +562,7 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isCursorHidden, setIsCursorHidden] = useState(false);
   const [displayedTableIndex, setDisplayedTableIndex] = useState(0);
+  const [announcementCycle, setAnnouncementCycle] = useState({ key: "", tick: 0 });
   const audioContextRef = useRef<AudioContext | null>(null);
   const boardRef = useRef<HTMLElement>(null);
   const cursorHideTimeoutRef = useRef<number | null>(null);
@@ -816,6 +822,39 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
   const averageStack = getPublicAverageStack(totalChips, activePlayers.length);
   const registrationAnnouncementVisible = isRegistrationAnnouncementVisible(state, now);
   const shotoutFinalVisible = isShotoutFinalAnnouncementVisible(state, now);
+  const isBreakLevel = Boolean(state.blindLevels[currentLevelIndex]?.isBreak);
+  const announcementMode: "break" | "rules" | null = modeRules
+    ? "rules"
+    : isBreakLevel && !state.extras.tableMerge && !registrationAnnouncementVisible && !shotoutFinalVisible
+      ? "break"
+      : null;
+  const announcementCycleKey = announcementMode
+    ? `${announcementMode}:${announcementMode === "break" ? currentLevelIndex : 0}`
+    : "";
+  const announcementTick =
+    announcementCycle.key === announcementCycleKey ? announcementCycle.tick : 0;
+  const announcementPages = useMemo(
+    () => chunkAnnouncements(state.upcomingAnnouncements ?? []),
+    [state.upcomingAnnouncements],
+  );
+  const announcementPageCount = Math.max(1, announcementPages.length);
+  const announcementPageIndex = Math.floor(announcementTick / 2) % announcementPageCount;
+  const visibleAnnouncements = announcementPages[announcementPageIndex] ?? [];
+  const showUpcomingAnnouncements = announcementMode !== null && announcementTick % 2 === 1;
+
+  useEffect(() => {
+    if (!announcementCycleKey) return;
+
+    const interval = window.setInterval(() => {
+      setAnnouncementCycle((prev) =>
+        prev.key === announcementCycleKey
+          ? { key: announcementCycleKey, tick: prev.tick + 1 }
+          : { key: announcementCycleKey, tick: 1 },
+      );
+    }, ANNOUNCEMENT_ROTATION_MS);
+
+    return () => window.clearInterval(interval);
+  }, [announcementCycleKey]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -1085,8 +1124,23 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
           <span className="public-break-overlay__clock">{formatClock(remainingSeconds)}</span>
         </div>
       ) : null}
-      {modeRules ? (
+      {showUpcomingAnnouncements ? (
+        <UpcomingAnnouncementsScreen
+          announcements={visibleAnnouncements}
+          breakClock={announcementMode === "break" ? formatClock(remainingSeconds) : null}
+          channelQrDataUrl={state.channelQrDataUrl}
+          isFullscreen={isFullscreen}
+          now={now}
+          pageCount={announcementPageCount}
+          pageIndex={announcementPageIndex}
+          primaryLabel={announcementMode === "break" ? "Чип-каунт" : "Правила"}
+          signupBotUsername={state.signupBotUsername}
+          signupQrDataUrl={state.signupQrDataUrl}
+          onToggleFullscreen={() => void toggleFullscreen()}
+        />
+      ) : modeRules ? (
         <ModeRulesScreen
+          hasAnnouncements
           isFullscreen={isFullscreen}
           rules={modeRules}
           onToggleFullscreen={() => void toggleFullscreen()}
