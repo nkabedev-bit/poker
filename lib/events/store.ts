@@ -72,6 +72,17 @@ export async function markTonightSignupSeated(
   return (data ?? []).length > 0;
 }
 
+export async function readSignupFreeReentry(supabase: SupabaseClient, eventId: string, userId: string) {
+  const { data, error } = await supabase.from("event_signups")
+    .select("free_reentry")
+    .eq("event_id", eventId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw error;
+  return data?.free_reentry === true;
+}
+
 export async function getEvent(
   supabase: SupabaseClient,
   id: string,

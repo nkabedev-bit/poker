@@ -76,6 +76,19 @@ describe("the venue's owner", () => {
 });
 
 describe("buildPlayerCharge", () => {
+  it("waives one regular re-entry while counting it and charging for doubles and add-ons", () => {
+    const granted = { freeReentry: true, entryPriceOverride: 0 };
+    expect(buildPlayerCharge(player({ ...granted, rebuys: 1 }), prices).reentries)
+      .toEqual({ count: 1, price: 0, sum: 0 });
+
+    const doubleOnly = buildPlayerCharge(player({ ...granted, rebuys: 1, doubleRebuys: 1 }), prices);
+    expect(doubleOnly.total).toBe(2000);
+
+    const mixed = buildPlayerCharge(player({ ...granted, rebuys: 3, doubleRebuys: 1, addons: 1 }), prices);
+    expect(mixed.reentries).toEqual({ count: 2, price: 1250, sum: 1250 });
+    expect(mixed.total).toBe(1250 + 2000 + 1250);
+  });
+
   it("applies a wheel discount only to the status-priced entry", () => {
     const charge = buildPlayerCharge(player({ entryDiscount: 50, statusGames: 10, rebuys: 1, addons: 1 }), prices);
 

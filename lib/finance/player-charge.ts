@@ -76,7 +76,10 @@ export function buildPlayerCharge(
     TournamentPlayer,
     "addons" | "doubleRebuys" | "duoTicket" | "freePass" | "rebuys"
   > &
-    Partial<Pick<TournamentPlayer, "entryDiscount" | "entryPriceOverride" | "entryWaived" | "label" | "name" | "statusGames">>,
+    Partial<Pick<
+      TournamentPlayer,
+      "entryDiscount" | "entryPriceOverride" | "entryWaived" | "freeReentry" | "label" | "name" | "statusGames"
+    >>,
   prices: FinancePrices,
 ): PlayerCharge {
   const doubleReentries = toCount(player.doubleRebuys);
@@ -100,13 +103,21 @@ export function buildPlayerCharge(
     : player.entryDiscount === 50 ? Math.round(regularPrice / 2) : regularPrice;
   const ticket = { ...line(free ? 0 : 1, free ? 0 : player.entryPriceOverride ?? charged(ticketPrice)), free };
 
+  const reentryPrice = charged(applyStatusPrice(prices.rebuyPrice, tier, "reentry"));
+  const freeReentries = player.freeReentry === true && reentries > 0 ? 1 : 0;
+  const paidReentries = reentries - freeReentries;
+
   const charge = {
     addons: line(addons, charged(applyStatusPrice(prices.addonPrice, tier, "addon"))),
     doubleReentries: line(
       doubleReentries,
       charged(applyStatusPrice(prices.doubleRebuyPrice, tier, "reentry", 2)),
     ),
-    reentries: line(reentries, charged(applyStatusPrice(prices.rebuyPrice, tier, "reentry"))),
+    reentries: {
+      count: reentries,
+      price: freeReentries > 0 && paidReentries === 0 ? 0 : reentryPrice,
+      sum: paidReentries * reentryPrice,
+    },
     ticket,
     tier,
   };

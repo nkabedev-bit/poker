@@ -15,7 +15,7 @@ import { saveTournamentExtras } from "@/lib/tournament-extras";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { withStatusGames } from "@/lib/tournament-player-registration";
 import { findClientBotUserByNickname } from "@/lib/client-bot/nickname-match";
-import { listEvents } from "@/lib/events/store";
+import { listEvents, readSignupFreeReentry } from "@/lib/events/store";
 import { findEventForWalkIn, isWomenEntryWaived } from "@/lib/events/types";
 
 const playerSchema = z.object({
@@ -77,11 +77,19 @@ export async function savePlayers(formData: FormData) {
     const pricedPlayers = await Promise.all(
       players.map(async (player) => {
         const previous = previousPlayers.get(player.id);
-        const match = !previous && event?.freeEntryForWomen
+        const match = !previous && event
           ? await findClientBotUserByNickname(supabase, player.name)
           : null;
         const entryWaived = event ? isWomenEntryWaived(event, match?.user?.gender) : false;
-        return withStatusGames(supabase, { ...previous, ...player, ...(entryWaived ? { entryWaived } : {}) });
+        const freeReentry = event && match?.user?.id
+          ? await readSignupFreeReentry(supabase, event.id, match.user.id)
+          : false;
+        return withStatusGames(supabase, {
+          ...previous,
+          ...player,
+          ...(entryWaived ? { entryWaived } : {}),
+          ...(freeReentry ? { freeReentry } : {}),
+        });
       }),
     );
     await saveTournamentExtras({ players: pricedPlayers }, "/admin/players", supabase);

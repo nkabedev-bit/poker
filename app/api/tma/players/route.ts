@@ -13,7 +13,7 @@ import {
   TournamentRegistrationCapacityError,
 } from "@/lib/tournament-player-registration";
 import { findClientBotUserByNickname } from "@/lib/client-bot/nickname-match";
-import { listEvents, markTonightSignupSeated } from "@/lib/events/store";
+import { listEvents, markTonightSignupSeated, readSignupFreeReentry } from "@/lib/events/store";
 import { findEventForWalkIn, isWomenEntryWaived } from "@/lib/events/types";
 import { readAddonChips } from "@/lib/timer/addons";
 import { getEffectiveTimerState, isReentryAvailable } from "@/lib/timer/calculate";
@@ -165,10 +165,13 @@ export async function POST(request: Request) {
   // that account, so without this lookup everything the player does would be counted for
   // nobody — and a player who signed in on the web has no Telegram id to fall back on.
   const match = await findClientBotUserByNickname(auth.supabase, String(name));
-  const event = match.user?.gender === "female"
+  const event = match.user
     ? findEventForWalkIn(await listEvents(auth.supabase, { publishedOnly: true }), new Date())
     : undefined;
   const entryWaived = event ? isWomenEntryWaived(event, match.user?.gender) : false;
+  const freeReentry = event && match.user?.id
+    ? await readSignupFreeReentry(auth.supabase, event.id, match.user.id)
+    : false;
 
   const newPlayer = {
     id: crypto.randomUUID(),
@@ -188,6 +191,7 @@ export async function POST(request: Request) {
     finishPlace: null,
     registeredVia: "admin" as const,
     ...(entryWaived ? { entryWaived } : {}),
+    ...(freeReentry ? { freeReentry } : {}),
     ...(duoTicket ? { duoTicket } : {}),
     ...(match.user ? { accountId: match.user.id, telegramId: match.user.telegramId } : {}),
   };

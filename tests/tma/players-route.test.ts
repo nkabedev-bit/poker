@@ -42,6 +42,8 @@ function createSupabaseMock(
   options: {
     blindLevelRows?: Array<Record<string, unknown>>;
     clientBotUsers?: Array<Record<string, unknown>>;
+    eventRows?: Array<Record<string, unknown>>;
+    freeReentryEventId?: string;
   } = {},
 ) {
   const bountyLogDelete = vi.fn(() => ({
@@ -135,6 +137,38 @@ function createSupabaseMock(
             })),
           })),
           update: vi.fn(() => ({ eq: vi.fn(async () => ({ data: null, error: null })) })),
+        };
+      }
+
+      if (table === "tournament_events") {
+        const query = {
+          order: () => query,
+          eq: () => query,
+          range: async () => ({ data: options.eventRows ?? [], error: null }),
+        };
+        return { select: () => query };
+      }
+
+      if (table === "event_signups") {
+        return {
+          select: () => ({
+            eq: (_column: string, eventId: string) => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { free_reentry: options.freeReentryEventId === eventId },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+          update: () => {
+            const query = {
+              eq: () => query,
+              in: () => query,
+              select: async () => ({ data: [], error: null }),
+            };
+            return query;
+          },
         };
       }
 
@@ -809,6 +843,28 @@ describe("TMA players route", () => {
         p_player: expect.not.objectContaining({ telegramId: expect.anything() }),
       }),
     );
+  });
+
+  it.each([true, false])("applies a walk-in's free re-entry only to its event (matching = %s)", async (matching) => {
+    const supabase = createSupabaseMock({
+      clientBotUsers: [{ id: "account-1", display_name: "Ace High", telegram_id: 42, username: "ace" }],
+      eventRows: [{ id: "event-today", title: "Today's game", starts_at: new Date().toISOString(), is_published: true }],
+      freeReentryEventId: matching ? "event-today" : "another-event",
+    });
+    mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 1 });
+    mocks.loadTournamentExtras.mockResolvedValue(mergeTournamentExtras({ players: [] }));
+
+    const { POST } = await import("@/app/api/tma/players/route");
+    const response = await POST(
+      new Request("http://localhost/api/tma/players", {
+        method: "POST",
+        body: JSON.stringify({ name: "Ace High", table: 1, seat: 1 }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    const append = supabase.rpc.mock.calls.find(([operation]) => operation === "append_tournament_player");
+    expect(append?.[1].p_player.freeReentry).toBe(matching ? true : undefined);
   });
 
   function eliminatedRosterExtras() {

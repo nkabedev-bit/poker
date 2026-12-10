@@ -44,7 +44,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: signup, error: signupError } = await auth.supabase
     .from("event_signups")
     .select(
-      "id, event_id, user_id, telegram_id, status, use_pass, ticket_type, entry_price_override, client_bot_users!user_id(display_name, free_entries, gender), tournament_events(buy_in, free_entry_for_women, free_pass_excluded, late_entry_stage)",
+      "id, event_id, user_id, telegram_id, status, use_pass, ticket_type, entry_price_override, free_reentry, client_bot_users!user_id(display_name, free_entries, gender), tournament_events(buy_in, free_entry_for_women, free_pass_excluded, late_entry_stage)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -162,6 +162,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     ...(discount ? { entryDiscount: 50 as const } : {}),
     ...(entryWaived ? { entryWaived } : {}),
     ...(override != null ? { entryPriceOverride: override } : {}),
+    ...(signup.free_reentry === true ? { freeReentry: true } : {}),
     freePass: reservedPass,
     bountyChipsTotal: 0,
     bountyCount: 0,

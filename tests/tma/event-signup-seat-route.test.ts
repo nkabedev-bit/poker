@@ -107,6 +107,16 @@ describe("seating a player from the waitlist", () => {
     );
   });
 
+  it("carries a sign-up's one free re-entry into the game roster", async () => {
+    const { supabase } = supabaseSpy({ ...QUEUED, status: "signed_up", free_reentry: true });
+    mocks.requireTmaAuth.mockResolvedValue({ supabase });
+
+    const response = await seat({ table: 1, seat: 1 });
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).player).toMatchObject({ freeReentry: true, rebuys: 0 });
+  });
+
   it.each([
     { buy_in: 1250, free_entry_for_women: true, gender: "female" },
     { buy_in: 0, free_entry_for_women: false, gender: "male" },
