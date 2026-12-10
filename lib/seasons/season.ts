@@ -35,6 +35,7 @@ export type SeasonStanding = {
 
 /** One line of a season's table with the games behind it, oldest first. */
 export type SeasonLine<Row extends SeasonResultRow = SeasonResultRow> = {
+  battlePassPoints?: number;
   name: string;
   rows: Row[];
   telegramId: number | null;
@@ -178,29 +179,38 @@ export function buildSeasonStandings(
   countedGames: number | null,
   accountNames: ReadonlyMap<number, string> = new Map(),
 ): SeasonStanding[] {
-  const standings = groupSeasonLines(rows, accountNames).map(({ name, rows: playerRows, telegramId }) => ({
-    games: playerRows.length,
-    knockouts: Number(
-      playerRows.reduce((total, row) => total + Math.max(0, row.knockouts), 0).toFixed(2),
-    ),
-    place: 0,
-    playerName: name,
-    points: Number(
-      splitCountedGames(playerRows, countedGames)
+  return rankSeasonLines(groupSeasonLines(rows, accountNames), countedGames);
+}
+
+export function rankSeasonLines(lines: SeasonLine[], countedGames: number | null): SeasonStanding[] {
+  const standings = lines.map(({ battlePassPoints = 0, name, rows, telegramId }) => {
+    const gamePoints = Number(
+      splitCountedGames(rows, countedGames)
         .counted.reduce((total, row) => total + row.points, 0)
         .toFixed(2),
-    ),
-    telegramId,
-  }));
+    );
+
+    return {
+      gamePoints,
+      standing: {
+        games: rows.length,
+        knockouts: Number(rows.reduce((total, row) => total + Math.max(0, row.knockouts), 0).toFixed(2)),
+        playerName: name,
+        points: gamePoints + battlePassPoints,
+        telegramId,
+      },
+    };
+  });
 
   return standings
     .sort(
-      (a, b) =>
+      ({ gamePoints: aGamePoints, standing: a }, { gamePoints: bGamePoints, standing: b }) =>
         b.points - a.points ||
         b.knockouts - a.knockouts ||
-        a.playerName.localeCompare(b.playerName),
+        a.playerName.localeCompare(b.playerName) ||
+        bGamePoints - aGamePoints,
     )
-    .map((standing, index) => ({ ...standing, place: index + 1 }));
+    .map(({ standing }, index) => ({ ...standing, place: index + 1 }));
 }
 
 /**

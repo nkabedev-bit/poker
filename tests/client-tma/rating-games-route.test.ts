@@ -94,8 +94,22 @@ describe("a player's games in a season", () => {
     const { body } = await ask("?season=sochi&player=NUTS");
 
     expect(body.countedGames).toBe(2);
+    expect(body.battlePassPoints).toBe(0);
     expect(body.counted.map((row: { points: number }) => row.points)).toEqual([30, 20]);
     expect(body.dropped.map((row: { points: number }) => row.points)).toEqual([10]);
+  });
+
+  it("returns Battle Pass points without adding them to the list of games", async () => {
+    mocks.listSeasons.mockResolvedValue([{ ...SOCHI, parallel: false }]);
+    mocks.readSeasonLines.mockResolvedValue([
+      { ...groupSeasonLines([game(10), game(30), game(20)])[0], battlePassPoints: 15 },
+    ]);
+
+    const { body } = await ask("?season=sochi&player=nuts");
+
+    expect(body.battlePassPoints).toBe(15);
+    expect(body.counted).toHaveLength(2);
+    expect(body.next).toEqual({ kind: "beat", points: 20 });
   });
 
   it("serves what a row shows and nothing about the account", async () => {

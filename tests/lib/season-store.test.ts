@@ -5,6 +5,7 @@ import {
   computeSeasonStandings,
   freezeAndCloseSeason,
   getOpenRegularSeason,
+  readSeasonLines,
   SeasonNameClashError,
   writeSeasonSnapshot,
 } from "@/lib/seasons/store";
@@ -135,6 +136,21 @@ describe("computeSeasonStandings", () => {
 
     const standings = await computeSeasonStandings(supabase, { ...autumn, countedGames: 1 });
     expect(standings.map(({ playerName, points }) => [playerName, points])).toEqual([["Alice", 105], ["Bob", 100]]);
+  });
+
+  it("attaches repeat rewards to the same player and keeps bonus-only players", async () => {
+    const { supabase } = supabaseSpy([
+      { knockouts: 1, player_name: "Alice", points: 90, telegram_id: 7 },
+    ], { bonuses: [
+      { player_name: "Alice", telegram_id: 7 },
+      { player_name: "Old nickname", telegram_id: 7 },
+      { player_name: "Bob", telegram_id: 8 },
+    ] });
+
+    expect(await readSeasonLines(supabase, autumn)).toMatchObject([
+      { name: "Alice", battlePassPoints: 30, rows: [{ points: 90 }] },
+      { name: "Bob", battlePassPoints: 15, rows: [] },
+    ]);
   });
 
   it("counts a tournament's points alone in the parallel season even if the player earned a Battle Pass bonus", async () => {
@@ -298,7 +314,10 @@ describe("computeSeasonStandings — a season past a thousand rows", () => {
       range: async (from: number, to: number) => ({ data: rows.slice(from, to + 1), error: null }),
       select: () => query,
     };
-    const supabase = { from: () => query } as unknown as SupabaseClient;
+    const empty = tableSpy({ data: [], error: null }, () => {});
+    const supabase = {
+      from: (table: string) => table === "tournament_results" ? query : empty,
+    } as unknown as SupabaseClient;
 
     const standings = await computeSeasonStandings(supabase, autumn);
 

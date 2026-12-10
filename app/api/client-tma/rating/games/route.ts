@@ -52,6 +52,7 @@ export async function GET(request: Request) {
     season.status === "open" && findSeasonsDueToClose([season], new Date()).length === 0;
 
   return NextResponse.json({
+    battlePassPoints: line?.battlePassPoints ?? 0,
     counted: counted.map(toGame),
     countedGames: season.countedGames,
     dropped: dropped.map(toGame),

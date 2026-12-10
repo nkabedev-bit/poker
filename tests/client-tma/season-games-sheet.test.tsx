@@ -80,6 +80,26 @@ describe("a player's games in a season", () => {
     expect(within(phoenix).getByText("300")).toBeTruthy();
   });
 
+  it("shows the earned Battle Pass points outside the game's count", async () => {
+    open({ ...SPLIT, battlePassPoints: 15 }, { player: { ...NUTS, points: 427 } });
+
+    expect(await screen.findByText("Боевой пропуск")).toBeTruthy();
+    expect(screen.getByText("6 заданий за неделю")).toBeTruthy();
+    expect(screen.getByText("+15")).toBeTruthy();
+    expect(screen.getByText("В зачёте · 2")).toBeTruthy();
+  });
+
+  it("includes repeat Battle Pass rewards when checking the closed total", async () => {
+    open(
+      { ...SPLIT, battlePassPoints: 30, next: null },
+      { player: { ...NUTS, points: 442 }, status: "closed" },
+    );
+
+    expect(await screen.findByText("+30")).toBeTruthy();
+    expect(screen.getByText("2 недели по 6 заданий")).toBeTruthy();
+    expect(screen.queryByText(/зафиксирован при закрытии/)).toBeNull();
+  });
+
   it("greys out only the games that stay behind", async () => {
     open(SPLIT);
 
@@ -174,6 +194,7 @@ describe("a player's games in a season", () => {
 
     expect(await screen.findByText("В этом зачёте игр пока нет.")).toBeTruthy();
     expect(screen.getByText("Нет в таблице")).toBeTruthy();
+    expect(screen.queryByText("Боевой пропуск")).toBeNull();
   });
 });
 

@@ -1,8 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { battlePassRatingMilestone, battlePassRatingPoints } from "@/lib/battle-pass/public";
 import {
-  buildSeasonStandings,
   groupSeasonLines,
   mapSeasonRow,
+  rankSeasonLines,
   type Season,
   type SeasonLine,
   type SeasonResultRow,
@@ -137,66 +138,68 @@ async function readSeasonGameRows(
   });
 }
 
+async function readSeasonBattlePassBonuses(
+  supabase: SupabaseClient,
+  season: Season,
+): Promise<Array<{ player_name: string; telegram_id: number | string | null }>> {
+  if (season.parallel) return [];
+
+  try {
+    return await readAllPages((from, to) => supabase
+      .from("battle_pass_rewards")
+      .select("player_name, telegram_id")
+      .eq("season_id", season.id)
+      .eq("milestone", battlePassRatingMilestone)
+      .order("player_name")
+      .order("telegram_id")
+      .range(from, to));
+  } catch (error) {
+    // The rating also runs while the Battle Pass migration is waiting to be applied.
+    const code = (error as { code?: string } | null)?.code;
+    if (code === "42P01" || code === "PGRST205") return [];
+    throw error;
+  }
+}
+
 /** Live standings of a season. */
 export async function computeSeasonStandings(
   supabase: SupabaseClient,
   season: Season,
 ): Promise<SeasonStanding[]> {
-  const rows = await readSeasonGameRows(supabase, season);
-
-  const standings = buildSeasonStandings(
-    rows,
-    season.countedGames,
-    await readAccountNames(supabase, rows.map((row) => row.telegramId)),
-  );
-  if (season.parallel) return standings;
-
-  const { data: bonuses, error } = await supabase
-    .from("battle_pass_rewards")
-    .select("player_name, telegram_id")
-    .eq("season_id", season.id)
-    .eq("milestone", 6);
-  // The rating also runs while the Battle Pass migration is waiting to be applied.
-  if (error?.code === "42P01" || error?.code === "PGRST205") return standings;
-  if (error) throw error;
-  if (!bonuses?.length) return standings;
-
-  const byTelegram = new Map(standings.map((standing) => [standing.telegramId, standing]));
-  const byGuestName = new Map(standings.filter((standing) => !standing.telegramId)
-    .map((standing) => [buildNicknameKey(standing.playerName), standing]));
-  for (const bonus of bonuses) {
-    const telegramId = Number(bonus.telegram_id) || null;
-    const nameKey = buildNicknameKey(bonus.player_name);
-    const standing = (telegramId ? byTelegram.get(telegramId) : undefined) ?? byGuestName.get(nameKey);
-    if (standing) {
-      standing.points += 15;
-      if (telegramId) {
-        byTelegram.set(telegramId, standing);
-        byGuestName.delete(nameKey);
-        standing.telegramId = telegramId;
-      }
-    } else {
-      const newStanding = {
-        games: 0, knockouts: 0, place: 0, playerName: bonus.player_name, points: 15, telegramId,
-      };
-      standings.push(newStanding);
-      if (telegramId) byTelegram.set(telegramId, newStanding);
-      else byGuestName.set(nameKey, newStanding);
-    }
-  }
-  standings.sort((a, b) => b.points - a.points || b.knockouts - a.knockouts ||
-    a.playerName.localeCompare(b.playerName));
-  return standings.map((standing, index) => ({ ...standing, place: index + 1 }));
+  return rankSeasonLines(await readSeasonLines(supabase, season), season.countedGames);
 }
 
-/** The season's lines as the live table groups them, each with the games behind it. */
+/** The players behind the live standings, with their games and any Battle Pass points. */
 export async function readSeasonLines(
   supabase: SupabaseClient,
   season: Season,
 ): Promise<SeasonLine<SeasonGameRow>[]> {
-  const rows = await readSeasonGameRows(supabase, season);
+  const [rows, bonuses] = await Promise.all([
+    readSeasonGameRows(supabase, season),
+    readSeasonBattlePassBonuses(supabase, season),
+  ]);
+  const lines = groupSeasonLines(rows, await readAccountNames(supabase, rows.map((row) => row.telegramId)));
+  if (!bonuses.length) return lines;
 
-  return groupSeasonLines(rows, await readAccountNames(supabase, rows.map((row) => row.telegramId)));
+  const byTelegram = new Map(lines.map((line) => [line.telegramId, line]));
+  const byGuestName = new Map(lines.filter((line) => !line.telegramId)
+    .map((line) => [buildNicknameKey(line.name), line]));
+  for (const bonus of bonuses) {
+    const telegramId = Number(bonus.telegram_id) || null;
+    const nameKey = buildNicknameKey(bonus.player_name);
+    const existing = (telegramId ? byTelegram.get(telegramId) : undefined) ?? byGuestName.get(nameKey);
+    const line = existing ?? { name: bonus.player_name, rows: [], telegramId };
+    if (!existing) lines.push(line);
+    line.battlePassPoints = (line.battlePassPoints ?? 0) + battlePassRatingPoints;
+    if (telegramId) {
+      byGuestName.delete(nameKey);
+      byTelegram.set(telegramId, line);
+      line.telegramId = telegramId;
+    } else {
+      byGuestName.set(nameKey, line);
+    }
+  }
+  return lines;
 }
 
 /** The frozen table a closed season was left with. */

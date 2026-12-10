@@ -3,6 +3,8 @@ export const ludoplateLabel = "Лудоплашка";
 export const ludoplateWheelAsset = "/plates/ludoplate-wheel.webp";
 export const ludoplateProfileHref = "/client/profile/plate";
 export const weeklyGameMinutesForSpin = 15 * 60;
+export const battlePassRatingMilestone = 6;
+export const battlePassRatingPoints = 15;
 
 export type WheelPrize = "pass" | "socks" | "track" | "joke" | "shirt" | "hoodie" | "deck" | "repeat" | "plate" | "discount";
 export type BattlePassState = {

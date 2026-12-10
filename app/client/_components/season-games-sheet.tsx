@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, type TouchEvent } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, Star, X } from "lucide-react";
 import { CLUB_FONT_CLASSES } from "../fonts";
 import { getClientTelegramWebApp } from "../layout";
 import { PlayerAvatar } from "./player-avatar";
 import type { RatingPlayer } from "./rating-row";
 import { GhostButton } from "./ui";
+import { battlePassRatingMilestone, battlePassRatingPoints } from "@/lib/battle-pass/public";
 import { formatEventDayLabel } from "@/lib/events/types";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
 import { countWord } from "@/lib/raffle/raffle-scenes";
@@ -17,6 +18,7 @@ import type { NextCountedGame } from "@/lib/seasons/season";
 type SeasonGame = { place: number | null; points: number; startedAt: string; title: string };
 
 type SeasonGames = {
+  battlePassPoints: number;
   counted: SeasonGame[];
   countedGames: number | null;
   dropped: SeasonGame[];
@@ -187,11 +189,14 @@ export function SeasonGamesSheet({
   };
 
   const played = games ? games.counted.length + games.dropped.length : 0;
+  const battlePassPoints = games?.battlePassPoints ?? 0;
+  const rewardedWeeks = battlePassPoints / battlePassRatingPoints;
   const countedPoints = games?.counted.reduce((total, game) => total + game.points, 0) ?? 0;
   // A closed season's table is what the club announced, and it need not add up to the games
   // stored today: 68 lines of the three summer seasons do not.
   const differsFromTable =
-    closed && played > 0 && player.points !== null && Math.abs(countedPoints - player.points) > 0.01;
+    closed && (played > 0 || battlePassPoints > 0) && player.points !== null &&
+    Math.abs(countedPoints + battlePassPoints - player.points) > 0.01;
 
   // Drawn on the page's body: the menu at the bottom of the app would otherwise sit on top
   // of the list. On a phone it comes up from the bottom edge, on a wider screen it stands
@@ -270,19 +275,41 @@ export function SeasonGamesSheet({
           </div>
         ) : (
           <>
+            {battlePassPoints > 0 ? (
+              <div className="flex shrink-0 items-center gap-3 rounded-[18px] border border-club-gold/25 bg-club-gold/5 px-4 py-3">
+                <Star aria-hidden className="shrink-0 text-club-gold" size={18} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-extrabold">Боевой пропуск</p>
+                  <p className="mt-0.5 text-[12px] leading-snug text-club-muted">
+                    {rewardedWeeks === 1
+                      ? `${battlePassRatingMilestone} заданий за неделю`
+                      : `${countWord(rewardedWeeks, ["неделя", "недели", "недель"])} по ${battlePassRatingMilestone} заданий`}
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-0.5">
+                  <span className="font-display text-[20px] font-semibold text-club-gold">
+                    +{battlePassPoints.toLocaleString("ru-RU")}
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-club-faint">очки</span>
+                </div>
+              </div>
+            ) : null}
+
             <div className="flex flex-col gap-1">
               <p className="text-[14px] font-semibold">{describeRule(games.countedGames, played, closed)}</p>
               {games.next ? <p className="text-[13px] leading-snug text-club-muted">{describeNext(games.next)}</p> : null}
               {differsFromTable ? (
                 <p className="text-[13px] leading-snug text-club-muted">
-                  Итог сезона зафиксирован при закрытии и может не совпадать с суммой игр.
+                  Итог сезона зафиксирован при закрытии и может не совпадать с суммой начислений.
                 </p>
               ) : null}
             </div>
 
             {played === 0 ? (
               <p className="py-4 text-center text-sm text-club-muted">
-                {closed ? "Игры этого сезона не сохранились: есть только итог." : "В этом зачёте игр пока нет."}
+                {closed && battlePassPoints === 0
+                  ? "Игры этого сезона не сохранились: есть только итог."
+                  : "В этом зачёте игр пока нет."}
               </p>
             ) : (
               <>
