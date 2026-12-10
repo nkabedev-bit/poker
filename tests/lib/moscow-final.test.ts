@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseQualifierAnswer, qualifierQuestion } from "@/lib/events/moscow-final";
+import { formatQualifierReport, parseQualifierAnswer, qualifierQuestion } from "@/lib/events/moscow-final";
 import { buildPlayerCharge, getFinancePrices } from "@/lib/finance/player-charge";
 
 describe("Moscow final invitations", () => {
@@ -14,6 +14,21 @@ describe("Moscow final invitations", () => {
     expect(parseQualifierAnswer("moscow-final:3:yes")).toEqual({ rank: 3, accept: true });
     expect(parseQualifierAnswer("moscow-final:18:no")).toEqual({ rank: 18, accept: false });
     expect(parseQualifierAnswer("moscow-final:0:yes")).toBeNull();
+  });
+
+  it("includes each response group and flags undelivered invitations", () => {
+    expect(formatQualifierReport([
+      { rank: 1, player_name: "Player A", answer: "no", delivery_failed: false },
+      { rank: 3, player_name: "Player B", answer: "yes", delivery_failed: true },
+      { rank: 14, player_name: "Player C", answer: "pending", delivery_failed: true },
+      { rank: 18, player_name: "Player D", answer: "pending", delivery_failed: false },
+      { rank: 19, player_name: "Player E", answer: "yes", delivery_failed: false },
+    ])).toBe([
+      "Финал отбора в Москву · Сводка на 12:00",
+      "Подтвердили участие (2)\n№3 Player B\n№19 Player E",
+      "Отказались (1)\n№1 Player A",
+      "Ещё не ответили (2)\n№14 Player C (приглашение не доставлено)\n№18 Player D",
+    ].join("\n\n"));
   });
 
   it.each([0, 1000, 1250])("charges the reserved entrance price (%s) at seating", (entryPriceOverride) => {

@@ -30,6 +30,28 @@ type Invitee = {
   chat_id: number | null;
 };
 
+type ReportInvitee = Pick<Invitee, "rank" | "player_name" | "answer"> & {
+  delivery_failed: boolean;
+};
+
+const reportSections = [
+  { answer: "yes", title: "Подтвердили участие" },
+  { answer: "no", title: "Отказались" },
+  { answer: "pending", title: "Ещё не ответили" },
+] as const;
+
+export function formatQualifierReport(invitees: ReportInvitee[]) {
+  const sections = reportSections.map(({ answer, title }) => {
+    const players = invitees.filter((invitee) => invitee.answer === answer);
+    const lines = players.map(({ rank, player_name, delivery_failed }) => {
+      const note = answer === "pending" && delivery_failed ? " (приглашение не доставлено)" : "";
+      return `№${rank} ${player_name}${note}`;
+    });
+    return [`${title} (${players.length})`, ...lines].join("\n");
+  });
+  return ["Финал отбора в Москву · Сводка на 12:00", ...sections].join("\n\n");
+}
+
 export function qualifierQuestion(rank: number, price: number) {
   return `В пятницу пройдет финал отбора в Москву. Вы занимаете ${rank} место и входной билет для вас составляет ${price} рублей. Укажите, пожалуйста, сможете ли вы участвовать в сегодняшней игре?`;
 }
@@ -165,7 +187,7 @@ async function notifyAdminAnswers(supabase: SupabaseClient, now: Date) {
   }));
 }
 
-async function reportUnanswered(supabase: SupabaseClient, now: Date) {
+async function reportQualifierResponses(supabase: SupabaseClient, now: Date) {
   if (now.getTime() < REPORT_AT) return;
   const stamp = now.toISOString();
   const cutoff = new Date(now.getTime() - 3 * 60_000).toISOString();
@@ -174,14 +196,12 @@ async function reportUnanswered(supabase: SupabaseClient, now: Date) {
     .or(`report_claimed_at.is.null,report_claimed_at.lt.${cutoff}`).select("event_id").maybeSingle();
   if (error) throw error;
   if (!claimed) return;
-  const { data: pending, error: pendingError } = await supabase.from("qualifier_invitees")
-    .select("player_name,rank,price").eq("event_id", MOSCOW_QUALIFIER_FINAL).eq("answer", "pending")
+  const { data: invitees, error: inviteError } = await supabase.from("qualifier_invitees")
+    .select("player_name,rank,answer,delivery_failed").eq("event_id", MOSCOW_QUALIFIER_FINAL)
+    .in("answer", reportSections.map(({ answer }) => answer))
     .not("price", "is", null).order("rank");
-  if (pendingError) throw pendingError;
-  const lines = (pending ?? []).map((invite) => `№${invite.rank} ${invite.player_name} · ${invite.price} ₽`);
-  await adminBot().api.sendMessage(HEAD_ADMIN, lines.length
-    ? ["Финал отбора в Москву. К 12:00 не ответили:", ...lines, "Места остаются за этими игроками."].join("\n")
-    : "Финал отбора в Москву. К 12:00 все приглашённые ответили.");
+  if (inviteError) throw inviteError;
+  await adminBot().api.sendMessage(HEAD_ADMIN, formatQualifierReport(invitees ?? []));
   const { error: saveError } = await supabase.from("qualifier_campaigns").update({ reported_at: stamp })
     .eq("event_id", MOSCOW_QUALIFIER_FINAL).eq("report_claimed_at", stamp);
   if (saveError) throw saveError;
@@ -203,7 +223,7 @@ export async function dispatchMoscowInvitations(supabase: SupabaseClient, now = 
   const tasks = await Promise.allSettled([
     ...invitations.map((invite) => sendInvitation(supabase, invite, now)),
     notifyAdminAnswers(supabase, now),
-    reportUnanswered(supabase, now),
+    reportQualifierResponses(supabase, now),
   ]);
   const failed = tasks.find((task) => task.status === "rejected");
   if (failed?.status === "rejected") throw failed.reason;
