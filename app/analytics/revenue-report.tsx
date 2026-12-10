@@ -27,6 +27,7 @@ import {
   ReportTable,
   SheetsDataNotice,
   timeLabel,
+  TournamentLinks,
 } from "./report-ui";
 import styles from "./analytics.module.css";
 
@@ -98,6 +99,7 @@ export function RevenueReport({ filters, entries }: {
               <td>
                 <DrillDown filters={filters} change={{ game: game.id }}>{game.title}</DrillDown>
                 <small><CalendarDays size={13} /> {timeLabel(game.id)}</small>
+                <TournamentLinks filters={filters} game={game.id} />
               </td>
               <td>{prettyNumber(game.players)}</td>
               <td>{prettyMoney(game.billed)}</td>

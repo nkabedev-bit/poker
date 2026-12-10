@@ -27,6 +27,7 @@ import {
   ReportTable,
   SheetsDataNotice,
   timeLabel,
+  TournamentLinks,
 } from "./report-ui";
 import styles from "./analytics.module.css";
 
@@ -94,6 +95,7 @@ export function AttendanceReport({ filters, entries, lapsed }: {
           {conversion.rows.map((row) => {
             const gameId = new Date(row.game_start).toISOString();
             const status = newcomerReturnLabel(row, filters.to);
+            const nextDay = row.next_game_start ? reportDay(row.next_game_start) : "";
             return (
               <tr key={`${gameId}:${row.account_id ?? row.player_name}`}>
                 <td className={styles.dateCell}>{timeLabel(row.game_start)}</td>
@@ -104,7 +106,13 @@ export function AttendanceReport({ filters, entries, lapsed }: {
                 ) : cleanDisplayName(row.player_name)}</td>
                 <td><DrillDown filters={filters} change={{ game: gameId }}>{row.game_title}</DrillDown></td>
                 <td>
-                  <span className={styles.resultKind} data-win={status.returned}>{status.text}</span>
+                  {row.next_game_start && row.account_id ? (
+                    <DrillDown filters={filters} change={{
+                      player: row.account_id, q: "", item: "", game: new Date(row.next_game_start).toISOString(),
+                      from: nextDay < filters.from ? nextDay : filters.from,
+                      to: nextDay > filters.to ? nextDay : filters.to,
+                    }}>{status.text}</DrillDown>
+                  ) : <span className={styles.resultKind} data-win={status.returned}>{status.text}</span>}
                 </td>
               </tr>
             );
@@ -142,9 +150,12 @@ export function AttendanceReport({ filters, entries, lapsed }: {
                 <td>
                   <DrillDown filters={filters} change={{ game: game.id }}>{game.title}</DrillDown>
                   <small><CalendarDays size={13} /> {timeLabel(game.id)}</small>
+                  <TournamentLinks filters={filters} game={game.id} />
                 </td>
                 <td>{prettyNumber(game.players)}</td>
-                <td>{prettyNumber(game.newcomers)}</td>
+                <td>{game.newcomers ? (
+                  <DrillDown filters={filters} change={{ game: game.id, item: "first" }}>{prettyNumber(game.newcomers)}</DrillDown>
+                ) : "0"}</td>
                 <td>{earlyTracked ? prettyNumber(game.early) : "—"}</td>
                 <td>{prettyNumber(game.rebuys)}</td>
               </tr>

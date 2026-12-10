@@ -1,21 +1,68 @@
-import { CalendarDays, Star, Ticket, Zap } from "lucide-react";
-import { taskLabels, timeline, type Filters, type TaskId } from "@/lib/analytics/filters";
-import { countPlayers, gameBreakdown, matchesPlayer, pageOf, selectTasks, taskBreakdown, type Game, type Reward, type TaskEvent, type TaskGameProgress } from "@/lib/analytics/report";
-import { Activity, Breakdown, DrillDown, LedgerHint, Metrics, Pagination, prettyNumber, ReportTable, timeLabel } from "./report-ui";
+import Link from "next/link";
+import { ArrowLeft, ArrowUpRight, CalendarDays, Star, Ticket, Zap } from "lucide-react";
+import { reportDay, reportHref, rewardLabels, taskLabels, timeline, type Filters, type RewardMilestone, type TaskId } from "@/lib/analytics/filters";
+import { countPlayers, gameBreakdown, matchesPlayer, pageOf, rewardRecipients, selectTasks, taskBreakdown, type Game, type Reward, type TaskEvent, type TaskGameProgress } from "@/lib/analytics/report";
+import { Activity, Breakdown, DrillDown, LedgerHint, Metrics, Pagination, prettyNumber, ReportTable, timeLabel, TournamentLinks } from "./report-ui";
 import { TaskProgress } from "./task-progress";
 import styles from "./analytics.module.css";
 
 const rewardTypes = [
-  { milestone: 3, label: "Спин", icon: Zap },
-  { milestone: 6, label: "+15 очков Series", icon: Star },
-  { milestone: 9, label: "Две проходки", icon: Ticket },
+  { milestone: 3, icon: Zap },
+  { milestone: 6, icon: Star },
+  { milestone: 9, icon: Ticket },
 ] as const;
+const rewardsSection = "issued-rewards";
+const recipientsSection = "reward-recipients";
 
 function resultText({ task_id, result_value }: TaskEvent) {
   if (result_value === null) return "Посадка до старта";
   if (task_id.startsWith("top-")) return `${result_value}-е место`;
   if (task_id.startsWith("visits-")) return `Турниров за неделю · ${prettyNumber(result_value)}`;
   return `Нокаутов за неделю · ${prettyNumber(result_value)}`;
+}
+
+function RewardRecipients({ filters, milestone, issued }: {
+  filters: Filters; milestone: RewardMilestone; issued: Reward[];
+}) {
+  const page = pageOf(rewardRecipients(issued), filters.detailPage, 15);
+
+  return (
+    <ReportTable id={recipientsSection} title={`Получатели награды «${rewardLabels[milestone]}»`}
+      subtitle={`Игроков: ${prettyNumber(page.total)} · начислений: ${prettyNumber(issued.length)} за выбранный период`}
+      actions={(
+        <div className={styles.reportActions}>
+          {filters.player || filters.q ? (
+            <Link prefetch={false} href={`${reportHref(filters, { player: "", q: "" })}#${recipientsSection}`}>Все получатели</Link>
+          ) : null}
+          <Link prefetch={false} href={`${reportHref(filters, { reward: "" })}#${rewardsSection}`}>
+            <ArrowLeft size={14} aria-hidden="true" /> Все награды
+          </Link>
+        </div>
+      )}
+      headers={["Игрок", "Начислений", "Последнее начисление · МСК", "Отчёты по игроку"]}
+      empty={page.total ? undefined : "По выбранным фильтрам получателей нет."}
+      footer={<Pagination filters={filters} {...page} visible={page.rows.length} detail sectionId={recipientsSection} />}>
+      {page.rows.map(({ id, name, count, last }) => {
+        const day = reportDay(last);
+        const player = { player: id, q: "" };
+        return (
+          <tr key={id}>
+            <td><DrillDown filters={filters} change={player} sectionId={recipientsSection}>{name}</DrillDown></td>
+            <td><strong className={styles.stockRemaining}>{prettyNumber(count)}</strong></td>
+            <td className={styles.dateCell}>
+              <DrillDown filters={filters} change={{ from: day, to: day, game: "" }} sectionId={recipientsSection}>{timeLabel(last)}</DrillDown>
+            </td>
+            <td>
+              <div className={styles.reportActions}>
+                <DrillDown filters={filters} change={{ ...player, tab: "attendance" }}>Посещения</DrillDown>
+                {milestone === 3 ? <DrillDown filters={filters} change={{ ...player, tab: "wheel" }}>Прокруты</DrillDown> : null}
+              </div>
+            </td>
+          </tr>
+        );
+      })}
+    </ReportTable>
+  );
 }
 
 export function PassReport({ filters, tasks, rewards, played, progress }: {
@@ -25,12 +72,13 @@ export function PassReport({ filters, tasks, rewards, played, progress }: {
   const games = gameBreakdown(rows);
   const completionsByGame = new Map(games.map((game) => [game.id, game]));
   const gamesInTable = played.filter((game) => !filters.game || new Date(game.game_start).toISOString() === filters.game);
-  const awards = rewards.filter((row) => matchesPlayer(row, filters));
+  const awards = Map.groupBy(rewards.filter((row) => matchesPlayer(row, filters)), (row) => row.milestone);
   const page = pageOf(rows, filters.page);
   const breakdown = taskBreakdown(selectTasks(tasks, { ...filters, item: "" }));
 
   return (
     <>
+      {filters.reward ? <RewardRecipients filters={filters} milestone={filters.reward} issued={awards.get(filters.reward) ?? []} /> : null}
       {filters.item ? <TaskProgress filters={filters} task={filters.item as TaskId} rows={progress} /> : null}
       <Metrics items={[
         { label: "Выполнено заданий", value: rows.length, detail: "По одному зачёту за цель в неделю" },
@@ -43,18 +91,23 @@ export function PassReport({ filters, tasks, rewards, played, progress }: {
         <Breakdown title="Какие задания выполняют" filters={filters} items={breakdown} />
       </div>
       <div className={styles.contextGrid}>
-        <section className={styles.panel} aria-labelledby="rewards-title">
+        <section id={rewardsSection} className={styles.panel} aria-labelledby="rewards-title">
           <header className={styles.panelHead}>
             <div><h2 id="rewards-title">Выданные награды</h2><p>По дате начисления, с учётом фильтра по игроку</p></div>
           </header>
           <ul className={styles.rewardList}>
-            {rewardTypes.map(({ milestone, label, icon: Icon }) => {
-              const issued = awards.filter((award) => award.milestone === milestone);
+            {rewardTypes.map(({ milestone, icon: Icon }) => {
+              const issued = awards.get(milestone) ?? [];
+              const href = reportHref(filters, { reward: milestone, item: "", game: "" });
               return (
                 <li key={milestone}>
-                  <Icon size={18} />
-                  <span><strong>{label}</strong><small>Игроков {prettyNumber(countPlayers(issued))} · порог {milestone}</small></span>
-                  <b>{prettyNumber(issued.length)}</b>
+                  <Link prefetch={false} href={`${href}#${recipientsSection}`}
+                    aria-current={filters.reward === milestone ? "true" : undefined}>
+                    <Icon size={18} aria-hidden="true" />
+                    <span><strong>{rewardLabels[milestone]}</strong><small>Игроков {prettyNumber(countPlayers(issued))} · порог {milestone}</small></span>
+                    <b>{prettyNumber(issued.length)}</b>
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </Link>
                 </li>
               );
             })}
@@ -67,7 +120,11 @@ export function PassReport({ filters, tasks, rewards, played, progress }: {
             const completion = completionsByGame.get(id);
             return (
               <tr key={id}>
-                <td><DrillDown filters={filters} change={{ game: id }}>{game.game_title}</DrillDown><small><CalendarDays size={13} /> {timeLabel(id)}</small></td>
+                <td>
+                  <DrillDown filters={filters} change={{ game: id }}>{game.game_title}</DrillDown>
+                  <small><CalendarDays size={13} /> {timeLabel(id)}</small>
+                  <TournamentLinks filters={filters} game={id} />
+                </td>
                 <td>{prettyNumber(game.players)}</td>
                 <td>{prettyNumber(completion?.players ?? 0)}</td>
                 <td>{prettyNumber(completion?.count ?? 0)}</td>

@@ -19,6 +19,9 @@ export const taskLabels = {
 } as const;
 export type TaskId = keyof typeof taskLabels;
 
+export const rewardLabels = { 3: "Спин", 6: "+15 очков Series", 9: "Две проходки" } as const;
+export type RewardMilestone = keyof typeof rewardLabels;
+
 export const prizeLabels = {
   pass: "Проходка", discount: "Скидка 50%", socks: "Клубные носки", deck: "Колода карт",
   shirt: "Клубная футболка", hoodie: "Именная толстовка", track: "Выбор трека",
@@ -75,6 +78,7 @@ export type Filters = {
   q: string;
   player: string;
   item: string;
+  reward: RewardMilestone | "";
   game: string;
   week: string;
   progress: ProgressStatus | "";
@@ -122,6 +126,7 @@ export function readFilters(query: Query, today: string): Filters {
   const requestedMonth = get("month");
   const requestedItem = get("item");
   const item = Object.hasOwn(tabItemLabels[tab], requestedItem) ? requestedItem : "";
+  const reward = get("reward");
   const game = get("game");
   const week = get("week");
   const progress = get("progress");
@@ -137,6 +142,7 @@ export function readFilters(query: Query, today: string): Filters {
     q: get("q").trim().slice(0, 120),
     player: /^[a-f\d-]{36}$/i.test(get("player")) ? get("player").toLowerCase() : "",
     item,
+    reward: tab === "pass" && Object.hasOwn(rewardLabels, reward) ? Number(reward) as RewardMilestone : "",
     game: tab !== "wheel" && game && Number.isFinite(Date.parse(game)) ? new Date(game).toISOString() : "",
     week: tab === "pass" && item && week && Number.isFinite(Date.parse(week)) ? new Date(week).toISOString() : "",
     progress: tab === "pass" && item && Object.hasOwn(progressLabels, progress) ? progress as ProgressStatus : "",
@@ -146,11 +152,13 @@ export function readFilters(query: Query, today: string): Filters {
 }
 
 export function reportHref(filters: Filters, change: Partial<Filters> = {}) {
-  const scopeChanged = (change.tab !== undefined && change.tab !== filters.tab)
+  const tabChanged = change.tab !== undefined && change.tab !== filters.tab;
+  const scopeChanged = tabChanged
     || (change.item !== undefined && change.item !== filters.item)
     || change.from !== undefined || change.to !== undefined;
   const detailScope = scopeChanged ? { week: "", progress: "" } as const : {};
-  const updated = { ...filters, ...detailScope, page: 1, detailPage: 1, ...change };
+  const tabScope = tabChanged ? { item: "", reward: "", game: "" } as const : {};
+  const updated = { ...filters, ...tabScope, ...detailScope, page: 1, detailPage: 1, ...change };
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(updated)) {
     if (value && !((key === "page" || key === "detailPage") && value === 1)) params.set(key, String(value));

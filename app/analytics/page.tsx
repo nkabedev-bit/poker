@@ -48,7 +48,7 @@ function reportGames(report: AnalyticsReport | null): { id: string; label: strin
 function reportPlayerName(report: AnalyticsReport | null, playerId: string): string | undefined {
   if (!report || !playerId) return undefined;
   const rows = report.tab === "pass"
-    ? [...report.progress, ...report.tasks]
+    ? [...report.progress, ...report.tasks, ...report.rewards]
     : report.tab === "wheel"
       ? report.draws
       : report.tab === "attendance"
@@ -66,7 +66,8 @@ export default async function AnalyticsPage({ searchParams }: {
   if (session === "signed-out") redirect("/login?next=analytics");
   if (session !== "admin") notFound();
 
-  const today = reportDay(new Date());
+  const now = new Date();
+  const today = reportDay(now);
   const filters = readFilters(await searchParams, today);
   const selectedTab = tabs.find((tab) => tab.id === filters.tab) ?? tabs[0];
   const report = await readReport(filters).catch((error) => {
@@ -84,12 +85,15 @@ export default async function AnalyticsPage({ searchParams }: {
           <div><strong>Majestic</strong><small>Аналитика клуба</small></div>
         </Link>
         <nav className={styles.nav} aria-label="Отчёты">
-          {tabs.map(({ id, label, icon: Icon }) => (
-            <Link key={id} prefetch={false} aria-current={filters.tab === id ? "page" : undefined}
-              href={reportHref(filters, { tab: id, game: "", item: "" })}>
-              <Icon size={18} /> {label}
-            </Link>
-          ))}
+          {tabs.map(({ id, label, icon: Icon }) => {
+            const sameGame = id !== filters.tab && id !== "wheel" && id !== "signups" && filters.tab !== "signups";
+            return (
+              <Link key={id} prefetch={false} aria-current={filters.tab === id ? "page" : undefined}
+                href={reportHref(filters, { tab: id, game: sameGame ? filters.game : "", item: "", reward: "" })}>
+                <Icon size={18} /> {label}
+              </Link>
+            );
+          })}
         </nav>
         <Link className={styles.back} href="/admin/settings" prefetch={false}><ArrowLeft size={17} /> Админ-панель</Link>
       </aside>
@@ -108,7 +112,7 @@ export default async function AnalyticsPage({ searchParams }: {
         {report?.tab === "wheel" ? <WheelReport filters={filters} draws={report.draws} stock={report.stock} /> : null}
         {report?.tab === "attendance" ? <AttendanceReport filters={filters} entries={report.entries} lapsed={report.lapsed} /> : null}
         {report?.tab === "revenue" ? <RevenueReport filters={filters} entries={report.entries} /> : null}
-        {report?.tab === "signups" ? <SignupsReport filters={filters} events={report.events} entries={report.entries} cancellations={report.cancellations} /> : null}
+        {report?.tab === "signups" ? <SignupsReport filters={filters} events={report.events} entries={report.entries} cancellations={report.cancellations} nowMs={now.getTime()} /> : null}
         {report ? null : (
           <section className={styles.panel} role="status">
             <div className={styles.emptyTable}>

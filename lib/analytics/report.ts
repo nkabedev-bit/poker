@@ -1,4 +1,4 @@
-import { reportBounds, reportDay, taskLabels, prizeLabels, type Filters, type ProgressStatus, type TaskId } from "./filters";
+import { reportBounds, reportDay, taskLabels, prizeLabels, type Filters, type ProgressStatus, type RewardMilestone, type TaskId } from "./filters";
 import type { WheelPrize } from "@/lib/battle-pass/public";
 
 export type Player = { account_id: string | null; player_name: string };
@@ -17,7 +17,7 @@ export type TaskGameProgress = TaskEvent & {
   games_played: number;
   completed: boolean;
 };
-export type Reward = Player & { milestone: 3 | 6 | 9; created_at: string; week_start: string };
+export type Reward = Player & { account_id: string; milestone: RewardMilestone; created_at: string; week_start: string };
 export type Draw = Player & { id: string; prize: WheelPrize; created_at: string };
 export type Stock = {
   prize: WheelPrize;
@@ -107,6 +107,16 @@ export function prizePlayers(draws: Draw[], prize: string) {
       };
     })
     .filter(({ count }) => count > 0)
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
+}
+
+export function rewardRecipients(issued: Reward[]) {
+  return [...Map.groupBy(issued, (reward) => reward.account_id)]
+    .map(([id, entries]) => {
+      const latest = entries.reduce((last, entry) =>
+        Date.parse(entry.created_at) > Date.parse(last.created_at) ? entry : last);
+      return { id, name: latest.player_name, count: entries.length, last: latest.created_at };
+    })
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ru"));
 }
 

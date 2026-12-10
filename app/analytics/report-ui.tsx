@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ListFilter, Search } from "lucide-react";
-import { reportHref, reportTimeZone, shiftDay, tabItemLabels, type Filters, type ReportTab } from "@/lib/analytics/filters";
+import { reportDay, reportHref, reportTimeZone, rewardLabels, shiftDay, tabItemLabels, type Filters, type ReportTab } from "@/lib/analytics/filters";
 import styles from "./analytics.module.css";
 
 const date = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: reportTimeZone });
@@ -67,6 +67,7 @@ export function FilterBar({ filters, today, games = [], playerName }: {
       <form action="/analytics" className={styles.filterForm}>
         <input type="hidden" name="tab" value={filters.tab} />
         {filters.player ? <input type="hidden" name="player" value={filters.player} /> : null}
+        {filters.reward ? <input type="hidden" name="reward" value={filters.reward} /> : null}
         <label>С даты <input name="from" type="date" defaultValue={filters.from} required /></label>
         <label>По дату <input name="to" type="date" defaultValue={filters.to} required /></label>
         <label className={styles.searchLabel}>
@@ -87,13 +88,16 @@ export function FilterBar({ filters, today, games = [], playerName }: {
             Турнир
             <select name="game" aria-label="Турнир" defaultValue={filters.game}>
               <option value="">Все турниры</option>
+              {filters.game && !games.some(({ id }) => id === filters.game) ? (
+                <option value={filters.game}>{timeLabel(filters.game)} · выбранный турнир</option>
+              ) : null}
               {games.map(({ id, label }) => <option key={id} value={id}>{dayLabel(id)} · {label}</option>)}
             </select>
           </label>
         )}
         <button type="submit" className={styles.apply}>Применить</button>
       </form>
-      {filters.player || filters.item || filters.game || filters.q ? (
+      {filters.player || filters.item || filters.reward || filters.game || filters.q ? (
         <div className={styles.applied}>
           {filters.player ? (
             <Link prefetch={false} href={reportHref(filters, { player: "" })}>Игрок · {playerName || "выбран"} ×</Link>
@@ -101,8 +105,9 @@ export function FilterBar({ filters, today, games = [], playerName }: {
           {filters.game ? <Link prefetch={false} href={reportHref(filters, { game: "" })}>Турнир · {dayLabel(filters.game)} ×</Link> : null}
           {filters.week ? <Link prefetch={false} href={reportHref(filters, { week: "" })}>Неделя с {dayLabel(filters.week)} ×</Link> : null}
           {filters.item ? <Link prefetch={false} href={reportHref(filters, { item: "" })}>{Object.entries(labels).find(([key]) => key === filters.item)?.[1]} ×</Link> : null}
+          {filters.reward ? <Link prefetch={false} href={reportHref(filters, { reward: "" })}>Награда · {rewardLabels[filters.reward]} ×</Link> : null}
           {filters.q ? <Link prefetch={false} href={reportHref(filters, { q: "" })}>Поиск · {filters.q} ×</Link> : null}
-          <Link prefetch={false} href={reportHref(filters, { player: "", game: "", item: "", q: "", week: "", progress: "" })}>Сбросить</Link>
+          <Link prefetch={false} href={reportHref(filters, { player: "", game: "", item: "", reward: "", q: "", week: "", progress: "" })}>Сбросить</Link>
         </div>
       ) : null}
     </section>
@@ -200,12 +205,13 @@ export function Breakdown({ title, items, filters, formatValue = prettyNumber }:
   );
 }
 
-export function ReportTable({ title, subtitle, headers, children, empty, footer }: {
-  title: string; subtitle?: string; headers: string[]; children: ReactNode; empty?: string; footer?: ReactNode;
+export function ReportTable({ id, title, subtitle, actions, headers, children, empty, footer }: {
+  id?: string; title: string; subtitle?: string; actions?: ReactNode;
+  headers: string[]; children: ReactNode; empty?: string; footer?: ReactNode;
 }) {
   return (
-    <section className={styles.panel} aria-label={title}>
-      <header className={styles.panelHead}><div><h2>{title}</h2>{subtitle ? <p>{subtitle}</p> : null}</div></header>
+    <section id={id} className={styles.panel} aria-label={title}>
+      <header className={styles.panelHead}><div><h2>{title}</h2>{subtitle ? <p>{subtitle}</p> : null}</div>{actions}</header>
       {empty ? <p className={styles.emptyTable}>{empty}</p> : (
         <div className={styles.tableScroll}>
           <table>
@@ -219,21 +225,47 @@ export function ReportTable({ title, subtitle, headers, children, empty, footer 
   );
 }
 
-export function DrillDown({ filters, change, children }: {
-  filters: Filters; change: Partial<Filters>; children: ReactNode;
+export function DrillDown({ filters, change, children, sectionId }: {
+  filters: Filters; change: Partial<Filters>; children: ReactNode; sectionId?: string;
 }) {
-  return <Link className={styles.drillDown} prefetch={false} href={reportHref(filters, change)}>
+  return <Link className={styles.drillDown} prefetch={false} href={reportHref(filters, change) + (sectionId ? `#${sectionId}` : "")}>
     {children}<ArrowUpRight size={13} aria-hidden="true" />
   </Link>;
 }
 
-export function Pagination({ filters, page, pages, total, offset, visible, detail = false }: {
-  filters: Filters; page: number; pages: number; total: number; offset: number; visible: number; detail?: boolean;
+const tournamentReports = [
+  { tab: "pass", label: "Задания" },
+  { tab: "attendance", label: "Посещаемость" },
+  { tab: "revenue", label: "Выручка" },
+  { tab: "signups", label: "Записи" },
+] as const;
+
+export function TournamentLinks({ filters, game }: { filters: Filters; game: string }) {
+  const day = reportDay(game);
+  return (
+    <div className={styles.tournamentLinks}>
+      {tournamentReports.filter(({ tab }) => tab !== filters.tab).map(({ tab, label }) => {
+        // Signup data uses the scheduled start, while the other reports use the actual start.
+        const byDay = tab === "signups" || filters.tab === "signups";
+        const scope = byDay ? { from: day, to: day } : { game };
+        return (
+          <Link key={tab} prefetch={false} href={reportHref(filters, { tab, ...scope })}>
+            {label}{byDay ? " за день" : ""}<ArrowUpRight size={11} aria-hidden="true" />
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Pagination({ filters, page, pages, total, offset, visible, detail = false, sectionId }: {
+  filters: Filters; page: number; pages: number; total: number; offset: number; visible: number;
+  detail?: boolean; sectionId?: string;
 }) {
   if (total === 0) return null;
   const href = (next: number) => reportHref(filters, detail
     ? { detailPage: next, page: filters.page }
-    : { page: next, detailPage: filters.detailPage });
+    : { page: next, detailPage: filters.detailPage }) + (sectionId ? `#${sectionId}` : "");
   return (
     <nav className={styles.pagination} aria-label={detail ? "Страницы детализации" : "Страницы журнала"}>
       <span>{prettyNumber(offset + 1)}–{prettyNumber(offset + visible)} из {prettyNumber(total)}</span>

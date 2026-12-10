@@ -172,7 +172,8 @@
 .overviewGrid, .contextGrid { display: grid; grid-template-columns: minmax(0, 1.68fr) minmax(252px, 1fr); align-items: start; gap: 18px; }
 .overviewGrid { align-items: stretch; }
 .contextGrid { grid-template-columns: minmax(220px, .7fr) minmax(0, 1.3fr); }
-.panelHead { padding: 16px; }
+.panel[id] { scroll-margin-top: 16px; }
+.panelHead { flex-wrap: wrap; padding: 16px; }
 .panelHead p { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
 .legend { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
 .legend i { width: 7px; height: 7px; border-radius: 3px; background: var(--accent); }
@@ -230,7 +231,17 @@
 .miniBar { height: 3px; overflow: hidden; border-radius: 5px; background: #2a3840; }
 .miniBar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .textLink { color: var(--accent); font-size: 11px; }
-.rewardList li { display: flex; align-items: center; gap: 10px; padding: 11px 2px; border-top: 1px solid var(--edge); }
+.rewardList li { border-top: 1px solid var(--edge); }
+.rewardList a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 53px;
+  padding: 9px 5px;
+  border-radius: 6px;
+  color: var(--ink);
+}
+.rewardList a:is(:hover, :focus-visible, [aria-current]) { background: var(--accent-wash); }
 .rewardList svg { flex: none; color: var(--accent); }
 .rewardList span { display: grid; gap: 2px; }
 .rewardList strong { font-size: 12px; font-weight: 650; }
@@ -248,6 +259,18 @@
 .drillDown svg { flex: 0 0 auto; align-self: center; color: var(--accent); opacity: .52; }
 .drillDown:hover { color: var(--accent); }
 .drillDown:hover svg { opacity: 1; }
+.reportActions, .tournamentLinks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.reportActions a, .tournamentLinks a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  color: var(--accent);
+  font-size: 11px;
+}
+.reportActions a:hover, .tournamentLinks a:hover { text-decoration: underline; }
+.tournamentLinks { margin-top: 3px; }
+.tournamentLinks a { white-space: nowrap; }
 .resultKind, .availability {
   display: inline-flex;
   padding: 3px 7px;

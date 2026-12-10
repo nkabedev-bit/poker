@@ -27,6 +27,7 @@ import {
   prettyPercent,
   ReportTable,
   timeLabel,
+  TournamentLinks,
 } from "./report-ui";
 import styles from "./analytics.module.css";
 
@@ -44,13 +45,13 @@ function hoursBeforeLabel(hours: number | null) {
   return `${hours.toFixed(1).replace(/\.0$/, "")} ч`;
 }
 
-export function SignupsReport({ filters, events, entries, cancellations }: {
+export function SignupsReport({ filters, events, entries, cancellations, nowMs }: {
   filters: Filters;
   events: SignupEventSummary[];
   entries: SignupEntry[];
   cancellations: SignupCancellation[];
+  nowMs: number;
 }) {
-  const nowMs = Date.now();
   const rows = selectSignups(entries, filters);
   const filteredCancellations = selectCancellations(cancellations, filters);
   const filteredEvents = events.filter((ev) => !filters.game || Date.parse(ev.game_start) === Date.parse(filters.game));
@@ -104,6 +105,7 @@ export function SignupsReport({ filters, events, entries, cancellations }: {
                 <td>
                   <DrillDown filters={filters} change={{ game: gameId }}>{ev.game_title}</DrillDown>
                   <small><CalendarDays size={13} /> {timeLabel(gameId)}</small>
+                  <TournamentLinks filters={filters} game={gameId} />
                 </td>
                 <td>{ev.max_players !== null ? prettyNumber(ev.max_players) : "—"}</td>
                 <td>{prettyNumber(ev.seated)}</td>
