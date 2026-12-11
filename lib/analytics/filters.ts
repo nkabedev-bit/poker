@@ -1,4 +1,5 @@
 import { ludoplateLabel, pokerPredictionLabel, type WheelPrize } from "@/lib/battle-pass/public";
+import type { WheelBalanceFilter, WheelView } from "./wheel-balances";
 
 export const reportTimeZone = "Europe/Moscow";
 const calendarFormat = new Intl.DateTimeFormat("sv-SE", {
@@ -82,6 +83,8 @@ export type Filters = {
   game: string;
   week: string;
   progress: ProgressStatus | "";
+  wheelView: WheelView;
+  balanceFilter: WheelBalanceFilter;
   page: number;
   detailPage: number;
 };
@@ -130,6 +133,8 @@ export function readFilters(query: Query, today: string): Filters {
   const game = get("game");
   const week = get("week");
   const progress = get("progress");
+  const wheelView = get("wheelView");
+  const balanceFilter = get("balanceFilter");
   const page = Number(get("page"));
   const detailPage = Number(get("detailPage"));
 
@@ -146,6 +151,11 @@ export function readFilters(query: Query, today: string): Filters {
     game: tab !== "wheel" && game && Number.isFinite(Date.parse(game)) ? new Date(game).toISOString() : "",
     week: tab === "pass" && item && week && Number.isFinite(Date.parse(week)) ? new Date(week).toISOString() : "",
     progress: tab === "pass" && item && Object.hasOwn(progressLabels, progress) ? progress as ProgressStatus : "",
+    wheelView: tab === "wheel" && wheelView === "balances" ? "balances" : "",
+    balanceFilter: tab === "wheel" && wheelView === "balances"
+      && (balanceFilter === "positive" || balanceFilter === "zero" || balanceFilter === "all")
+      ? balanceFilter
+      : "",
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     detailPage: Number.isSafeInteger(detailPage) && detailPage > 0 ? detailPage : 1,
   };
@@ -157,8 +167,11 @@ export function reportHref(filters: Filters, change: Partial<Filters> = {}) {
     || (change.item !== undefined && change.item !== filters.item)
     || change.from !== undefined || change.to !== undefined;
   const detailScope = scopeChanged ? { week: "", progress: "" } as const : {};
-  const tabScope = tabChanged ? { item: "", reward: "", game: "" } as const : {};
-  const updated = { ...filters, ...tabScope, ...detailScope, page: 1, detailPage: 1, ...change };
+  const tabScope = tabChanged ? { item: "", reward: "", game: "", wheelView: "" as const, balanceFilter: "" as const } : {};
+  const wheelScope = change.wheelView !== undefined && change.wheelView !== filters.wheelView
+    ? { balanceFilter: "" as const }
+    : {};
+  const updated = { ...filters, ...tabScope, ...detailScope, ...wheelScope, page: 1, detailPage: 1, ...change };
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(updated)) {
     if (value && !((key === "page" || key === "detailPage") && value === 1)) params.set(key, String(value));

@@ -15,6 +15,7 @@ import {
   countPlayers, isWin, prizeBreakdown, stockCounts, taskBreakdown,
   type Draw, type Game, type MonthlyStock, type PlayerGame, type Reward, type TaskEvent,
 } from "./report";
+import { wheelBalancesSummary, type WheelPlayerBalance } from "./wheel-balances";
 
 type ExportActivity = {
   tasks: TaskEvent[];
@@ -23,6 +24,7 @@ type ExportActivity = {
   playerGames: PlayerGame[];
   draws: Draw[];
   monthlyStock: MonthlyStock[];
+  wheelBalances?: WheelPlayerBalance[];
   attendance?: { entries: AttendanceEntry[]; lapsed: LapsedPlayer[] };
   revenue?: { entries: RevenueEntry[] };
   signups?: { events: SignupEventSummary[]; entries: SignupEntry[]; cancellations: SignupCancellation[] };
@@ -36,6 +38,7 @@ const rewardRules = {
 
 export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActivity, exportedAt: string) {
   const { tasks, rewards, games, playerGames, draws, monthlyStock } = activity;
+  const wheelBalances = activity.wheelBalances ?? [];
   const attendanceEntries = activity.attendance?.entries ?? [];
   const attendanceLapsed = activity.attendance?.lapsed ?? [];
   const revenueEntries = activity.revenue?.entries ?? [];
@@ -85,6 +88,22 @@ export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActiv
     nickname_at_draw: row.player_name,
     drawn_at: row.created_at,
     outcome: row.prize,
+  }));
+  const balanceSummary = wheelBalancesSummary(wheelBalances);
+  const balanceLog = wheelBalances.map((row) => ({
+    player_ref: playerRef(row.account_id, row.player_name),
+    nickname: row.player_name,
+    balance: row.balance,
+    earned: row.earned,
+    spent: row.spent,
+    battle_pass_spins: row.battle_pass_spins,
+    review_spins: row.review_spins,
+    game_time_spins: row.game_time_spins,
+    referral_spins: row.referral_spins,
+    return_spins: row.return_spins,
+    achievement_spins: row.achievement_spins,
+    locked_achievement_spins: row.locked_achievement_spins,
+    last_draw_at: row.last_draw_at,
   }));
   const wins = draws.filter(isWin);
   const attendanceLog = attendanceEntries.map((row) => ({
@@ -184,10 +203,17 @@ export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActiv
       rewards: issued,
     },
     lucky_wheel: {
-      summary: { draws: draws.length, players: countPlayers(draws), prize_wins: wins.length },
+      summary: {
+        draws: draws.length,
+        players: countPlayers(draws),
+        prize_wins: wins.length,
+        current_spins_balance: balanceSummary.totalBalance,
+        players_with_spins_balance: balanceSummary.playersWithBalance,
+      },
       outcome_labels: prizeLabels,
       draws_by_outcome: prizeBreakdown(draws).map(({ id, count, players }) => ({ outcome: id, count, players })),
       draws: drawLog,
+      player_balances: balanceLog,
       monthly_inventory: monthlyStock.map((row) => {
         const { remaining, remainingThisWeek, available } = stockCounts(row);
         return {

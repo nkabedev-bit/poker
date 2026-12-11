@@ -68,6 +68,8 @@ export function FilterBar({ filters, today, games = [], playerName }: {
         <input type="hidden" name="tab" value={filters.tab} />
         {filters.player ? <input type="hidden" name="player" value={filters.player} /> : null}
         {filters.reward ? <input type="hidden" name="reward" value={filters.reward} /> : null}
+        {filters.wheelView ? <input type="hidden" name="wheelView" value={filters.wheelView} /> : null}
+        {filters.balanceFilter ? <input type="hidden" name="balanceFilter" value={filters.balanceFilter} /> : null}
         <label>С даты <input name="from" type="date" defaultValue={filters.from} required /></label>
         <label>По дату <input name="to" type="date" defaultValue={filters.to} required /></label>
         <label className={styles.searchLabel}>

@@ -8,11 +8,12 @@ import type { AttendanceEntry, LapsedPlayer } from "./attendance";
 import type { RevenueEntry } from "./revenue";
 import type { SignupCancellation, SignupEntry, SignupEventSummary } from "./signups";
 import type { Draw, Game, MonthlyStock, PlayerGame, Reward, Stock, TaskEvent, TaskGameProgress } from "./report";
+import { computeWheelBalances, type WheelPlayerBalance } from "./wheel-balances";
 
 type Bounds = ReturnType<typeof reportBounds>;
 type PassActivity = { tasks: TaskEvent[]; rewards: Reward[]; games: Game[] };
 type PassReport = PassActivity & { tab: "pass"; progress: TaskGameProgress[] };
-type WheelReport = { tab: "wheel"; draws: Draw[]; stock: Stock[] };
+type WheelReport = { tab: "wheel"; draws: Draw[]; stock: Stock[]; balances: WheelPlayerBalance[] };
 type AttendanceReport = { tab: "attendance"; entries: AttendanceEntry[]; lapsed: LapsedPlayer[] };
 type RevenueReport = { tab: "revenue"; entries: RevenueEntry[] };
 type SignupsReport = {
@@ -60,6 +61,52 @@ async function readDraws(supabase: SupabaseClient, bounds: Bounds): Promise<Draw
     ...draw,
     player_name: player_name?.trim() || client_bot_users?.display_name?.trim() || "Без имени",
   }));
+}
+
+async function readWheelBalances(supabase: SupabaseClient): Promise<WheelPlayerBalance[]> {
+  const [battlePassRewards, approvedReviews, gameTimeAwards, attendanceAwards, achievements, draws, users] = await Promise.all([
+    readAllPages<{ account_id: string }>((from, to) => supabase.from("battle_pass_rewards")
+      .select("account_id")
+      .eq("milestone", 3)
+      .order("account_id").order("week_start").range(from, to)),
+    readAllPages<{ account_id: string }>((from, to) => supabase.from("lucky_wheel_reviews")
+      .select("account_id")
+      .eq("status", "approved")
+      .order("id").range(from, to)),
+    readAllPages<{ account_id: string }>((from, to) => supabase.from("lucky_wheel_game_time_awards")
+      .select("account_id")
+      .order("account_id").order("week_start").range(from, to)),
+    readAllPages<{ account_id: string; reason: string }>((from, to) => supabase.from("lucky_wheel_attendance_awards")
+      .select("account_id, reason")
+      .order("account_id").order("played_at").range(from, to)),
+    readAllPages<{ account_id: string; starting_count: number; earned_ids: string[] | null }>((from, to) =>
+      supabase.from("lucky_wheel_achievements")
+        .select("account_id, starting_count, earned_ids")
+        .order("account_id").range(from, to)),
+    readAllPages<{ account_id: string | null; prize: string; created_at: string }>((from, to) =>
+      supabase.from("lucky_wheel_draws")
+        .select("account_id, prize, created_at")
+        .not("account_id", "is", null)
+        .order("created_at", { ascending: false }).order("id").range(from, to)),
+    readAllPages<{ id: string; display_name: string | null }>((from, to) => supabase.from("client_bot_users")
+      .select("id, display_name")
+      .order("id").range(from, to)),
+  ]);
+
+  const playerNames = new Map<string, string>();
+  for (const user of users) {
+    if (user.display_name?.trim()) playerNames.set(user.id, user.display_name.trim());
+  }
+
+  return computeWheelBalances({
+    battlePassRewards,
+    approvedReviews,
+    gameTimeAwards,
+    attendanceAwards,
+    achievements,
+    draws,
+    playerNames,
+  });
 }
 
 async function readAttendanceData(supabase: SupabaseClient, bounds: Bounds) {
@@ -139,18 +186,19 @@ export async function readReport(filters: Filters): Promise<AnalyticsReport> {
     return { tab: "signups", ...data };
   }
 
-  const [draws, stock] = await Promise.all([
+  const [draws, stock, balances] = await Promise.all([
     readDraws(supabase, bounds),
     supabase.rpc("analytics_lucky_wheel_stock", { p_month: `${filters.month}-01` }),
+    readWheelBalances(supabase),
   ]);
   if (stock.error) throw stock.error;
-  return { tab: "wheel", draws, stock: (stock.data ?? []) as Stock[] };
+  return { tab: "wheel", draws, stock: (stock.data ?? []) as Stock[], balances };
 }
 
 export async function readExportActivity(period: ReportPeriod) {
   const supabase = reportClient();
   const bounds = reportBounds(period);
-  const [pass, playerGames, draws, monthlyStock, attendance, revenue, signups] = await Promise.all([
+  const [pass, playerGames, draws, monthlyStock, wheelBalances, attendance, revenue, signups] = await Promise.all([
     readPassActivity(supabase, bounds),
     readAllPages<PlayerGame>((from, to) => supabase
       .rpc("analytics_battle_pass_player_games", { p_from: bounds.from, p_to: bounds.to })
@@ -160,6 +208,7 @@ export async function readExportActivity(period: ReportPeriod) {
     readAllPages<MonthlyStock>((from, to) => supabase
       .rpc("analytics_lucky_wheel_stock_range", { p_from: period.from, p_to: period.to })
       .order("month_start").order("prize").range(from, to)),
+    optionalExport("wheel_balances", [] as WheelPlayerBalance[], () => readWheelBalances(supabase)),
     optionalExport("attendance", { entries: [] as AttendanceEntry[], lapsed: [] as LapsedPlayer[] }, () => readAttendanceData(supabase, bounds)),
     optionalExport("revenue", { entries: [] as RevenueEntry[] }, () => readRevenueData(supabase, bounds)),
     optionalExport("signups", {
@@ -168,5 +217,5 @@ export async function readExportActivity(period: ReportPeriod) {
       cancellations: [] as SignupCancellation[],
     }, () => readSignupsData(supabase, bounds)),
   ]);
-  return { ...pass, playerGames, draws, monthlyStock, attendance, revenue, signups };
+  return { ...pass, playerGames, draws, monthlyStock, wheelBalances, attendance, revenue, signups };
 }

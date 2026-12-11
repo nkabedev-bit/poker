@@ -1,6 +1,12 @@
-import { prizeLabels, timeline, type Filters } from "@/lib/analytics/filters";
+import Link from "next/link";
+import { Orbit, Wallet } from "lucide-react";
+import { prizeLabels, reportHref, timeline, type Filters } from "@/lib/analytics/filters";
 import type { WheelPrize } from "@/lib/battle-pass/public";
 import { countPlayers, isWin, pageOf, prizeBreakdown, prizePlayers, selectDraws, stockCounts, type Draw, type Stock } from "@/lib/analytics/report";
+import {
+  selectWheelBalances, wheelBalancesSummary,
+  type WheelBalanceFilter, type WheelPlayerBalance,
+} from "@/lib/analytics/wheel-balances";
 import {
   Activity, Breakdown, DrillDown, LedgerHint, Metrics, monthLabel, Pagination, prettyNumber, ReportTable, timeLabel,
 } from "./report-ui";
@@ -8,7 +14,134 @@ import styles from "./analytics.module.css";
 
 const percentage = new Intl.NumberFormat("ru-RU", { style: "percent", maximumFractionDigits: 1 });
 
-export function WheelReport({ filters, draws, stock }: { filters: Filters; draws: Draw[]; stock: Stock[] }) {
+function spinSourcesLabel(row: WheelPlayerBalance) {
+  const parts: string[] = [];
+  if (row.battle_pass_spins > 0) parts.push(`БП ${prettyNumber(row.battle_pass_spins)}`);
+  if (row.achievement_spins > 0) parts.push(`Ачивки ${prettyNumber(row.achievement_spins)}`);
+  if (row.review_spins > 0) parts.push(`Отзыв ${prettyNumber(row.review_spins)}`);
+  if (row.game_time_spins > 0) parts.push(`Время ${prettyNumber(row.game_time_spins)}`);
+  if (row.referral_spins > 0) parts.push(`Реферал ${prettyNumber(row.referral_spins)}`);
+  if (row.return_spins > 0) parts.push(`Возврат ${prettyNumber(row.return_spins)}`);
+  return parts.join(" · ");
+}
+
+function WheelBalancesView({ filters, balances }: { filters: Filters; balances: WheelPlayerBalance[] }) {
+  const { byPlayer, visible, mode } = selectWheelBalances(balances, filters);
+  const summary = wheelBalancesSummary(byPlayer);
+  const page = pageOf(visible, filters.page, 25);
+
+  const filterChips: { id: Exclude<WheelBalanceFilter, "">; label: string; count: number }[] = [
+    { id: "positive", label: "Есть прокруты", count: summary.playersWithBalance },
+    { id: "zero", label: "Израсходовали (0)", count: summary.playersWithZero },
+    { id: "all", label: "Все игроки", count: summary.totalPlayers },
+  ];
+
+  return (
+    <>
+      <Metrics items={[
+        { label: "Доступно прокрутов", value: summary.totalBalance, detail: "Можно крутить прямо сейчас" },
+        {
+          label: "Игроков с балансом",
+          value: summary.playersWithBalance,
+          detail: `Из ${prettyNumber(summary.totalPlayers)} с историей спинов`,
+        },
+        {
+          label: "Всего начислено",
+          value: summary.totalEarned,
+          detail: summary.totalLocked > 0
+            ? `Ещё ${prettyNumber(summary.totalLocked)} откроются в следующие недели`
+            : "БП, ачивки, отзывы, время и визиты",
+        },
+        { label: "Потрачено спинов", value: summary.totalSpent, detail: "Без учёта повторных прокрутов" },
+      ]} />
+      <nav className={styles.statusFilters} aria-label="Фильтр по балансу прокрутов">
+        {filterChips.map(({ id, label, count }) => (
+          <Link key={id} prefetch={false}
+            aria-current={mode === id ? "true" : undefined}
+            href={reportHref(filters, { wheelView: "balances", balanceFilter: id })}>
+            {label} <strong>{prettyNumber(count)}</strong>
+          </Link>
+        ))}
+      </nav>
+      <ReportTable
+        title="Актуальный баланс прокрутов"
+        subtitle="Текущий остаток на сейчас · не зависит от выбранного периода"
+        headers={["Игрок", "Баланс", "Начислено", "Потрачено", "Последний прокрут · МСК", "Журнал"]}
+        empty={page.total ? undefined : (
+          mode === "positive" && summary.totalPlayers > 0
+            ? "У найденных игроков сейчас нет неиспользованных прокрутов."
+            : "Нет игроков с историей прокрутов по выбранным фильтрам."
+        )}
+        footer={<Pagination filters={filters} {...page} visible={page.rows.length} />}>
+        {page.rows.map((row) => {
+          const sources = spinSourcesLabel(row);
+          return (
+            <tr key={row.account_id}>
+              <td>
+                <DrillDown filters={filters} change={{ player: row.account_id, q: "" }}>
+                  {row.player_name}
+                </DrillDown>
+              </td>
+              <td>
+                <span className={styles.availability} data-available={row.balance > 0}>
+                  {prettyNumber(row.balance)}
+                </span>
+                {row.locked_achievement_spins > 0 ? (
+                  <small>+{prettyNumber(row.locked_achievement_spins)} позже</small>
+                ) : null}
+              </td>
+              <td>
+                <strong className={styles.stockRemaining}>{prettyNumber(row.earned)}</strong>
+                {sources ? <small>{sources}</small> : null}
+              </td>
+              <td>{prettyNumber(row.spent)}</td>
+              <td className={styles.dateCell}>{row.last_draw_at ? timeLabel(row.last_draw_at) : "Не крутил"}</td>
+              <td>
+                <DrillDown filters={filters} change={{ wheelView: "", balanceFilter: "", player: row.account_id, q: "" }}>
+                  Прокруты
+                </DrillDown>
+              </td>
+            </tr>
+          );
+        })}
+      </ReportTable>
+    </>
+  );
+}
+
+export function WheelReport({ filters, draws, stock, balances }: {
+  filters: Filters;
+  draws: Draw[];
+  stock: Stock[];
+  balances: WheelPlayerBalance[];
+}) {
+  const { byPlayer } = selectWheelBalances(balances, filters);
+  const balanceSummary = wheelBalancesSummary(byPlayer);
+  const isBalances = filters.wheelView === "balances";
+
+  const subTabs = (
+    <nav className={styles.subTabs} aria-label="Разделы Колеса удачи">
+      <Link prefetch={false} aria-current={!isBalances ? "page" : undefined}
+        href={reportHref(filters, { wheelView: "", balanceFilter: "" })}>
+        <Orbit size={15} aria-hidden="true" /> Обзор и журнал
+      </Link>
+      <Link prefetch={false} aria-current={isBalances ? "page" : undefined}
+        href={reportHref(filters, { wheelView: "balances" })}>
+        <Wallet size={15} aria-hidden="true" /> Баланс прокрутов
+        <strong>{prettyNumber(balanceSummary.totalBalance)}</strong>
+      </Link>
+    </nav>
+  );
+
+  if (isBalances) {
+    return (
+      <>
+        {subTabs}
+        <WheelBalancesView filters={filters} balances={balances} />
+      </>
+    );
+  }
+
   const rows = selectDraws(draws, filters);
   const wins = rows.filter(isWin);
   const page = pageOf(rows, filters.page);
@@ -19,6 +152,7 @@ export function WheelReport({ filters, draws, stock }: { filters: Filters; draws
   const players = prize ? pageOf(prizePlayers(allPrizes, prize), filters.detailPage, 15) : null;
   return (
     <>
+      {subTabs}
       <Metrics items={[
         { label: "Прокрутов", value: rows.length, detail: "Включая повторные попытки" },
         { label: "Игроков", value: countPlayers(rows), detail: "Уникальные аккаунты" },

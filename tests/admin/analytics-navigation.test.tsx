@@ -2,9 +2,11 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { PassReport } from "@/app/analytics/pass-report";
+import { WheelReport } from "@/app/analytics/wheel-report";
 import { TournamentLinks } from "@/app/analytics/report-ui";
 import { readFilters, reportBounds } from "@/lib/analytics/filters";
 import type { Reward } from "@/lib/analytics/report";
+import type { WheelPlayerBalance } from "@/lib/analytics/wheel-balances";
 
 const today = "2026-12-15";
 const gameStart = "2026-12-11T21:15:00.000Z";
@@ -91,5 +93,40 @@ describe("Analytics navigation", () => {
     const attendance = urlOf(screen.getByRole("link", { name: "Посещаемость за день" })).searchParams;
     expect(attendance.get("from")).toBe("2026-12-12");
     expect(attendance.has("game")).toBe(false);
+  });
+
+  it("switches to wheel spin balances sub-tab and links back to a player's draw log", () => {
+    const balances: WheelPlayerBalance[] = [
+      {
+        account_id: account(1), player_name: "Туз", balance: 3, earned: 4, spent: 1,
+        battle_pass_spins: 2, review_spins: 1, game_time_spins: 1, referral_spins: 0, return_spins: 0,
+        achievement_spins: 0, locked_achievement_spins: 0,
+        last_draw_at: "2026-12-14T20:00:00Z",
+      },
+      {
+        account_id: account(2), player_name: "Дама", balance: 0, earned: 1, spent: 1,
+        battle_pass_spins: 1, review_spins: 0, game_time_spins: 0, referral_spins: 0, return_spins: 0,
+        achievement_spins: 0, locked_achievement_spins: 0,
+        last_draw_at: "2026-12-13T20:00:00Z",
+      },
+    ];
+    const renderWheel = (url = new URL("https://example.test/analytics?tab=wheel")) => {
+      const filters = readFilters(Object.fromEntries(url.searchParams), today);
+      return <WheelReport filters={filters} draws={[]} stock={[]} balances={balances} />;
+    };
+
+    const { rerender } = render(renderWheel());
+    const balancesTab = urlOf(screen.getByRole("link", { name: /Баланс прокрутов/ }));
+    expect(balancesTab.searchParams.get("wheelView")).toBe("balances");
+
+    rerender(renderWheel(balancesTab));
+    const table = within(screen.getByRole("region", { name: "Актуальный баланс прокрутов" }));
+    expect(table.getByRole("link", { name: "Туз" })).toBeTruthy();
+    expect(table.queryByRole("link", { name: "Дама" })).toBeNull();
+
+    const drawsLink = urlOf(table.getByRole("link", { name: "Прокруты" }));
+    expect(drawsLink.searchParams.get("tab")).toBe("wheel");
+    expect(drawsLink.searchParams.get("player")).toBe(account(1));
+    expect(drawsLink.searchParams.has("wheelView")).toBe(false);
   });
 });
