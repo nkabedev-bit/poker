@@ -106,7 +106,9 @@ async function readSeasonGameRows(
     if (season.parallel) {
       // played_on comes from the moment a game started, so an evening that runs past
       // midnight stays on the day it was played.
-      query = query.gte("played_on", season.startsOn);
+      query = query
+        .eq("counts_for_parallel_rating", true)
+        .gte("played_on", season.startsOn);
       if (season.endsOn) query = query.lte("played_on", season.endsOn);
     } else {
       query = query.eq("season_id", season.id);

@@ -22,7 +22,7 @@ export async function saveGameResults(formData: FormData) {
 
   const { data: existing } = await supabase
     .from("tournament_results")
-    .select("event_id, played_on, title, tournament_id")
+    .select("event_id, played_on, title, tournament_id, counts_for_parallel_rating")
     .eq("started_at", startedAt)
     .limit(1)
     .maybeSingle();
@@ -32,6 +32,7 @@ export async function saveGameResults(formData: FormData) {
   }
 
   const game = existing as {
+    counts_for_parallel_rating: boolean | null;
     event_id: string | null;
     played_on: string;
     title: string;
@@ -43,6 +44,7 @@ export async function saveGameResults(formData: FormData) {
   if (rows.length > 0) {
     const { error } = await supabase.from("tournament_results").upsert(
       rows.map((row) => ({
+        counts_for_parallel_rating: game.counts_for_parallel_rating !== false,
         event_id: game.event_id,
         counts_for_rating: countsForRating,
         knockouts: row.knockouts,

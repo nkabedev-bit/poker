@@ -173,6 +173,7 @@ describe("computeSeasonStandings", () => {
 
     expect(filters).toEqual([
       ["eq", "counts_for_rating", true],
+      ["eq", "counts_for_parallel_rating", true],
       ["gte", "played_on", "2026-09-15"],
       ["lte", "played_on", "2026-10-06"],
     ]);
@@ -188,6 +189,7 @@ describe("computeSeasonStandings", () => {
 
     expect(filters).toEqual([
       ["eq", "counts_for_rating", true],
+      ["eq", "counts_for_parallel_rating", true],
       ["gte", "played_on", "2026-09-15"],
     ]);
   });
