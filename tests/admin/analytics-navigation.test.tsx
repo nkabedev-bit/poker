@@ -128,5 +128,14 @@ describe("Analytics navigation", () => {
     expect(drawsLink.searchParams.get("tab")).toBe("wheel");
     expect(drawsLink.searchParams.get("player")).toBe(account(1));
     expect(drawsLink.searchParams.has("wheelView")).toBe(false);
+
+    // Clicking a spin source filters players by that source (including 0-balance players)
+    const bpSourceLink = urlOf(screen.getByRole("link", { name: /Боевой пропуск/ }));
+    expect(bpSourceLink.searchParams.get("wheelView")).toBe("balances");
+    expect(bpSourceLink.searchParams.get("spinSource")).toBe("battle_pass");
+    rerender(renderWheel(bpSourceLink));
+    const filteredTable = within(screen.getByRole("region", { name: "Актуальный баланс прокрутов" }));
+    expect(filteredTable.getByRole("link", { name: "Туз" })).toBeTruthy();
+    expect(filteredTable.getByRole("link", { name: "Дама" })).toBeTruthy();
   });
 });

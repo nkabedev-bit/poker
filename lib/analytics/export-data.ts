@@ -15,7 +15,7 @@ import {
   countPlayers, isWin, prizeBreakdown, stockCounts, taskBreakdown,
   type Draw, type Game, type MonthlyStock, type PlayerGame, type Reward, type TaskEvent,
 } from "./report";
-import { wheelBalancesSummary, type WheelPlayerBalance } from "./wheel-balances";
+import { spinSourceBreakdown, spinSourceLabels, wheelBalancesSummary, type WheelPlayerBalance } from "./wheel-balances";
 
 type ExportActivity = {
   tasks: TaskEvent[];
@@ -211,6 +211,8 @@ export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActiv
         players_with_spins_balance: balanceSummary.playersWithBalance,
       },
       outcome_labels: prizeLabels,
+      spin_source_labels: spinSourceLabels,
+      spins_by_source: spinSourceBreakdown(wheelBalances).map(({ id, count, players }) => ({ source: id, count, players })),
       draws_by_outcome: prizeBreakdown(draws).map(({ id, count, players }) => ({ outcome: id, count, players })),
       draws: drawLog,
       player_balances: balanceLog,

@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ListFilter, Search } from "lucide-react";
 import { reportDay, reportHref, reportTimeZone, rewardLabels, shiftDay, tabItemLabels, type Filters, type ReportTab } from "@/lib/analytics/filters";
+import { spinSourceLabels } from "@/lib/analytics/wheel-balances";
 import styles from "./analytics.module.css";
 
 const date = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: reportTimeZone });
@@ -70,6 +71,7 @@ export function FilterBar({ filters, today, games = [], playerName }: {
         {filters.reward ? <input type="hidden" name="reward" value={filters.reward} /> : null}
         {filters.wheelView ? <input type="hidden" name="wheelView" value={filters.wheelView} /> : null}
         {filters.balanceFilter ? <input type="hidden" name="balanceFilter" value={filters.balanceFilter} /> : null}
+        {filters.spinSource ? <input type="hidden" name="spinSource" value={filters.spinSource} /> : null}
         <label>С даты <input name="from" type="date" defaultValue={filters.from} required /></label>
         <label>По дату <input name="to" type="date" defaultValue={filters.to} required /></label>
         <label className={styles.searchLabel}>
@@ -99,7 +101,7 @@ export function FilterBar({ filters, today, games = [], playerName }: {
         )}
         <button type="submit" className={styles.apply}>Применить</button>
       </form>
-      {filters.player || filters.item || filters.reward || filters.game || filters.q ? (
+      {filters.player || filters.item || filters.reward || filters.game || filters.q || filters.spinSource ? (
         <div className={styles.applied}>
           {filters.player ? (
             <Link prefetch={false} href={reportHref(filters, { player: "" })}>Игрок · {playerName || "выбран"} ×</Link>
@@ -108,8 +110,11 @@ export function FilterBar({ filters, today, games = [], playerName }: {
           {filters.week ? <Link prefetch={false} href={reportHref(filters, { week: "" })}>Неделя с {dayLabel(filters.week)} ×</Link> : null}
           {filters.item ? <Link prefetch={false} href={reportHref(filters, { item: "" })}>{Object.entries(labels).find(([key]) => key === filters.item)?.[1]} ×</Link> : null}
           {filters.reward ? <Link prefetch={false} href={reportHref(filters, { reward: "" })}>Награда · {rewardLabels[filters.reward]} ×</Link> : null}
+          {filters.spinSource ? (
+            <Link prefetch={false} href={reportHref(filters, { spinSource: "" })}>Источник · {spinSourceLabels[filters.spinSource]} ×</Link>
+          ) : null}
           {filters.q ? <Link prefetch={false} href={reportHref(filters, { q: "" })}>Поиск · {filters.q} ×</Link> : null}
-          <Link prefetch={false} href={reportHref(filters, { player: "", game: "", item: "", reward: "", q: "", week: "", progress: "" })}>Сбросить</Link>
+          <Link prefetch={false} href={reportHref(filters, { player: "", game: "", item: "", reward: "", spinSource: "", q: "", week: "", progress: "" })}>Сбросить</Link>
         </div>
       ) : null}
     </section>

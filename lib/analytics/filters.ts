@@ -1,5 +1,5 @@
 import { ludoplateLabel, pokerPredictionLabel, type WheelPrize } from "@/lib/battle-pass/public";
-import type { WheelBalanceFilter, WheelView } from "./wheel-balances";
+import { spinSourceLabels, type SpinSource, type WheelBalanceFilter, type WheelView } from "./wheel-balances";
 
 export const reportTimeZone = "Europe/Moscow";
 const calendarFormat = new Intl.DateTimeFormat("sv-SE", {
@@ -85,6 +85,7 @@ export type Filters = {
   progress: ProgressStatus | "";
   wheelView: WheelView;
   balanceFilter: WheelBalanceFilter;
+  spinSource: SpinSource | "";
   page: number;
   detailPage: number;
 };
@@ -135,6 +136,7 @@ export function readFilters(query: Query, today: string): Filters {
   const progress = get("progress");
   const wheelView = get("wheelView");
   const balanceFilter = get("balanceFilter");
+  const spinSource = get("spinSource");
   const page = Number(get("page"));
   const detailPage = Number(get("detailPage"));
 
@@ -156,6 +158,9 @@ export function readFilters(query: Query, today: string): Filters {
       && (balanceFilter === "positive" || balanceFilter === "zero" || balanceFilter === "all")
       ? balanceFilter
       : "",
+    spinSource: tab === "wheel" && wheelView === "balances" && Object.hasOwn(spinSourceLabels, spinSource)
+      ? spinSource as SpinSource
+      : "",
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     detailPage: Number.isSafeInteger(detailPage) && detailPage > 0 ? detailPage : 1,
   };
@@ -167,9 +172,11 @@ export function reportHref(filters: Filters, change: Partial<Filters> = {}) {
     || (change.item !== undefined && change.item !== filters.item)
     || change.from !== undefined || change.to !== undefined;
   const detailScope = scopeChanged ? { week: "", progress: "" } as const : {};
-  const tabScope = tabChanged ? { item: "", reward: "", game: "", wheelView: "" as const, balanceFilter: "" as const } : {};
+  const tabScope = tabChanged
+    ? { item: "", reward: "", game: "", wheelView: "" as const, balanceFilter: "" as const, spinSource: "" as const }
+    : {};
   const wheelScope = change.wheelView !== undefined && change.wheelView !== filters.wheelView
-    ? { balanceFilter: "" as const }
+    ? { balanceFilter: "" as const, spinSource: "" as const }
     : {};
   const updated = { ...filters, ...tabScope, ...detailScope, ...wheelScope, page: 1, detailPage: 1, ...change };
   const params = new URLSearchParams();

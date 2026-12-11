@@ -3,6 +3,7 @@ import { readFilters } from "@/lib/analytics/filters";
 import {
   computeWheelBalances,
   selectWheelBalances,
+  spinSourceBreakdown,
   unlockedStartingAchievementSpinsLimit,
   wheelBalancesSummary,
 } from "@/lib/analytics/wheel-balances";
@@ -110,5 +111,27 @@ describe("Wheel spin balances", () => {
 
     const explicitZero = readFilters({ tab: "wheel", wheelView: "balances", balanceFilter: "zero" }, "2026-12-11");
     expect(selectWheelBalances(rows, explicitZero).visible.map((r) => r.account_id)).toEqual([p2]);
+  });
+
+  it("summarizes spin sources and filters players by a chosen source", () => {
+    const rows = computeWheelBalances({
+      battlePassRewards: [{ account_id: p1 }, { account_id: p1 }, { account_id: p2 }],
+      approvedReviews: [{ account_id: p2 }],
+      gameTimeAwards: [],
+      attendanceAwards: [{ account_id: p1, reason: "referral" }],
+      achievements: [],
+      draws: [{ account_id: p2, prize: "joke", created_at: "2026-12-10T12:00:00+03:00" },
+        { account_id: p2, prize: "pass", created_at: "2026-12-10T12:05:00+03:00" }],
+      playerNames: new Map([[p1, "Туз"], [p2, "Дама"]]),
+    }, Date.parse("2026-12-11T15:00:00+03:00"));
+
+    const breakdown = spinSourceBreakdown(rows);
+    expect(breakdown[0]).toMatchObject({ id: "battle_pass", count: 3, players: 2 });
+    expect(breakdown.find((item) => item.id === "review")).toMatchObject({ count: 1, players: 1 });
+    expect(breakdown.find((item) => item.id === "referral")).toMatchObject({ count: 1, players: 1 });
+
+    // Even though p2 has balance 0, filtering by review shows p2 by default
+    const reviewFilters = readFilters({ tab: "wheel", wheelView: "balances", spinSource: "review" }, "2026-12-11");
+    expect(selectWheelBalances(rows, reviewFilters).visible.map((r) => r.account_id)).toEqual([p2]);
   });
 });

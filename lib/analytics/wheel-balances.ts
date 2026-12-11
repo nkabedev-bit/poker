@@ -4,6 +4,34 @@ import type { Filters } from "./filters";
 export type WheelView = "" | "balances";
 export type WheelBalanceFilter = "" | "positive" | "zero" | "all";
 
+export const spinSourceLabels = {
+  battle_pass: "Боевой пропуск (3 задания)",
+  achievement: "Достижения (за каждые 3)",
+  review: "Одобренный отзыв",
+  game_time: "Игровое время (15+ ч/нед)",
+  referral: "Приведённый друг",
+  return: "Возврат после перерыва",
+} as const;
+export type SpinSource = keyof typeof spinSourceLabels;
+
+export const spinSourceShortLabels: Record<SpinSource, string> = {
+  battle_pass: "БП",
+  achievement: "Ачивки",
+  review: "Отзыв",
+  game_time: "Время",
+  referral: "Реферал",
+  return: "Возврат",
+};
+
+export const spinSourceOrder: readonly SpinSource[] = [
+  "battle_pass",
+  "achievement",
+  "review",
+  "game_time",
+  "referral",
+  "return",
+];
+
 export type WheelPlayerBalance = {
   account_id: string;
   player_name: string;
@@ -135,23 +163,59 @@ export function computeWheelBalances(inputs: WheelBalanceInputs, nowMs = Date.no
     || a.player_name.localeCompare(b.player_name, "ru"));
 }
 
-export function effectiveBalanceFilter(filters: Pick<Filters, "balanceFilter" | "player" | "q">): Exclude<WheelBalanceFilter, ""> {
+export function spinsForSource(row: WheelPlayerBalance, source: SpinSource): number {
+  switch (source) {
+    case "battle_pass": return row.battle_pass_spins;
+    case "achievement": return row.achievement_spins;
+    case "review": return row.review_spins;
+    case "game_time": return row.game_time_spins;
+    case "referral": return row.referral_spins;
+    case "return": return row.return_spins;
+  }
+}
+
+export function spinSourceBreakdown(rows: readonly WheelPlayerBalance[]) {
+  return spinSourceOrder.map((id) => {
+    let count = 0;
+    let players = 0;
+    for (const row of rows) {
+      const value = spinsForSource(row, id);
+      if (value > 0) {
+        count += value;
+        players += 1;
+      }
+    }
+    return { id, label: spinSourceLabels[id], count, players };
+  }).sort((a, b) => b.count - a.count);
+}
+
+export function effectiveBalanceFilter(
+  filters: Pick<Filters, "balanceFilter" | "player" | "q" | "spinSource">,
+): Exclude<WheelBalanceFilter, ""> {
   if (filters.balanceFilter) return filters.balanceFilter;
-  return filters.player || filters.q ? "all" : "positive";
+  return filters.player || filters.q || filters.spinSource ? "all" : "positive";
 }
 
 export function selectWheelBalances(
   rows: readonly WheelPlayerBalance[],
-  filters: Pick<Filters, "q" | "player" | "balanceFilter">,
+  filters: Pick<Filters, "q" | "player" | "balanceFilter" | "spinSource">,
 ) {
   const byPlayer = rows.filter((row) => matchesPlayer(row, filters));
+  const bySource = filters.spinSource
+    ? byPlayer
+        .filter((row) => spinsForSource(row, filters.spinSource as SpinSource) > 0)
+        .sort((a, b) =>
+          spinsForSource(b, filters.spinSource as SpinSource) - spinsForSource(a, filters.spinSource as SpinSource)
+          || b.balance - a.balance
+          || a.player_name.localeCompare(b.player_name, "ru"))
+    : byPlayer;
   const mode = effectiveBalanceFilter(filters);
   const visible = mode === "positive"
-    ? byPlayer.filter((row) => row.balance > 0)
+    ? bySource.filter((row) => row.balance > 0)
     : mode === "zero"
-      ? byPlayer.filter((row) => row.balance === 0)
-      : byPlayer;
-  return { byPlayer, visible, mode };
+      ? bySource.filter((row) => row.balance === 0)
+      : bySource;
+  return { byPlayer, bySource, visible, mode };
 }
 
 export function wheelBalancesSummary(rows: readonly WheelPlayerBalance[]) {

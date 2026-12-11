@@ -4,8 +4,9 @@ import { prizeLabels, reportHref, timeline, type Filters } from "@/lib/analytics
 import type { WheelPrize } from "@/lib/battle-pass/public";
 import { countPlayers, isWin, pageOf, prizeBreakdown, prizePlayers, selectDraws, stockCounts, type Draw, type Stock } from "@/lib/analytics/report";
 import {
-  selectWheelBalances, wheelBalancesSummary,
-  type WheelBalanceFilter, type WheelPlayerBalance,
+  selectWheelBalances, spinSourceBreakdown, spinSourceLabels, spinSourceOrder, spinSourceShortLabels,
+  spinsForSource, wheelBalancesSummary,
+  type SpinSource, type WheelBalanceFilter, type WheelPlayerBalance,
 } from "@/lib/analytics/wheel-balances";
 import {
   Activity, Breakdown, DrillDown, LedgerHint, Metrics, monthLabel, Pagination, prettyNumber, ReportTable, timeLabel,
@@ -14,20 +15,77 @@ import styles from "./analytics.module.css";
 
 const percentage = new Intl.NumberFormat("ru-RU", { style: "percent", maximumFractionDigits: 1 });
 
-function spinSourcesLabel(row: WheelPlayerBalance) {
-  const parts: string[] = [];
-  if (row.battle_pass_spins > 0) parts.push(`БП ${prettyNumber(row.battle_pass_spins)}`);
-  if (row.achievement_spins > 0) parts.push(`Ачивки ${prettyNumber(row.achievement_spins)}`);
-  if (row.review_spins > 0) parts.push(`Отзыв ${prettyNumber(row.review_spins)}`);
-  if (row.game_time_spins > 0) parts.push(`Время ${prettyNumber(row.game_time_spins)}`);
-  if (row.referral_spins > 0) parts.push(`Реферал ${prettyNumber(row.referral_spins)}`);
-  if (row.return_spins > 0) parts.push(`Возврат ${prettyNumber(row.return_spins)}`);
-  return parts.join(" · ");
+function SpinSourcesBreakdown({ filters, rows, titleId }: {
+  filters: Filters;
+  rows: readonly WheelPlayerBalance[];
+  titleId: string;
+}) {
+  const items = spinSourceBreakdown(rows);
+  const largest = Math.max(1, ...items.map(({ count }) => count));
+  const totalEarned = items.reduce((sum, item) => sum + item.count, 0);
+
+  return (
+    <section className={styles.panel} aria-labelledby={titleId}>
+      <header className={styles.panelHead}>
+        <div>
+          <h2 id={titleId}>За что игроки получали спины</h2>
+          <p>
+            Всего начислено {prettyNumber(totalEarned)} · нажмите на источник, чтобы увидеть игроков
+          </p>
+        </div>
+        {filters.spinSource ? (
+          <Link className={styles.textLink} prefetch={false}
+            href={reportHref(filters, { wheelView: "balances", spinSource: "", balanceFilter: "" })}>
+            Все источники
+          </Link>
+        ) : null}
+      </header>
+      <ul className={styles.breakdown}>
+        {items.map(({ id, label, count, players }) => {
+          const active = filters.wheelView === "balances" && filters.spinSource === id;
+          return (
+            <li key={id}>
+              <Link prefetch={false}
+                aria-current={active ? "true" : undefined}
+                href={reportHref(filters, {
+                  wheelView: "balances",
+                  spinSource: active ? "" : id,
+                  balanceFilter: "",
+                })}>
+                <span className={styles.breakdownLabel}>{label}</span>
+                <strong>{prettyNumber(count)}</strong>
+                <span className={styles.miniBar} aria-hidden="true">
+                  <i style={{ width: `${count * 100 / largest}%` }} />
+                </span>
+                <small>Игроков {prettyNumber(players)}</small>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function PlayerSourceBadges({ row, activeSource }: { row: WheelPlayerBalance; activeSource: SpinSource | "" }) {
+  const entries = spinSourceOrder
+    .map((id) => ({ id, count: spinsForSource(row, id) }))
+    .filter(({ count }) => count > 0);
+  if (entries.length === 0) return null;
+  return (
+    <div className={styles.sourceBadges}>
+      {entries.map(({ id, count }) => (
+        <span key={id} className={styles.sourceBadge} data-active={activeSource === id || undefined}>
+          {spinSourceShortLabels[id]} <b>{prettyNumber(count)}</b>
+        </span>
+      ))}
+    </div>
+  );
 }
 
 function WheelBalancesView({ filters, balances }: { filters: Filters; balances: WheelPlayerBalance[] }) {
-  const { byPlayer, visible, mode } = selectWheelBalances(balances, filters);
-  const summary = wheelBalancesSummary(byPlayer);
+  const { byPlayer, bySource, visible, mode } = selectWheelBalances(balances, filters);
+  const summary = wheelBalancesSummary(bySource);
   const page = pageOf(visible, filters.page, 25);
 
   const filterChips: { id: Exclude<WheelBalanceFilter, "">; label: string; count: number }[] = [
@@ -35,6 +93,10 @@ function WheelBalancesView({ filters, balances }: { filters: Filters; balances: 
     { id: "zero", label: "Израсходовали (0)", count: summary.playersWithZero },
     { id: "all", label: "Все игроки", count: summary.totalPlayers },
   ];
+
+  const tableSubtitle = filters.spinSource
+    ? `Источник: ${spinSourceLabels[filters.spinSource]} · сортировка по числу спинов из этого источника`
+    : "Текущий остаток на сейчас · не зависит от выбранного периода";
 
   return (
     <>
@@ -54,6 +116,7 @@ function WheelBalancesView({ filters, balances }: { filters: Filters; balances: 
         },
         { label: "Потрачено спинов", value: summary.totalSpent, detail: "Без учёта повторных прокрутов" },
       ]} />
+      <SpinSourcesBreakdown filters={filters} rows={byPlayer} titleId="wheel-sources-balances" />
       <nav className={styles.statusFilters} aria-label="Фильтр по балансу прокрутов">
         {filterChips.map(({ id, label, count }) => (
           <Link key={id} prefetch={false}
@@ -65,45 +128,42 @@ function WheelBalancesView({ filters, balances }: { filters: Filters; balances: 
       </nav>
       <ReportTable
         title="Актуальный баланс прокрутов"
-        subtitle="Текущий остаток на сейчас · не зависит от выбранного периода"
-        headers={["Игрок", "Баланс", "Начислено", "Потрачено", "Последний прокрут · МСК", "Журнал"]}
+        subtitle={tableSubtitle}
+        headers={["Игрок", "Баланс", "За что начислено", "Потрачено", "Последний прокрут · МСК", "Журнал"]}
         empty={page.total ? undefined : (
           mode === "positive" && summary.totalPlayers > 0
             ? "У найденных игроков сейчас нет неиспользованных прокрутов."
             : "Нет игроков с историей прокрутов по выбранным фильтрам."
         )}
         footer={<Pagination filters={filters} {...page} visible={page.rows.length} />}>
-        {page.rows.map((row) => {
-          const sources = spinSourcesLabel(row);
-          return (
-            <tr key={row.account_id}>
-              <td>
-                <DrillDown filters={filters} change={{ player: row.account_id, q: "" }}>
-                  {row.player_name}
-                </DrillDown>
-              </td>
-              <td>
-                <span className={styles.availability} data-available={row.balance > 0}>
-                  {prettyNumber(row.balance)}
-                </span>
-                {row.locked_achievement_spins > 0 ? (
-                  <small>+{prettyNumber(row.locked_achievement_spins)} позже</small>
-                ) : null}
-              </td>
-              <td>
-                <strong className={styles.stockRemaining}>{prettyNumber(row.earned)}</strong>
-                {sources ? <small>{sources}</small> : null}
-              </td>
-              <td>{prettyNumber(row.spent)}</td>
-              <td className={styles.dateCell}>{row.last_draw_at ? timeLabel(row.last_draw_at) : "Не крутил"}</td>
-              <td>
-                <DrillDown filters={filters} change={{ wheelView: "", balanceFilter: "", player: row.account_id, q: "" }}>
-                  Прокруты
-                </DrillDown>
-              </td>
-            </tr>
-          );
-        })}
+        {page.rows.map((row) => (
+          <tr key={row.account_id}>
+            <td>
+              <DrillDown filters={filters} change={{ player: row.account_id, q: "" }}>
+                {row.player_name}
+              </DrillDown>
+            </td>
+            <td>
+              <span className={styles.availability} data-available={row.balance > 0}>
+                {prettyNumber(row.balance)}
+              </span>
+              {row.locked_achievement_spins > 0 ? (
+                <small>+{prettyNumber(row.locked_achievement_spins)} позже</small>
+              ) : null}
+            </td>
+            <td>
+              <strong className={styles.stockRemaining}>{prettyNumber(row.earned)}</strong>
+              <PlayerSourceBadges row={row} activeSource={filters.spinSource} />
+            </td>
+            <td>{prettyNumber(row.spent)}</td>
+            <td className={styles.dateCell}>{row.last_draw_at ? timeLabel(row.last_draw_at) : "Не крутил"}</td>
+            <td>
+              <DrillDown filters={filters} change={{ wheelView: "", balanceFilter: "", spinSource: "", player: row.account_id, q: "" }}>
+                Прокруты
+              </DrillDown>
+            </td>
+          </tr>
+        ))}
       </ReportTable>
     </>
   );
@@ -179,6 +239,7 @@ export function WheelReport({ filters, draws, stock, balances }: {
         <Activity filters={filters} bars={timeline(rows, filters, (row) => row.created_at)} label="Прокруты" />
         <Breakdown title="Что выпадало" filters={filters} items={breakdown} />
       </div>
+      <SpinSourcesBreakdown filters={filters} rows={byPlayer} titleId="wheel-sources-overview" />
       <ReportTable title="Запас призов" subtitle={`${monthLabel(filters.month)} · весь клуб · неделя с понедельника 12:00 МСК`}
         headers={["Приз", "Лимит на месяц", "Выиграно за месяц", "Остаток месяца", "Лимит на неделю", "Выиграно за неделю", "Доступно к розыгрышу"]}
         empty={stock.length ? undefined : "Данные о запасе пока недоступны."}>
