@@ -7,31 +7,49 @@ import {
 } from "lucide-react";
 import { LoadingScreen, PageTitle } from "../_components/ui";
 import { useBattlePass } from "../_components/use-battle-pass";
+import type { BattlePassState } from "@/lib/battle-pass/public";
 import styles from "./battle-pass.module.css";
+
+const plural = new Intl.PluralRules("ru-RU");
+const number = new Intl.NumberFormat("ru-RU");
+
+function weeklyCount(count: number, one: string, few: string, many: string) {
+  const form = plural.select(count);
+  const noun = form === "one" ? one : form === "many" ? many : few;
+  return `У вас ${number.format(count)} ${noun}`;
+}
 
 const categories = [
   {
-    label: "Нокауты", icon: Crosshair, goals: [
+    label: "Нокауты", icon: Crosshair,
+    progress: ({ knockouts }: BattlePassState) => weeklyCount(knockouts, "нокаут", "нокаута", "нокаутов"),
+    goals: [
       { id: "knockouts-3", label: "3 нокаута", description: "Сделайте 3 нокаута за неделю." },
       { id: "knockouts-6", label: "6 нокаутов", description: "Сделайте 6 нокаутов за неделю." },
       { id: "knockouts-9", label: "9 нокаутов", description: "Сделайте 9 нокаутов за неделю." },
     ],
   },
   {
-    label: "Посещаемость", icon: CalendarCheck, goals: [
+    label: "Посещаемость", icon: CalendarCheck,
+    progress: ({ games }: BattlePassState) => weeklyCount(games, "игра", "игры", "игр"),
+    goals: [
       { id: "visits-2", label: "2 игры", description: "Сыграйте 2 турнира за неделю." },
       { id: "visits-4", label: "4 игры", description: "Сыграйте 4 турнира за неделю." },
     ],
   },
   {
-    label: "Место в турнире", icon: Trophy, goals: [
+    label: "Место в турнире", icon: Trophy,
+    progress: ({ bestPlace }: BattlePassState) => bestPlace == null ? "Пока нет результата" : `Лучшее место — ${bestPlace}`,
+    goals: [
       { id: "top-20", label: "Топ-20", description: "Попадите в топ-20 на одном из турниров недели." },
       { id: "top-10", label: "Топ-10", description: "Попадите в топ-10 на одном из турниров недели." },
       { id: "top-3", label: "Топ-3", description: "Попадите в топ-3 на одном из турниров недели." },
     ],
   },
   {
-    label: "Ранний приход", icon: Clock3, goals: [
+    label: "Ранний приход", icon: Clock3,
+    progress: ({ completed }: BattlePassState) => completed.includes("early") ? "Выполнено" : "Пока не выполнено",
+    goals: [
       { id: "early", label: "До старта", description: "Отметьтесь до начала турнира." },
     ],
   },
@@ -105,9 +123,12 @@ export default function ClientBattlePassPage() {
             <h2 id="goals-title">Задания недели</h2>
             <p>Задания засчитываются автоматически по итогам турниров.</p>
           </div>
-          {categories.map(({ label, icon: Icon, goals }) => (
+          {categories.map(({ label, icon: Icon, progress, goals }) => (
             <div key={label} className={styles.category}>
-              <h3><Icon size={16} /> {label}</h3>
+              <div className={styles.categoryHeading}>
+                <h3><Icon size={16} /> {label}</h3>
+                <span>{progress(data)}</span>
+              </div>
               <div className={styles.goals}>
                 {goals.map((goal) => (
                   <button

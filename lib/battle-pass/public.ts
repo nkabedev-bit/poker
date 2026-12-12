@@ -10,6 +10,9 @@ export type WheelPrize = "pass" | "socks" | "track" | "joke" | "shirt" | "hoodie
 export type BattlePassState = {
   active: boolean;
   week: string;
+  knockouts: number;
+  games: number;
+  bestPlace: number | null;
   completed: string[];
   rewards: number[];
   spins: number;

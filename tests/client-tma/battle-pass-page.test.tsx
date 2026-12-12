@@ -23,6 +23,9 @@ const { WheelLaunchIntro } = await import("@/app/client/_components/wheel-launch
 const state = {
   active: true,
   week: "2026-12-07T09:00:00Z",
+  knockouts: 2,
+  games: 3,
+  bestPlace: 14,
   completed: ["visits-2", "top-20", "early"],
   rewards: [3],
   spins: 1,
@@ -71,12 +74,27 @@ describe("client mini-app: Боевой пропуск", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Боевой пропуск" })).toBeTruthy();
     expect(await screen.findByText("Получено")).toBeTruthy();
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("3");
+    expect(screen.getByText("У вас 2 нокаута")).toBeTruthy();
+    expect(screen.getByText("У вас 3 игры")).toBeTruthy();
+    expect(screen.getByText("Лучшее место — 14")).toBeTruthy();
     expect(screen.getByText("В рейтинг Series")).toBeTruthy();
     expect(screen.getByText("2 проходки")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Колесо удачи" }).getAttribute("href")).toBe("/client/lucky-wheel");
     fireEvent.click(screen.getByRole("button", { name: /3 нокаута/ }));
     expect(screen.getByText("Сделайте 3 нокаута за неделю.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /зачесть/i })).toBeNull();
+  });
+
+  it.each([
+    [0, 0, "У вас 0 нокаутов", "У вас 0 игр"],
+    [1.5, 1, "У вас 1,5 нокаута", "У вас 1 игра"],
+    [11, 5, "У вас 11 нокаутов", "У вас 5 игр"],
+  ])("shows weekly totals for %s knockouts and %s games", async (knockouts, games, koText, gamesText) => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...state, knockouts, games, bestPlace: null, completed: [] }));
+    render(<ClientBattlePassPage />);
+    expect(await screen.findByText(koText)).toBeTruthy();
+    expect(screen.getByText(gamesText)).toBeTruthy();
+    expect(screen.getByText("Пока нет результата")).toBeTruthy();
   });
 
   it("keeps the wheel closed up to its launch", async () => {
