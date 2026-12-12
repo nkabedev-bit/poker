@@ -1,6 +1,7 @@
 "use server";
 
-import { gameQuery } from "@/lib/games/scope";
+import { gameQuery, selectedGame } from "@/lib/games/scope";
+import { finishLinkedGame } from "@/lib/games/finish";
 
 import { revalidatePath } from "next/cache";
 import { gamePath } from "@/lib/games/admin";
@@ -295,6 +296,15 @@ export async function finishTournament() {
   // The roster the desk will settle from, read before the finish clears it.
   const context = await loadTimerContext();
   const supabase = await createSupabaseServerClient();
+  if (selectedGame(supabase)) {
+    try {
+      await finishLinkedGame(supabase, context.tournament.id, context.tournament.public_token);
+    } catch {
+      redirect(await gamePath("/admin/timer?error=game_finish"));
+    }
+    revalidatePath("/admin", "layout");
+    return;
+  }
   const finished = await loadTournamentExtras(context.tournament.id, supabase);
 
   await saveTournamentResults({

@@ -1,4 +1,5 @@
-import { gameQuery } from "@/lib/games/scope";
+import { gameQuery, selectedGame } from "@/lib/games/scope";
+import { finishLinkedGame, finishRetry } from "@/lib/games/finish";
 import { after, NextResponse } from "next/server";
 import { finalizeTournamentPasses } from "@/lib/free-entries/winner-pass";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
@@ -112,27 +113,41 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   const action = (await params).action;
 
   try {
-    const { data: t } = await gameQuery(auth.supabase, "id, public_token, registration_minutes")
+    const { data: t, error: tournamentError } = await gameQuery(auth.supabase, "id, public_token, registration_minutes")
       .single();
 
+    if (tournamentError && tournamentError.code !== "PGRST116") {
+      return NextResponse.json({ error: "Не удалось загрузить турнир" }, { status: 503 });
+    }
     if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
+    const linked = selectedGame(auth.supabase);
+    if (linked && action === "finish") {
+      await finishLinkedGame(auth.supabase, t.id, t.public_token);
+      return NextResponse.json({ ok: true });
+    }
     const updateClock = async (values: Record<string, unknown>) => {
       const result = await auth.supabase.from("timer_state").update(values).eq("tournament_id", t.id);
-      if (result?.error) throw new Error(result.error.message);
+      if (result?.error) throw result.error;
     };
-    const { data: stateData } = await auth.supabase
+    const { data: stateData, error: timerError } = await auth.supabase
       .from("timer_state")
       .select("*")
       .eq("tournament_id", t.id)
       .single();
 
-    const { data: levelsData } = await auth.supabase
+    const { data: levelsData, error: levelsError } = await auth.supabase
       .from("blind_levels")
       .select("*")
       .eq("tournament_id", t.id)
       .order("level_order");
 
+    if (timerError || !stateData || levelsError || !levelsData?.length) {
+      return NextResponse.json({ error: "Не удалось прочитать таймер и блайнды. Повторите попытку." }, { status: 503 });
+    }
+    if (linked && (stateData.status === "finished" || (stateData.status === "not_started" && action !== "start"))) {
+      return NextResponse.json({ error: "Проверьте статус игры перед изменением таймера" }, { status: 409 });
+    }
     const timerState: TimerState = {
       status: stateData.status,
       currentLevelIndex: stateData.current_level_index,
@@ -344,6 +359,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     await broadcastPublicState(t.public_token);
     return NextResponse.json({ ok: true });
   } catch (err: unknown) {
+    const dbError = err as { code?: string; message?: string };
+    if (dbError?.code === "PT409" || (action === "start" && dbError?.code === "P0001")) {
+      return NextResponse.json({ error: dbError.message }, { status: 409 });
+    }
+    if (action === "finish") return NextResponse.json({ error: finishRetry }, { status: 503 });
     return NextResponse.json({ error: getErrorMessage(err) }, { status: 500 });
   }
 }

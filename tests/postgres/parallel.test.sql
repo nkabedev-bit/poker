@@ -63,8 +63,17 @@ begin
     assert false,'late entry after manual closure';
   exception when sqlstate 'PT409' then assert sqlerrm like 'Регистрация%'; end;
   update game_control set parallel_enabled=false;
-  update timer_state set status='finished',finished_at=now() where tournament_id=a;
-  perform patch_game_data(a,'{"players":[]}');
+  assert freeze_game(a)#>>'{players,0,rebuys}'='2';
+  begin
+    perform settle_game(a,'{"players":[],"settling":{"players":[]}}');
+    assert false,'Never replace the cash desk with a stale empty roster';
+  exception when sqlstate 'PT409' then assert sqlerrm like 'Состав изменился%'; end;
+  assert (select settled_at is null from game_runs where game_id=a);
+  assert settle_game(a,jsonb_build_object('players','[]'::jsonb,
+    'settling',jsonb_build_object('players',freeze_game(a)->'players')));
+  assert freeze_game(a) is null;
+  assert not settle_game(a,'{"players":[],"settling":{"players":[]}}');
+  assert (select data#>>'{settling,players,0,rebuys}'='2' from tournament_extras where tournament_id=a);
   assert (get_game_live_state(b,false)->>'activePlayers')::int=1;
   assert (select data#>>'{players,0,id}'=seat_b->>'id' from tournament_extras where tournament_id=b);
   assert (select (data#>>'{settings,sheetsSessionStartedAt}')::timestamptz=original from tournament_extras where tournament_id=b);

@@ -42,6 +42,7 @@ export function TimerControls({
   const next = blindLevels[currentLevelIndex + 1] ?? null;
   const isRunning = timerState.status === "running" || timerState.status === "break";
   const locked = linked && !isRunning && timerState.status !== "paused";
+  const finishPending = linked && timerState.status === "finished" && (extras.players.length > 0 || !extras.settling);
   const activePlayers = extras.players.filter((player) => player.status === "active");
   const averageStack =
     activePlayers.length > 0
@@ -72,7 +73,7 @@ export function TimerControls({
                 ▶️ Продолжить
               </SubmitButton>
             </form>
-          ) : linked && timerState.status === "finished" ? <span>Игра завершена</span> : timerState.status === "finished" ? (
+          ) : linked && timerState.status === "finished" ? <span>{finishPending ? "Повторите сохранение итогов" : "Игра завершена"}</span> : timerState.status === "finished" ? (
             <ConfirmForm action={restartTournament} confirmMessage="Вы уверены, что хотите начать новый турнир?">
               <SubmitButton className="gold-button" pendingText="▶️ Начинаем...">
                 ▶️ Начать турнир
@@ -95,7 +96,7 @@ export function TimerControls({
               ✅ Закрыть регистрацию
             </SubmitButton>
           </form>
-          {timerState.status !== "finished" && (
+          {(linked ? !locked || finishPending : timerState.status !== "finished") && (
             <ConfirmForm
               action={finishTournament}
               confirmMessage="Вы уверены, что хотите НЕМЕДЛЕННО завершить турнир?"

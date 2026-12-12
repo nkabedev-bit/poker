@@ -28,12 +28,13 @@ export async function loadTournamentExtras(
   }
 
   const supabase = supabaseClient ?? (await createSupabaseServerClient());
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("tournament_extras")
     .select("data")
     .eq("tournament_id", tournamentId)
     .maybeSingle();
 
+  if (error) throw error;
   return mergeTournamentExtras(data?.data);
 }
 

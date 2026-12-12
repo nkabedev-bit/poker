@@ -199,6 +199,7 @@ export async function saveTournamentResults({
           tournamentId,
         });
       } catch (financeError) {
+        if (eventId === tournamentId) throw financeError;
         console.error("Failed to save tournament finances snapshot", financeError);
       }
       return { saved: rows.length };

@@ -1,3 +1,4 @@
+import { finishRetry } from "@/lib/games/finish";
 import { TimerControls } from "@/components/admin/timer-controls";
 import { adminGameId } from "@/lib/games/admin";
 import { loadAdminState } from "@/lib/admin-state";
@@ -12,6 +13,7 @@ export default async function TimerPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
+    {error === "game_finish" && <p className="poker-panel" role="alert">{finishRetry}</p>}
     {error === "game_start" && <p className="poker-panel" role="alert">Запуск отклонён. Проверьте публикацию афиши, статус игры и лимит параллельных турниров.</p>}
     <TimerControls
       linked={!!(await adminGameId())}

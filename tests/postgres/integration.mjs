@@ -38,6 +38,7 @@ const jwt = role => {
 };
 const token = jwt("authenticated");
 const broadcasts = [];
+const faults = new Set();
 const gateway = createServer((req,res) => {
   if (req.url.startsWith("/auth/v1/")) {
     res.setHeader("Content-Type","application/json");
@@ -56,6 +57,12 @@ const gateway = createServer((req,res) => {
     return;
   }
   if (!req.url.startsWith("/rest/v1/")) return res.writeHead(404).end();
+  const target = new URL(req.url,api);
+  const resource = target.pathname.slice(9)+":"+target.searchParams.get("tournament_id");
+  if (faults.delete(req.method+" "+resource)) {
+    res.writeHead(400,{"Content-Type":"application/json"}).end(JSON.stringify({code:"TEST",message:"Read failed"}));
+    return;
+  }
   const headers = { ...req.headers,host:host+":54994" };
   if (headers.authorization === "Bearer local-anon") delete headers.authorization;
   const proxy = request({hostname:host,port:54994,method:req.method,path:req.url.slice(8),headers}, upstream => {
@@ -97,7 +104,7 @@ try {
   const errors = [];
   context.on("weberror",e=>errors.push(e.error().message));
   context.setDefaultTimeout(7500);
-  await runEvening({context,base,admin,password,sql,session,broadcasts});
+  await runEvening({context,base,admin,password,sql,session,broadcasts,faults});
   assert.deepEqual(errors,[]);
   console.log("Integrated tournament test passed");
 } finally {

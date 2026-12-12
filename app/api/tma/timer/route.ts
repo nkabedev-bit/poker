@@ -1,4 +1,4 @@
-import { gameQuery } from "@/lib/games/scope";
+import { gameQuery, selectedGame } from "@/lib/games/scope";
 import { NextResponse } from "next/server";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { listActiveTables } from "@/lib/tables/table-break";
@@ -16,12 +16,15 @@ export async function GET(request: Request) {
 
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
-  const { data: timerState } = await auth.supabase
+  const { data: timerState, error: timerError } = await auth.supabase
     .from("timer_state")
     .select("*")
     .eq("tournament_id", t.id)
     .single();
 
+  if (timerError || !timerState) {
+    return NextResponse.json({ error: "Не удалось получить состояние таймера" }, { status: 503 });
+  }
   const { searchParams } = new URL(request.url);
   if (searchParams.get("scope") === "control") {
     // The control screen also owns the draw, so it needs to know whether one is on the
@@ -37,6 +40,8 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       // The tables the desk may choose to break up when it calls the merge.
+      finishPending: Boolean(selectedGame(auth.supabase) && controlTimer.status === "finished" &&
+        (extras.players.length || !extras.settling)),
       activeTables: shotout ? [] : listActiveTables(extras.players),
       shotoutStage: shotout ? (extras.shotoutFinalStartedAt ? "final" : "qualifying") : undefined,
       raffle: extras.raffle,
@@ -46,11 +51,12 @@ export async function GET(request: Request) {
     });
   }
 
-  const { data: blindLevels } = await auth.supabase
+  const { data: blindLevels, error: levelsError } = await auth.supabase
     .from("blind_levels")
     .select("*")
     .eq("tournament_id", t.id)
     .order("level_order");
 
+  if (levelsError) return NextResponse.json({ error: "Не удалось прочитать блайнды" }, { status: 503 });
   return NextResponse.json({ timerState, blindLevels });
 }

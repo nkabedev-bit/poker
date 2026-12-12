@@ -312,6 +312,7 @@ export default function TMAEliminationsPage() {
           }))
           : [];
 
+        if (data.finishWarning) notifyEliminationFailed(tg, data.finishWarning);
         if (typeof data.prizeWarning === "string" && data.prizeWarning) {
           notifyEliminationFailed(tg, `${data.prizeWarning}. Вылет записан, фишки выдайте вручную.`);
         }

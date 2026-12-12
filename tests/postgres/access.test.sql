@@ -8,6 +8,9 @@ begin
   assert not has_table_privilege('authenticated','public.game_control','delete');
   assert not has_function_privilege('anon','public.desk_games()','execute');
   assert not has_function_privilege('anon','public.get_game_state(uuid)','execute');
+  assert not has_function_privilege('anon','public.freeze_game(uuid)','execute');
+  assert not has_function_privilege('authenticated','public.settle_game(uuid,jsonb)','execute');
+  assert has_function_privilege('service_role','public.settle_game(uuid,jsonb)','execute');
   assert not has_function_privilege('anon','public.patch_game_data(uuid,jsonb)','execute');
   assert not has_function_privilege('authenticated','public.get_game_live_state(uuid,boolean)','execute');
   assert has_function_privilege('service_role','public.get_game_live_state(uuid,boolean)','execute');
@@ -23,5 +26,7 @@ begin
   assert (get_game_state(game)#>>'{timerState,status}')='running';
   perform patch_game_data(game,'{"settings":{"addonPrice":123}}');
   assert get_game_state(game)#>>'{extras,settings,addonPrice}'='123';
+  assert freeze_game(game)#>>'{settings,addonPrice}'='123';
+  assert get_game_state(game)#>>'{timerState,status}'='finished';
 end $$;
 rollback;

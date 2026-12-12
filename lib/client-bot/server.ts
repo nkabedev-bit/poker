@@ -21,17 +21,19 @@ export type CurrentTournamentContext = {
 export async function loadCurrentTournamentContext(
   supabase: SupabaseClient,
 ): Promise<CurrentTournamentContext | null> {
-  const { data: tournament } = await gameQuery(supabase, "id, public_token, starting_stack")
+  const { data: tournament, error: tournamentError } = await gameQuery(supabase, "id, public_token, starting_stack")
     .single();
 
+  if (tournamentError && tournamentError.code !== "PGRST116") throw tournamentError;
   if (!tournament) return null;
 
-  const { data: extrasRow } = await supabase
+  const { data: extrasRow, error } = await supabase
     .from("tournament_extras")
     .select("data")
     .eq("tournament_id", tournament.id)
     .maybeSingle();
 
+  if (error) throw error;
   return {
     extras: mergeTournamentExtras(extrasRow?.data),
     tournament: tournament as CurrentTournamentContext["tournament"],

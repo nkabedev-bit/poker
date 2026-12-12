@@ -24,20 +24,28 @@ export default function TMAControlPage() {
   const [state, setState] = useState<{
     /** The tables somebody is playing at, for the desk to choose one to break. */
     activeTables?: ActiveTable[];
+    finishPending?: boolean;
     shotoutStage?: "qualifying" | "final";
     raffle: Raffle | null;
     raffleHistory?: Raffle[];
     tableMerge: TableMerge | null;
     timerState: TimerState;
   } | null>(null);
+  const [timerBusy, setTimerBusy] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
   const [raffleBusy, setRaffleBusy] = useState(false);
   const [breakBusy, setBreakBusy] = useState(false);
 
   const fetchState = useCallback(async () => {
-    const res = await deskFetch("/api/tma/timer?scope=control", { headers: { "X-Telegram-Init-Data": initData } });
-    if (res.ok) {
+    try {
+      const res = await deskFetch("/api/tma/timer?scope=control", { headers: { "X-Telegram-Init-Data": initData } });
+      if (!res.ok) throw Error();
       const data = await res.json();
+      if (!data?.timerState) throw Error();
       setState(data);
+      setReadFailed(false);
+    } catch {
+      setReadFailed(true);
     }
   }, [initData]);
 
@@ -154,24 +162,35 @@ export default function TMAControlPage() {
   };
 
   const handleAction = async (action: string, confirm = false) => {
-    if (confirm && !(await confirmAction())) return;
+    if (timerBusy || (confirm && !(await confirmAction()))) return;
 
     const tg = getTelegramWebApp();
     tg?.HapticFeedback.impactOccurred("medium");
-    const response = await deskFetch(`/api/tma/timer/${action}`, {
-      method: "POST",
-      headers: { "X-Telegram-Init-Data": initData },
-    });
-    if (!response.ok) {
-      const refusal = await response.json().catch(() => null);
-      tg?.showAlert(refusal?.error || "Не удалось изменить таймер");
+    setTimerBusy(true);
+    try {
+      const response = await deskFetch(`/api/tma/timer/${action}`, {
+        method: "POST",
+        headers: { "X-Telegram-Init-Data": initData },
+      });
+      if (!response.ok) {
+        const refusal = await response.json().catch(() => null);
+        tg?.showAlert(refusal?.error || "Не удалось изменить таймер");
+      }
+    } catch {
+      tg?.showAlert("Нет ответа сервера. Проверьте состояние игры перед повтором.");
+    } finally {
+      await fetchState();
+      setTimerBusy(false);
     }
-    void fetchState();
     // The big clock on this screen comes from the header's timer; it is told at once
     // rather than on the next beat of the pulse.
     window.dispatchEvent(new Event(TMA_DESK_CHANGED_EVENT));
   };
 
+  if (readFailed) return <div className="tma-empty" role="alert">
+    Не удалось загрузить таймер
+    <button className="tma-btn" onClick={() => void fetchState()}>Повторить</button>
+  </div>;
   if (!state) return <div className="tma-empty">Загрузка…</div>;
 
   // One draw per tournament, so a finished one is shown rather than offered.
@@ -179,6 +198,7 @@ export default function TMAControlPage() {
   const timerStatus = state.timerState.status;
   const tournamentActive = timerStatus === "running" || timerStatus === "paused" || timerStatus === "break";
   const merging = Boolean(state.tableMerge);
+  const locked = timerBusy || Boolean(deskGame() && !tournamentActive);
 
   return (
     <div className="tma-screen">
@@ -186,13 +206,16 @@ export default function TMAControlPage() {
 
       <TournamentClockCard />
 
-      {timerStatus === "finished" && deskGame() ? <p className="tma-hint">Игра завершена</p> : tournamentActive ? (
+      {state.finishPending ? <div className="tma-card" role="alert">
+        Итоги ещё не сохранены полностью. Состав сохранён.
+        <button className="tma-btn tma-btn--primary" disabled={timerBusy} onClick={() => handleAction("finish")}>Повторить завершение</button>
+      </div> : timerStatus === "finished" && deskGame() ? <p className="tma-hint">Игра завершена</p> : tournamentActive ? (
         timerStatus === "paused" ? (
-          <button className="tma-btn tma-btn--success tma-btn--big" type="button" onClick={() => handleAction("start")}>
+          <button className="tma-btn tma-btn--success tma-btn--big" type="button" disabled={timerBusy} onClick={() => handleAction("start")}>
             <Play size={20} /> Воспроизведение
           </button>
         ) : (
-          <button className="tma-btn tma-btn--primary tma-btn--big" type="button" onClick={() => handleAction("pause")}>
+          <button className="tma-btn tma-btn--primary tma-btn--big" type="button" disabled={timerBusy} onClick={() => handleAction("pause")}>
             <Pause size={20} /> Пауза
           </button>
         )
@@ -200,17 +223,17 @@ export default function TMAControlPage() {
         <button
           className="tma-btn tma-btn--success tma-btn--big"
           type="button"
-          onClick={() => handleAction("start", true)}
+          disabled={timerBusy} onClick={() => handleAction("start", true)}
         >
           <Play size={20} /> Начать турнир
         </button>
       )}
 
       <div className="tma-btn-grid">
-        <button className="tma-btn" type="button" onClick={() => handleAction("previous", true)}>
+        <button className="tma-btn" type="button" disabled={locked} onClick={() => handleAction("previous", true)}>
           <SkipBack size={18} /> Предыдущий блайнд
         </button>
-        <button className="tma-btn" type="button" onClick={() => handleAction("next", true)}>
+        <button className="tma-btn" type="button" disabled={locked} onClick={() => handleAction("next", true)}>
           <SkipForward size={18} /> Следующий блайнд
         </button>
       </div>
@@ -272,11 +295,11 @@ export default function TMAControlPage() {
         <p className="tma-hint tma-hint--pad">Объединение столов появится после старта.</p>
       )}
 
-      {timerStatus === "finished" && deskGame() ? <p className="tma-hint">Игра завершена</p> : tournamentActive ? (
+      {tournamentActive ? (
         <button
           className="tma-btn tma-btn--danger-soft mt-2"
           type="button"
-          onClick={() => handleAction("finish", true)}
+          disabled={timerBusy} onClick={() => handleAction("finish", true)}
         >
           <Square size={18} /> Завершить турнир
         </button>

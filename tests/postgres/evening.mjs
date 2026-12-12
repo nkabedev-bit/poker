@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import assert from "node:assert/strict";
-export async function runEvening({ context,base,admin,password,sql,session,broadcasts }) {
+export async function runEvening({ context,base,admin,password,sql,session,broadcasts,faults }) {
   const page = await context.newPage();
   page.on("pageerror",error=>console.error(error.message.slice(0,200)));
   page.on("response",response=>{
@@ -108,10 +108,47 @@ export async function runEvening({ context,base,admin,password,sql,session,broad
   assert.ok(!moved.paid);
   assert.equal((await roster(a)).find(p=>p.id===resident.id).paid,true);
   console.log("Seats, pause, elimination and transfer OK");
-  await call("timer/finish",a,{});
+  await call("timer/start",b,{},409);
+  faults.add("GET timer_state:eq."+a);
+  await call("timer?scope=control",a,undefined,503);
+  faults.add("GET blind_levels:eq."+a);
+  await call("timer/next",a,{},503);
+  assert.equal((await call("timer",a)).timerState.current_level_index,0);
+  faults.add("POST rpc/freeze_game:null");
+  await call("timer/finish",a,{},503);
+  assert.equal(faults.size,0);
+  assert.equal((await call("timer",a)).timerState.status,"running");
+  assert.equal((await roster(a)).length,4);
+  assert.equal(sql("select count(*) from tournament_results"),"0");
+  console.log("Clock read failure, double start and interrupted finish before freeze OK");
+  for (const resource of ["tournament_results","tournament_finances","rpc/settle_game"]) {
+    faults.add("POST "+resource+":null");
+    await call("timer/finish",a,{},503);
+    assert.equal(faults.size,0);
+    assert.equal((await call("timer?scope=control",a)).finishPending,true);
+    assert.equal((await roster(a)).length,4);
+    assert.equal((await call("timer",b)).timerState.status,"running");
+  }
+  console.log("Recoverable result, finance and settlement failures OK");
+  await Promise.all([call("timer/finish",a,{}),call("timer/finish",a,{})]);
+  assert.equal((await call("timer?scope=control",a)).finishPending,false);
   assert.equal((await roster(a)).length,0);
   assert.equal((await roster(b)).length,3);
+  assert.equal(sql("select count(*) from tournament_results"),"4");
+  assert.equal(sql("select count(*) from tournament_finances"),"4");
+  const victims = (await roster(b)).filter(p=>p.id!==moved.id);
+  await call("eliminations",b,{eliminated_id:victims[0].id,killers:[],uses_reentry:false});
+  faults.add("POST tournament_results:null");
+  const last = await call("eliminations",b,{eliminated_id:victims[1].id,killers:[],uses_reentry:false});
+  assert.ok(last.finishWarning);
+  assert.equal((await call("timer?scope=control",b)).finishPending,true);
+  assert.equal((await roster(b)).length,3);
   await call("timer/finish",b,{});
+  await call("timer/finish",b,{});
+  assert.equal((await roster(b)).length,0);
+  assert.equal(sql("select count(*) from game_runs where settled_at is not null"),"2");
+  assert.equal(sql("select count(*) from tournament_results"),"7");
+  assert.equal(sql("select count(*) from tournament_finances"),"7");
   assert.equal(sql("select count(distinct event_id) from tournament_results"),"2");
   assert.equal(sql("select count(*) from tournament_results where event_id<>tournament_id"),"0");
   assert.equal(sql("select count(distinct started_at) from tournament_results"),"2");
