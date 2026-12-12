@@ -17,7 +17,8 @@ import type { EventSignupWithPlayer } from "@/lib/events/store";
 import { utcISOToMoscowLocal } from "@/lib/client-bot/schedule-time";
 import type { EventTemplate } from "@/lib/events/templates";
 import type { GameTemplate } from "@/lib/games/templates";
-import { lateEntryStageOptions, DEFAULT_LATE_ENTRY_STAGE, type LateEntryStageOption } from "@/lib/events/late-entry";
+import { gameDeadline, levelChoices, posterDefaults } from "@/lib/games/poster";
+import { DEFAULT_LATE_ENTRY_STAGE, type LateEntryStageOption } from "@/lib/events/late-entry";
 import { LateEntryField } from "@/components/admin/late-entry-field";
 import {
   formatEventDayLabel,
@@ -100,6 +101,7 @@ export function EventsManager({
   selectedEventId,
   signupCounts,
   signups,
+  savedLevels = {},
   gameTemplates = [],
   templates = [],
 }: {
@@ -114,16 +116,14 @@ export function EventsManager({
   selectedEventId: string | null;
   signupCounts: Record<string, number>;
   signups: EventSignupWithPlayer[];
+  savedLevels?: Record<string, LateEntryStageOption[]>;
   gameTemplates?: GameTemplate[];
   templates?: EventTemplate[];
 }) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const linked = events.find(e => e.id === draft.id)?.gameTemplateId;
-  const game = gameTemplates.find(t => t.id === draft.gameTemplate)?.config;
-  const gameOptions = game ? lateEntryStageOptions(game.levels.map(l => ({
-    smallBlind: l.small_blind, bigBlind: l.big_blind, isBreak: l.is_break,
-    durationSeconds: l.duration_seconds, breakDurationSeconds: l.break_duration_seconds,
-  }))) : lateEntryOptions;
+  const game = !linked ? gameTemplates.find(t => t.id === draft.gameTemplate)?.config : undefined;
+  const gameOptions = game ? levelChoices(game.levels) : savedLevels[draft.id] ?? lateEntryOptions;
   const [templateName, setTemplateName] = useState("");
 
   const update = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
@@ -190,19 +190,8 @@ export function EventsManager({
           gameTemplates.length > 0 && <label>Создать игру из шаблона
             <select name="gameTemplate" value={draft.gameTemplate} onChange={e => {
               const gameTemplate = e.target.value;
-              const c = gameTemplates.find(t => t.id === gameTemplate)?.config;
-              if (!c) return update({ gameTemplate: "" });
-              const p = c.poster;
-              update({
-                gameTemplate, title: p?.title || c.title, startingStack: String(c.stack),
-                buyIn: String(c.settings.buyIn), duoBuyIn: p && p.duoBuyIn == null ? "" : String(c.settings.duoBuyIn),
-                maxPlayers: String(p?.maxPlayers ?? c.settings.tablesCount * c.settings.maxPlayersPerTable),
-                maxDuoTickets: String(p?.maxDuoTickets ?? ""), lateEntryStage: p?.lateEntryStage ?? "",
-                lateEntryUntil: "", freeEntryForWomen: !!p?.freeEntryForWomen, freePassExcluded: !!p?.freePassExcluded,
-                inviteOnly: !!p?.inviteOnly, seasonTopExcluded: String(p?.seasonTopExcluded ?? ""),
-                rulesText: p?.rulesText ?? "", featuresText: p?.featuresText ?? "", venueAddress: p?.venueAddress ?? "",
-                badge: p?.badge ?? "", posterUrl: p?.posterUrl ?? "",
-              });
+              const template = gameTemplates.find(t => t.id === gameTemplate);
+              update(template ? posterDefaults(template) : { gameTemplate: "", lateEntryStage: "" });
             }}>
               <option value="">Только афиша</option>
               {gameTemplates.map(t => <option value={t.id} key={t.id}>{t.name}</option>)}
@@ -285,7 +274,7 @@ export function EventsManager({
           <label>
             Поздняя регистрация
             <LateEntryField
-              legacyUntil={draft.lateEntryUntil}
+              legacyUntil={gameDeadline(game, draft.startsAt, draft.lateEntryUntil)}
               onChange={(lateEntryStage) => update({ lateEntryStage })}
               options={gameOptions}
               stage={draft.lateEntryStage}

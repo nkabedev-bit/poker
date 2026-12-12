@@ -19,8 +19,10 @@ for migration in supabase/migrations/*_game_*.sql; do
   if [[ -f "$migration" ]]; then sql -f "$migration"; fi
 done
 for test in tests/postgres/*.test.sql; do sql -f "$test"; done
+source tests/postgres/race.sh
 pg_dump -Fc -f "$work/snapshot" postgres
 createdb replay
 pg_restore --exit-on-error -d replay "$work/snapshot"
 sql -d replay -f tests/postgres/legacy.test.sql
+test "$(sql -d replay -Atc "select count(*) from game_entries where account_id='resident' and active")" = 1
 echo 'PostgreSQL OK, restored local snapshot OK'

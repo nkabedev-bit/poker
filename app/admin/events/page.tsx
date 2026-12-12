@@ -1,5 +1,5 @@
 import { gameQuery } from "@/lib/games/scope";
-import { listGameTemplates } from "@/lib/games/store";
+import { listGameTemplates, savedGameLevels } from "@/lib/games/store";
 import { listLateEntryStageOptions } from "@/lib/events/late-entry-store";
 import { EventsManager } from "@/components/admin/events-manager";
 import { hasPublicEnv } from "@/lib/env";
@@ -78,6 +78,7 @@ export default async function EventsPage({
         [...signupCounts].map(([eventId, taken]) => [eventId, taken.total]),
       )}
       signups={signups}
+      savedLevels={await savedGameLevels(supabase, events)}
       gameTemplates={gameTemplates}
       templates={extras.eventTemplates}
     />

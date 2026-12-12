@@ -1,3 +1,5 @@
+import { gamesEnabled } from "@/lib/games/store";
+import { isGameId } from "@/lib/games/scope";
 import { NextResponse } from "next/server";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { deleteEvent, getEvent, saveEvent } from "@/lib/events/store";
@@ -54,6 +56,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     const event = await saveEvent(auth.supabase, {
       ...toEventDraft({ ...parsed.data, posterUrl }),
+      ...(gamesEnabled() && isGameId(body.gameTemplateId) ? { gameTemplateId: body.gameTemplateId } : {}),
       freeEntryForWomen: body.freeEntryForWomen === undefined
         ? existing.freeEntryForWomen
         : parsed.data.freeEntryForWomen,

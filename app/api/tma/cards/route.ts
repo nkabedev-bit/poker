@@ -185,6 +185,7 @@ export async function POST(request: Request) {
     // The database refuses a card that is already out with someone else; that is an
     // everyday mistake at the door, not a server fault.
     const message = String(error.message ?? "");
+    if (error.code === "PT409") return NextResponse.json({ error: message }, { status: 409 });
     if (message.includes("Card already issued")) {
       return NextResponse.json(
         { error: "Эта карта уже выдана другому игроку" },

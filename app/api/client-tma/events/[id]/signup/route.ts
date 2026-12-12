@@ -365,6 +365,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     userId: auth.user.id,
   });
 
+  if (claim === "other_game") return NextResponse.json({
+    error: "other_game", message: "У вас уже есть место в другом турнире на этот день. Записаться можно после вылета или отмены записи.",
+  }, { status: 409 });
   if (claim === SIGNUP_CLOSED) return registrationClosedResponse();
 
   if (claim === "full") {

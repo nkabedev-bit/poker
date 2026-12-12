@@ -1,6 +1,8 @@
 "use client";
 
-import { deskFetch } from "@/lib/games/desk-fetch";
+import { GamePicker } from "@/components/admin/game-picker";
+import type { DeskGame } from "@/lib/games/choices";
+import { deskGame, deskFetch } from "@/lib/games/desk-fetch";
 
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import Script from "next/script";
@@ -174,6 +176,22 @@ export default function TMALayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const inBrowser = initData === "";
+  const [games, setGames] = useState<DeskGame[]>([]);
+  useEffect(() => {
+    if (initData === null || !role) return;
+    let active = true;
+    const load = async () => {
+      if (document.visibilityState === "hidden") return;
+      const response = await deskFetch("/api/tma/games", { headers: { "X-Telegram-Init-Data": initData } });
+      if (!response.ok) return;
+      const payload = await response.json();
+      if (active && Array.isArray(payload.games)) setGames(payload.games);
+    };
+    const refresh = () => { void load().catch(() => undefined); };
+    refresh();
+    const timer = window.setInterval(refresh, 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [initData, role]);
 
   const initTg = useCallback(() => {
     const tg = window.Telegram?.WebApp;
@@ -268,9 +286,10 @@ export default function TMALayout({ children }: { children: React.ReactNode }) {
           </main>
         </div>
       ) : (
-        <TMAContext.Provider value={{ initData, role, signOut: inBrowser ? signOut : undefined }}>
+        <TMAContext.Provider value={{ games, initData, role, signOut: inBrowser ? signOut : undefined }}>
           <TournamentClockProvider initData={initData} pathname={pathname}>
             <div className="tma-app tma-frame">
+              <GamePicker desk games={games} game={deskGame()} />
               {CLOCK_SCREENS.some((screen) => pathname.includes(screen)) ? (
                 <TournamentStatusBar
                   onToggle={role === "dealer" ? undefined : (action) => void toggleClock(initData, action)}
@@ -367,6 +386,7 @@ function NavItem({ href, icon, label, active }: { href: string; icon: React.Reac
 }
 
 export const TMAContext = createContext<{
+  games?: DeskGame[];
   initData: string;
   role: TmaRole | null;
   // Only in a browser: inside Telegram there is nothing to sign out of.

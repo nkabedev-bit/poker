@@ -1,4 +1,4 @@
-import { gameQuery } from "@/lib/games/scope";
+import { gameQuery, selectedGame } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { syncTournamentToSheets } from "@/lib/google-sheets";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
@@ -209,7 +209,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       p_victim_progressive: getProgressiveKnockoutsBefore(typedLog),
     });
 
-    if (rpcError && shotout) {
+    if (rpcError && (shotout || selectedGame(auth.supabase))) {
       await auth.supabase.from("bounty_log").update({ cancelled: false }).eq("id", typedLog.id);
       if (rpcError.code === "PT409") return NextResponse.json({ error: rpcError.message }, { status: 409 });
     }

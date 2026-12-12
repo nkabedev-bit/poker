@@ -1,3 +1,5 @@
+import { gamesEnabled, listGameTemplates, savedGameLevels } from "@/lib/games/store";
+import { isGameId } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { countActiveSignups, listEvents, saveEvent } from "@/lib/events/store";
@@ -42,6 +44,8 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     lateEntryOptions,
+    gameTemplates: await listGameTemplates(auth.supabase),
+    savedLevels: await savedGameLevels(auth.supabase, events),
     events: events.map((event) => ({
       ...event,
       publishAt: publishTimes.get(event.id) ?? null,
@@ -71,7 +75,10 @@ export async function POST(request: Request) {
       ? await uploadEventPosterDataUrl(auth.supabase, String(body.posterDataUrl))
       : parsed.data.posterUrl;
 
-    const event = await saveEvent(auth.supabase, toEventDraft({ ...parsed.data, posterUrl }));
+    const event = await saveEvent(auth.supabase, {
+      ...toEventDraft({ ...parsed.data, posterUrl }),
+      ...(gamesEnabled() && isGameId(body.gameTemplateId) ? { gameTemplateId: body.gameTemplateId } : {}),
+    });
     if (publishAt) await savePublishAt(auth.supabase, event.id, publishAt);
 
     return NextResponse.json({ event: { ...event, publishAt } });

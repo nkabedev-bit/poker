@@ -118,12 +118,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const isProgressiveBounty = extras.settings.bountyType === "progressive";
     const body = await request.json().catch(() => ({}));
 
-    // A misclick takes the prize back; a knockout undone because the player is
-    // re-entering leaves it with them.
-    if (body?.revoke_passes === true) {
-      await revokeMysteryPasses(auth.supabase, typedLog, extras.players);
-    }
-
     const { data: updatedPlayersResult, error: rpcError } = await auth.supabase.rpc(shotout ? "cancel_shotout_elimination" : "cancel_player_elimination", {
       p_tournament_id: t.id,
       p_eliminated_id: typedLog.eliminated_id,
@@ -139,6 +133,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     if (rpcError?.code === "PT409") return NextResponse.json({ error: rpcError.message }, { status: 409 });
     if (rpcError) throw rpcError;
+
+    // A misclick takes the prize back; a knockout undone because the player is
+    // re-entering leaves it with them.
+    if (body?.revoke_passes === true) {
+      await revokeMysteryPasses(auth.supabase, typedLog, extras.players);
+    }
 
     const updatedPlayers = updatedPlayersResult as TournamentPlayer[];
 

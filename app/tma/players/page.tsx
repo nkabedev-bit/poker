@@ -22,6 +22,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { formatPlayerNameWithRegistrationNumber } from "@/lib/player-registration-number";
+import { TransferPlayer } from "@/components/tma/transfer-player";
 import { SeatingPicker } from "@/components/tma/seating-picker";
 import { nameSeat } from "@/lib/tables/seating";
 import { changeTableFormat, readTableFormatsFrom, type TableFormats } from "../table-formats";
@@ -59,6 +60,7 @@ const CANCEL_ADDON_ERRORS: Record<string, string> = {
 const CONFIRM_NAMES_LIMIT = 10;
 
 type Player = {
+  accountId?: string | null;
   addons?: number;
   addonChipAmounts?: number[];
   addonChipsTotal?: number;
@@ -96,7 +98,7 @@ const NEW_PLAYER_TICKET_HINTS: Record<NewPlayerTicket, string> = {
 };
 
 export default function TMAPlayersPage() {
-  const { initData, signOut } = useTMA();
+  const { initData, signOut, games } = useTMA();
   const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -781,6 +783,7 @@ export default function TMAPlayersPage() {
           </div>
         </div>
 
+        {!isActive && games?.length ? <TransferPlayer key={selectedPlayer.id} games={games} player={selectedPlayer} initData={initData} /> : null}
         {isActive ? (
           <div className="tma-tiles">
             <button

@@ -19,6 +19,8 @@ import { getTelegramWebApp, useTMA } from "../layout";
 import { MoreTabs } from "../more-tabs";
 import { ScreenHeader, SectionLabel, ToggleRow } from "../ui";
 import { utcISOToMoscowLocal } from "@/lib/client-bot/schedule-time";
+import { gameDeadline, levelChoices, posterDefaults } from "@/lib/games/poster";
+import type { GameTemplate } from "@/lib/games/templates";
 import type { EventTemplate } from "@/lib/events/templates";
 import { DEFAULT_LATE_ENTRY_STAGE, type LateEntryStageOption } from "@/lib/events/late-entry";
 import { LateEntryField } from "@/components/admin/late-entry-field";
@@ -57,6 +59,7 @@ const DEFAULT_BUY_IN = "1250";
 const DEFAULT_DUO_BUY_IN = "2000";
 
 const EMPTY_DRAFT = {
+  gameTemplate: "",
   badge: "",
   buyIn: DEFAULT_BUY_IN,
   duoBuyIn: DEFAULT_DUO_BUY_IN,
@@ -87,6 +90,7 @@ type Draft = typeof EMPTY_DRAFT;
 
 function toDraft(event: EventRow): Draft {
   return {
+    gameTemplate: event.gameTemplateId ?? "",
     badge: event.badge ?? "",
     buyIn: event.buyIn ? String(event.buyIn) : "",
     duoBuyIn: event.duoBuyIn ? String(event.duoBuyIn) : "",
@@ -120,6 +124,10 @@ export default function TMAEventsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [gameTemplates, setGameTemplates] = useState<GameTemplate[]>([]);
+  const [savedLevels, setSavedLevels] = useState<Record<string, LateEntryStageOption[]>>({});
+  const linked = events.find(e => e.id === draft?.id)?.gameTemplateId;
+  const game = !linked ? gameTemplates.find(t => t.id === draft?.gameTemplate)?.config : undefined;
   const [templates, setTemplates] = useState<EventTemplate[]>([]);
   // Tickets the club is holding for regulars who asked ahead, for the poster on screen.
   const [reservations, setReservations] = useState<Reservation[]>([]);
@@ -138,6 +146,8 @@ export default function TMAEventsPage() {
         const data = await eventsRes.json();
         setEvents(data.events ?? []);
         setLateEntryOptions(data.lateEntryOptions ?? []);
+        setGameTemplates(data.gameTemplates ?? []);
+        setSavedLevels(data.savedLevels ?? {});
       }
 
       if (templatesRes.ok) {
@@ -250,7 +260,7 @@ export default function TMAEventsPage() {
           duoBuyIn: draft.duoBuyIn ? Number(draft.duoBuyIn) : null,
           featuresText: draft.featuresText,
           lateEntryStage: draft.lateEntryStage,
-          lateEntryUntil: draft.lateEntryStage === "legacy" ? draft.lateEntryUntil : "",
+          lateEntryUntil: draft.lateEntryStage === "legacy" ? gameDeadline(game, draft.startsAt, draft.lateEntryUntil) : "",
           maxDuoTickets: draft.maxDuoTickets ? Number(draft.maxDuoTickets) : null,
           maxPlayers: draft.maxPlayers ? Number(draft.maxPlayers) : null,
           name: draft.title,
@@ -308,6 +318,7 @@ export default function TMAEventsPage() {
     setSaving(true);
     try {
       const payload = {
+        ...(game ? { gameTemplateId: draft.gameTemplate } : {}),
         badge: draft.badge,
         buyIn: draft.buyIn || 0,
         duoBuyIn: draft.duoBuyIn ? Number(draft.duoBuyIn) : null,
@@ -317,7 +328,7 @@ export default function TMAEventsPage() {
         inviteOnly: draft.inviteOnly,
         isPublished: draft.isPublished,
         lateEntryStage: draft.lateEntryStage,
-        lateEntryUntil: draft.lateEntryStage === "legacy" ? draft.lateEntryUntil : "",
+        lateEntryUntil: draft.lateEntryStage === "legacy" ? gameDeadline(game, draft.startsAt, draft.lateEntryUntil) : "",
         maxDuoTickets: draft.maxDuoTickets ? Number(draft.maxDuoTickets) : null,
         maxPlayers: draft.maxPlayers ? Number(draft.maxPlayers) : null,
         posterDataUrl: draft.posterDataUrl || undefined,
@@ -403,6 +414,16 @@ export default function TMAEventsPage() {
           title={draft.id ? "Правка афиши" : "Новая афиша"}
         />
 
+        {linked ? <p className="tma-hint">У афиши есть отдельная игра</p> :
+          gameTemplates.length > 0 && <Field title="Создать игру из шаблона">
+            <select value={draft.gameTemplate} onChange={event => {
+              const t = gameTemplates.find(t => t.id === event.target.value);
+              update(t ? { ...posterDefaults(t), posterDataUrl: "" } : { gameTemplate: "", lateEntryStage: "" });
+            }}>
+              <option value="">Только афиша</option>
+              {gameTemplates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </Field>}
         {templates.length > 0 ? (
           <Field hint="Подставит всё, кроме даты и времени." title="Шаблон">
             <select value="" onChange={(event) => applyTemplate(event.target.value)}>
@@ -443,9 +464,9 @@ export default function TMAEventsPage() {
             </Field>
             <Field title="Поздняя регистрация">
               <LateEntryField
-                legacyUntil={draft.lateEntryUntil}
+                legacyUntil={gameDeadline(game, draft.startsAt, draft.lateEntryUntil)}
                 onChange={(lateEntryStage) => update({ lateEntryStage })}
-                options={lateEntryOptions}
+                options={game ? levelChoices(game.levels) : savedLevels[draft.id] ?? lateEntryOptions}
                 stage={draft.lateEntryStage}
                 startsAt={draft.startsAt}
               />

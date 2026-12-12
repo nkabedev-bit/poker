@@ -70,7 +70,7 @@ function isPassHeld(error: unknown) {
 export async function claimEventSignup(
   supabase: SupabaseClient,
   claim: SignupClaim,
-): Promise<typeof SIGNUP_FULL | typeof SIGNUP_PASS_HELD | typeof SIGNUP_WITHOUT_PASS | typeof SIGNUP_CLOSED | null> {
+): Promise<"other_game" | typeof SIGNUP_FULL | typeof SIGNUP_PASS_HELD | typeof SIGNUP_WITHOUT_PASS | typeof SIGNUP_CLOSED | null> {
   const discount = claim.usePass === "discount";
   const { data, error } = await (discount
     ? supabase.rpc("claim_discounted_event_signup", {
@@ -95,6 +95,7 @@ export async function claimEventSignup(
   if (!error) {
     return claim.usePass !== "none" && data?.use_pass === "none" ? SIGNUP_WITHOUT_PASS : null;
   }
+  if (error?.message === "Other game booked") return "other_game";
   if (isEventRegistrationClosed(error)) return SIGNUP_CLOSED;
   if (isEventFull(error)) return SIGNUP_FULL;
   if (isPassHeld(error)) return SIGNUP_PASS_HELD;
@@ -123,6 +124,7 @@ async function writeWithoutCounting(supabase: SupabaseClient, claim: SignupClaim
     { onConflict: "event_id,user_id" },
   );
 
+  if (error?.message === "Other game booked") return "other_game";
   if (isEventRegistrationClosed(error)) return SIGNUP_CLOSED;
   if (error) throw error;
 
