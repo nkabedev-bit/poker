@@ -14,8 +14,10 @@ import {
 } from "@/lib/events/types";
 import { readAllPages } from "@/lib/supabase/read-all-pages";
 
-const EVENT_COLUMNS =
+const BASE_EVENT_COLUMNS =
   "id, title, badge, starts_at, late_entry_stage, late_entry_until, max_players, max_duo_tickets, buy_in, duo_buy_in, starting_stack, venue_address, rules_text, features_text, poster_url, is_published, invite_only, signup_opens_at, season_top_excluded, free_pass_excluded, free_entry_for_women";
+
+const EVENT_COLUMNS: string = process.env.TOURNAMENT_GAMES === "1" ? `game_template_id, ${BASE_EVENT_COLUMNS}` as const : BASE_EVENT_COLUMNS;
 
 const SIGNUP_COLUMNS =
   "id, event_id, user_id, telegram_id, status, ticket_type, use_pass, entry_price_override, created_at, duo_partner_user_id, duo_partner_name, duo_host_user_id, duo_confirmed_at, duo_invite_token, notified_at, waitlist_offer_expires_at, waitlist_offered_at";
@@ -94,7 +96,7 @@ export async function getEvent(
     .maybeSingle();
 
   if (error) throw error;
-  return data ? mapEventRow(data as Record<string, unknown>) : null;
+  return data ? mapEventRow(data as unknown as Record<string, unknown>) : null;
 }
 
 export async function saveEvent(
@@ -109,7 +111,7 @@ export async function saveEvent(
   const { data, error } = await query.select(EVENT_COLUMNS).single();
   if (error) throw error;
 
-  return mapEventRow(data as Record<string, unknown>);
+  return mapEventRow(data as unknown as Record<string, unknown>);
 }
 
 export async function deleteEvent(supabase: SupabaseClient, id: string) {
@@ -255,7 +257,7 @@ export async function getUserSignupsWithEvents(
   if (error) throw error;
 
   return (data ?? []).flatMap((row) => {
-    const record = row as Record<string, unknown>;
+    const record = row as unknown as Record<string, unknown>;
     const embedded = record.tournament_events;
     const eventRow = (Array.isArray(embedded) ? embedded[0] : embedded) as
       | Record<string, unknown>

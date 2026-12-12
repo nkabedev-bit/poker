@@ -3,6 +3,7 @@ import type { LateEntryWindow } from "@/lib/events/late-entry";
 const MOSCOW_TIME_ZONE = "Europe/Moscow";
 
 export type TournamentEvent = {
+  gameTemplateId?: string;
   badge: string | null;
   buyIn: number;
   /** What a "1+1" ticket costs for the two of them together. */
@@ -226,6 +227,7 @@ function optionalPositiveInt(value: unknown) {
 
 export function mapEventRow(row: Record<string, unknown>): TournamentEvent {
   return {
+    ...(row.game_template_id ? { gameTemplateId: String(row.game_template_id) } : {}),
     badge: optionalText(row.badge),
     buyIn: Math.max(0, Number(row.buy_in) || 0),
     duoBuyIn: optionalPrice(row.duo_buy_in),
@@ -275,6 +277,7 @@ export function mapSignupRow(row: Record<string, unknown>): EventSignup {
 
 export function toEventRow(event: Omit<TournamentEvent, "id">) {
   return {
+    ...(event.gameTemplateId ? { game_template_id: event.gameTemplateId } : {}),
     badge: event.badge,
     buy_in: event.buyIn,
     duo_buy_in: event.duoBuyIn,

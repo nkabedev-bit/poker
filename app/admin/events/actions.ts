@@ -111,6 +111,8 @@ export async function saveTournamentEvent(formData: FormData) {
 
     const saved = await saveEvent(supabase, {
       ...toEventDraft({ ...parsed.data, posterUrl }),
+      ...(process.env.TOURNAMENT_GAMES === "1" && formData.get("gameTemplate")
+        ? { gameTemplateId: z.string().uuid().parse(formData.get("gameTemplate")) } : {}),
       ...(id ? { id } : {}),
     });
 
@@ -125,7 +127,7 @@ export async function saveTournamentEvent(formData: FormData) {
     failure =
       error instanceof PosterUploadError || error instanceof EventInputError
         ? error.message
-        : "Не удалось сохранить афишу. Попробуйте ещё раз.";
+        : "Не удалось сохранить афишу. Проверьте этап регистрации и убедитесь, что посадка ещё не началась.";
   }
 
   if (failure) backWithError(failure);
