@@ -95,8 +95,19 @@ export async function runEvening({ context,base,admin,password,sql,session,broad
   await call("players",b,{ name:"Guest",table:1,seat:2,sourcePlayer:guest.id,sourceGame:a });
   assert.equal((await roster(b)).length,2);
   assert.equal((await roster()).length,0);
+  await call("eliminations/"+knockout.elimination.id+"/cancel",b,{},404);
   await call("eliminations/"+knockout.elimination.id+"/cancel",a,{},409);
+  assert.equal(sql("select count(*) from bounty_log where not cancelled"),"1");
   await call("players/"+guest.id,a,{action:"restore_player",reentry:"none"},409,"PATCH");
+  const anna = (await roster(a)).find(p=>p.name==="Anna");
+  const extra = await call("eliminations",a,{eliminated_id:anna.id,killers:[],uses_reentry:false});
+  const undo = () => context.request.post(base+"/api/tma/eliminations/"+extra.elimination.id+"/cancel",{
+    headers:{cookie:deskCookie,"x-poker-game":a},data:{},
+  });
+  const undos = (await Promise.all([undo(),undo()])).map(r=>r.status()).sort();
+  assert.equal(undos[0],200);
+  assert.ok([404,409].includes(undos[1]));
+  assert.equal((await roster(a)).find(p=>p.id===anna.id).status,"active");
   await call("eliminations",a,{eliminated_id:resident.id,killers:[],uses_reentry:false});
   await book(b);
   const ticketB = (await tickets(b))[0];
@@ -107,7 +118,7 @@ export async function runEvening({ context,base,admin,password,sql,session,broad
   assert.equal(moved.statusGames,1);
   assert.ok(!moved.paid);
   assert.equal((await roster(a)).find(p=>p.id===resident.id).paid,true);
-  console.log("Seats, pause, elimination and transfer OK");
+  console.log("Seats, pause, elimination, single undo and transfer OK");
   await call("timer/start",b,{},409);
   faults.add("GET timer_state:eq."+a);
   await call("timer?scope=control",a,undefined,503);

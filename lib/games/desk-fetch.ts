@@ -1,16 +1,20 @@
 // A full navigation swaps the desk, so pending requests keep their original game.
+let tabGame: string | null = null;
 export function deskGame() {
   if (typeof window === "undefined") return null;
+  const game = new URLSearchParams(window.location.search).get("game");
+  if (game !== null) tabGame = game || null;
   try {
-    const game = new URLSearchParams(window.location.search).get("game");
     if (game !== null) {
       if (game) sessionStorage.setItem("poker.desk.game", game);
       else sessionStorage.removeItem("poker.desk.game");
       return game || null;
     }
-    return sessionStorage.getItem("poker.desk.game");
+    tabGame = sessionStorage.getItem("poker.desk.game");
+    return tabGame;
   } catch {
-    return null;
+    // Embedded browsers can disable storage. Keep the explicit selection in this tab.
+    return tabGame;
   }
 }
 

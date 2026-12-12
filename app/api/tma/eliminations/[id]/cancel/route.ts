@@ -1,4 +1,4 @@
-import { gameQuery } from "@/lib/games/scope";
+import { gameQuery, selectedGame } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { adjustFreeEntries } from "@/lib/free-entries/adjust";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -95,10 +95,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .eq("tournament_id", t.id)
       .single();
 
+    if (error?.code === "PGRST116" || (!error && !log)) {
+      return NextResponse.json({ error: "В этом турнире вылет не найден или уже отменён" }, { status: 404 });
+    }
     if (error) throw error;
 
     const typedLog = log as BountyLog;
     const extras = await loadTournamentExtras(t.id, auth.supabase);
+    if (selectedGame(auth.supabase) && !extras.players.some(p => p.id === typedLog.eliminated_id)) {
+      return NextResponse.json({ error: "Игрока уже нет в составе этого турнира" }, { status: 409 });
+    }
     const shotout = extras.settings.tournamentFormat === "shotout";
     if (extras.shotoutFinalStartedAt && extras.players.find((player) => player.id === typedLog.eliminated_id)?.shotoutTablePlace !== 1) {
       return NextResponse.json({ error: "Первый этап Shotout уже завершён" }, { status: 409 });
@@ -106,18 +112,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const isProgressiveBounty = extras.settings.bountyType === "progressive";
     const body = await request.json().catch(() => ({}));
 
-    const { error: rpcError } = await auth.supabase.rpc(shotout ? "cancel_shotout_elimination" : "cancel_player_elimination", {
-      p_tournament_id: t.id,
-      p_eliminated_id: typedLog.eliminated_id,
-      p_finish_place: typedLog.finish_place,
-      p_killers: typedLog.killers,
-      p_mystery_points: typedLog.mystery_bounty_points ?? 0,
-      p_uses_reentry: typedLog.uses_reentry ?? false,
-      p_players_before: null,
-      p_reentry_double: typedLog.reentry_double ?? false,
-      p_progressive: isProgressiveBounty,
-      p_victim_progressive: getProgressiveKnockoutsBefore(typedLog),
-    });
+    const linked = selectedGame(auth.supabase);
+    const { error: rpcError } = linked
+      ? await auth.supabase.rpc("undo_game_elimination", {
+          p_game: t.id, p_log: id, p_victim_progressive: getProgressiveKnockoutsBefore(typedLog),
+        })
+      : await auth.supabase.rpc(shotout ? "cancel_shotout_elimination" : "cancel_player_elimination", {
+          p_tournament_id: t.id,
+          p_eliminated_id: typedLog.eliminated_id,
+          p_finish_place: typedLog.finish_place,
+          p_killers: typedLog.killers,
+          p_mystery_points: typedLog.mystery_bounty_points ?? 0,
+          p_uses_reentry: typedLog.uses_reentry ?? false,
+          p_players_before: null,
+          p_reentry_double: typedLog.reentry_double ?? false,
+          p_progressive: isProgressiveBounty,
+          p_victim_progressive: getProgressiveKnockoutsBefore(typedLog),
+        });
 
     if (rpcError?.code === "PT409") return NextResponse.json({ error: rpcError.message }, { status: 409 });
     if (rpcError) throw rpcError;
@@ -128,13 +139,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await revokeMysteryPasses(auth.supabase, typedLog, extras.players);
     }
 
-    const { error: deleteError } = await auth.supabase
-      .from("bounty_log")
-      .delete()
-      .eq("id", id)
-      .eq("tournament_id", t.id);
+    if (!linked) {
+      const { error: deleteError } = await auth.supabase
+        .from("bounty_log")
+        .delete()
+        .eq("id", id)
+        .eq("tournament_id", t.id);
 
-    if (deleteError) throw deleteError;
+      if (deleteError) throw deleteError;
+    }
 
     // A knockout that did not happen comes off the club's channel too.
     after(() => withdrawFinalTablePosts(typedLog.channel_message_ids));
