@@ -4,6 +4,7 @@ import { cache } from "react";
 import { mapAdminStateRpc, type AdminStateRpc } from "@/lib/admin/admin-state-mapper";
 import { loadDemoPublicState } from "@/lib/demo-overrides";
 import { hasPublicEnv } from "@/lib/env";
+import { adminGameState } from "@/lib/games/scope";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { defaultTournamentExtras } from "@/lib/tournament-extras";
 
@@ -13,7 +14,7 @@ export const loadAdminState = cache(async () => {
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.rpc("get_admin_state");
+  const { data, error } = await adminGameState(supabase);
 
   if (error) {
     throw new Error(error.message);

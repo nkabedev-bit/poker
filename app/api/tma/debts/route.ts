@@ -52,13 +52,14 @@ async function readAdminNames(supabase: SupabaseClient) {
 }
 
 /** The late payment is written into the evening's money tab after the answer. */
-function markFinanceSheet(change: DebtChange) {
+function markFinanceSheet(change: DebtChange, db: SupabaseClient) {
   const marks = changedFinanceMarks(change);
   if (marks.length === 0) return;
 
   after(async () => {
     try {
-      await markFinancePayments(marks);
+      if (process.env.TOURNAMENT_GAMES === "1") await markFinancePayments(marks, db);
+      else await markFinancePayments(marks);
     } catch (sheetError) {
       console.error("Non-critical finance sheet mark error:", sheetError);
     }
@@ -151,7 +152,7 @@ export async function POST(request: Request) {
 
   if (!outcome.change) return NextResponse.json({ error: outcome.error }, { status: 409 });
 
-  markFinanceSheet(outcome.change);
+  markFinanceSheet(outcome.change, auth.supabase);
   return NextResponse.json({ owed: sumLeft(outcome.change.after) });
 }
 
@@ -170,6 +171,6 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "Оплата не найдена или уже отменена" }, { status: 404 });
   }
 
-  markFinanceSheet(change);
+  markFinanceSheet(change, auth.supabase);
   return NextResponse.json({ owed: sumLeft(change.after) });
 }

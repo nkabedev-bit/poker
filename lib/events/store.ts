@@ -1,4 +1,5 @@
 import "server-only";
+import { selectedGame } from "@/lib/games/scope";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -59,7 +60,9 @@ export async function markTonightSignupSeated(
   now: Date = new Date(),
 ): Promise<boolean> {
   const published = await listEvents(supabase, { publishedOnly: true });
-  const tonight = published.find((event) => isEventPlayingToday(event, now));
+  const game = selectedGame(supabase);
+  const tonight = published.find(event => game ? event.id === game :
+    !event.gameTemplateId && isEventPlayingToday(event, now));
   if (!tonight) return false;
 
   const { data, error } = await supabase

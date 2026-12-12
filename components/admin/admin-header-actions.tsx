@@ -13,12 +13,13 @@ export function AdminHeaderActions({
   resetAction,
   stateUrl,
 }: AdminHeaderActionsProps) {
+  const linked = stateUrl.includes("?game=");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function exportTournament() {
     setMessage(null);
-    const response = await fetch("/api/admin/export", { cache: "no-store" });
+    const response = await fetch("/api/admin/export" + window.location.search, { cache: "no-store" });
 
     if (!response.ok) {
       setMessage("Экспорт не удался");
@@ -41,7 +42,7 @@ export function AdminHeaderActions({
 
     try {
       const payload = JSON.parse(await file.text()) as unknown;
-      const response = await fetch("/api/admin/import", {
+      const response = await fetch("/api/admin/import" + window.location.search, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -67,6 +68,7 @@ export function AdminHeaderActions({
       <button
         className="gold-button"
         type="button"
+        disabled={linked}
         onClick={() => fileInputRef.current?.click()}
       >
         📤 Импорт
@@ -88,7 +90,7 @@ export function AdminHeaderActions({
       <a className="gold-outline-button" href={stateUrl} target="_blank">
         🏆 Состояние турнира
       </a>
-      <form
+      {!linked && <form
         action={resetAction}
         onSubmit={(event) => {
           if (!window.confirm("Сбросить турнир к начальному состоянию?")) {
@@ -99,7 +101,7 @@ export function AdminHeaderActions({
         <button className="red-button" type="submit">
           🔄 Сбросить
         </button>
-      </form>
+      </form>}
       {message ? <span className="admin-action-message">{message}</span> : null}
     </div>
   );

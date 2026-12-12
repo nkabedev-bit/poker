@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch } from "@/lib/games/desk-fetch";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -128,8 +130,8 @@ export default function TMAEventsPage() {
   const load = useCallback(async () => {
     try {
       const [eventsRes, templatesRes] = await Promise.all([
-        fetch("/api/tma/events", { headers: { "X-Telegram-Init-Data": initData } }),
-        fetch("/api/tma/event-templates", { headers: { "X-Telegram-Init-Data": initData } }),
+        deskFetch("/api/tma/events", { headers: { "X-Telegram-Init-Data": initData } }),
+        deskFetch("/api/tma/event-templates", { headers: { "X-Telegram-Init-Data": initData } }),
       ]);
 
       if (eventsRes.ok) {
@@ -154,7 +156,7 @@ export default function TMAEventsPage() {
 
   const loadReservations = useCallback(
     async (eventId: string) => {
-      const res = await fetch(`/api/tma/event-reservations?eventId=${eventId}`, {
+      const res = await deskFetch(`/api/tma/event-reservations?eventId=${eventId}`, {
         headers: { "X-Telegram-Init-Data": initData },
       });
 
@@ -167,7 +169,7 @@ export default function TMAEventsPage() {
   const changeReservations = async (request: RequestInit & { url: string }) => {
     const tg = getTelegramWebApp();
     const { url, ...init } = request;
-    const res = await fetch(url, {
+    const res = await deskFetch(url, {
       ...init,
       headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
     });
@@ -239,7 +241,7 @@ export default function TMAEventsPage() {
 
     setSaving(true);
     try {
-      const res = await fetch("/api/tma/event-templates", {
+      const res = await deskFetch("/api/tma/event-templates", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify({
@@ -331,7 +333,7 @@ export default function TMAEventsPage() {
         venueAddress: draft.venueAddress,
       };
 
-      const res = await fetch(draft.id ? `/api/tma/events/${draft.id}` : "/api/tma/events", {
+      const res = await deskFetch(draft.id ? `/api/tma/events/${draft.id}` : "/api/tma/events", {
         method: draft.id ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify(payload),
@@ -356,7 +358,7 @@ export default function TMAEventsPage() {
 
   const togglePublished = async (event: EventRow) => {
     const tg = getTelegramWebApp();
-    const res = await fetch(`/api/tma/events/${event.id}`, {
+    const res = await deskFetch(`/api/tma/events/${event.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
       body: JSON.stringify({ isPublished: !event.isPublished }),
@@ -376,7 +378,7 @@ export default function TMAEventsPage() {
     tg?.showConfirm(`Удалить афишу «${event.title}»?`, async (confirmed: boolean) => {
       if (!confirmed) return;
 
-      const res = await fetch(`/api/tma/events/${event.id}`, {
+      const res = await deskFetch(`/api/tma/events/${event.id}`, {
         method: "DELETE",
         headers: { "X-Telegram-Init-Data": initData },
       });

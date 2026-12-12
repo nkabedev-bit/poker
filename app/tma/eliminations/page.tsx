@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch } from "@/lib/games/desk-fetch";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getTelegramWebApp, useTMA } from "../layout";
 import { isDealerLabel } from "@/lib/player-labels";
@@ -109,7 +111,7 @@ export default function TMAEliminationsPage() {
   }, []);
 
   const fetchPlayers = useCallback(async () => {
-    const res = await fetch("/api/tma/players", { headers: { "X-Telegram-Init-Data": initData } });
+    const res = await deskFetch("/api/tma/players", { headers: { "X-Telegram-Init-Data": initData } });
     if (res.ok) {
       const data = (await res.json()) as PlayersResponse;
       applyPlayersResponse(data);
@@ -271,7 +273,7 @@ export default function TMAEliminationsPage() {
         reentry_double: usesReentry && reentryDouble,
       };
 
-      const res = await fetch("/api/tma/eliminations", {
+      const res = await deskFetch("/api/tma/eliminations", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify(payload)
@@ -391,7 +393,7 @@ export default function TMAEliminationsPage() {
     if (!lastElimId) return;
 
     const tg = getTelegramWebApp();
-    await fetch(`/api/tma/eliminations/${lastElimId}/cancel`, {
+    await deskFetch(`/api/tma/eliminations/${lastElimId}/cancel`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
       body: JSON.stringify({ ...(lastSheetInfo || {}), revoke_passes: revokePasses }),

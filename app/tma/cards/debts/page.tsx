@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch } from "@/lib/games/desk-fetch";
+
 import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, Wallet } from "lucide-react";
 import { ScreenHeader, SectionLabel } from "../../ui";
@@ -68,7 +70,7 @@ export default function TMADebtsPage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/tma/debts", { headers: { "X-Telegram-Init-Data": initData } });
+      const res = await deskFetch("/api/tma/debts", { headers: { "X-Telegram-Init-Data": initData } });
       if (!res.ok) throw new Error(String(res.status));
 
       const data = await res.json();
@@ -96,7 +98,7 @@ export default function TMADebtsPage() {
   const send = async (method: "DELETE" | "POST", url: string, body?: unknown) => {
     setBusy(true);
     try {
-      const res = await fetch(url, {
+      const res = await deskFetch(url, {
         body: body ? JSON.stringify(body) : undefined,
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         method,

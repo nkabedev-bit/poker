@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { syncTournamentToSheets } from "@/lib/google-sheets";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
   const auth = await requireTmaAuth(request);
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase.from("tournaments").select("id, public_token").limit(1).single();
+  const { data: t } = await gameQuery(auth.supabase, "id, public_token").single();
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
   const body: { expectedAddonChips?: unknown; playerIds?: unknown } | null = await request.json().catch(() => null);

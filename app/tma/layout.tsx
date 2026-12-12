@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch } from "@/lib/games/desk-fetch";
+
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import Script from "next/script";
 import Link from "next/link";
@@ -153,7 +155,7 @@ export function confirmSeated(
  */
 async function readDeskRole(initData: string): Promise<TmaRole | "signed-out" | null> {
   try {
-    const res = await fetch("/api/tma/me", { headers: { "X-Telegram-Init-Data": initData } });
+    const res = await deskFetch("/api/tma/me", { headers: { "X-Telegram-Init-Data": initData } });
     if (res.status === 401 && !initData) return "signed-out";
     if (!res.ok) return null;
     const data = (await res.json()) as { role?: unknown };
@@ -217,7 +219,7 @@ export default function TMALayout({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (!window.confirm("Выйти из админки на этом телефоне?")) return;
-    await fetch("/api/tma/session", { method: "DELETE" }).catch(() => null);
+    await deskFetch("/api/tma/session", { method: "DELETE" }).catch(() => null);
     setRole(null);
     setSignedOut(true);
   }, []);
@@ -309,7 +311,7 @@ async function toggleClock(initData: string, action: "pause" | "start") {
   const tg = getTelegramWebApp();
   tg?.HapticFeedback.impactOccurred("medium");
 
-  const res = await fetch(`/api/tma/timer/${action}`, {
+  const res = await deskFetch(`/api/tma/timer/${action}`, {
     method: "POST",
     headers: { "X-Telegram-Init-Data": initData },
   }).catch(() => null);

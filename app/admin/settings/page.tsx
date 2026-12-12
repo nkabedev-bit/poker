@@ -8,6 +8,7 @@ import { BlindsEditor } from "@/components/admin/blinds-editor";
 import { PrizesEditor } from "@/components/admin/prizes-editor";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { GameTemplates } from "@/components/admin/game-templates";
+import { adminGameId } from "@/lib/games/admin";
 import { gamesEnabled } from "@/lib/games/store";
 import { loadAdminState } from "@/lib/admin-state";
 
@@ -35,7 +36,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {gamesEnabled() && <>
         {error === "game_template" && <p role="alert">Не удалось применить шаблон. Проверьте, что игра ещё не идёт и список игроков пуст.</p>}
         {template && <p role="status">Изменения сохранены</p>}
-        <GameTemplates game={state.tournament.id} canApply={["finished", "not_started"].includes(state.timerState.status) && !state.extras.players.length} />
+        <GameTemplates game={state.tournament.id} canApply={!(await adminGameId()) && ["finished", "not_started"].includes(state.timerState.status) && !state.extras.players.length} />
       </>}
       <SettingsForm
         action={updateTournamentSettings}

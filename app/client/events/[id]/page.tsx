@@ -368,7 +368,8 @@ export default function ClientEventPage() {
   const playingToday = event ? isEventEveningOpen(event, new Date()) : false;
   // Whether this evening is still ahead of the club: a poster whose game has been
   // played is history, and "кто идёт" reads as a lie under it.
-  const { live: currentGame } = useLiveTournament({ enabled: playingToday, initData, initial: servedLive });
+  const game = event?.gameTemplateId ? event.id : undefined;
+  const { live: currentGame } = useLiveTournament({ game, enabled: playingToday, initData, initial: servedLive });
   const live = event && (currentGame?.eventId ? currentGame.eventId === event.id : !event.lateEntryStage)
     ? currentGame
     : null;
@@ -387,7 +388,7 @@ export default function ClientEventPage() {
 
   const loadTables = useCallback(async () => {
     try {
-      const res = await fetch("/api/client-tma/live/tables", {
+      const res = await fetch("/api/client-tma/live/tables" + (game ? "?game=" + game : ""), {
         headers: { "X-Telegram-Init-Data": initData },
       });
       if (!res.ok) return;
@@ -411,7 +412,7 @@ export default function ClientEventPage() {
     } catch {
       // The seating is a bonus on this screen; the ticket is what it is for.
     }
-  }, [initData]);
+  }, [game, initData]);
 
   // Stable, so the page re-drawing its clock every second does not restart the toast.
   const nextKnockout = useCallback(() => setKnockouts((queue) => queue.slice(1)), []);

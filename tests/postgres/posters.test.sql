@@ -24,6 +24,15 @@ begin
   assert (select event_id=b from timer_state where tournament_id=b);
   update timer_state set status='running',level_started_at=now(),registration_closes_at=null where tournament_id=b;
   assert (select event_id=b from timer_state where tournament_id=b);
+  assert get_game_live_state(b,true)->>'tournamentName'='B';
+  assert get_game_state(a)#>>'{tournament,name}'='A';
+  assert (get_game_state(a)#>>'{timerState,status}')='not_started';
+  begin
+    update timer_state set status='running',level_started_at=now(),registration_closes_at=null where tournament_id=a;
+    raise exception 'unprotected' using errcode='23514';
+  exception when raise_exception then
+    assert sqlerrm like 'Нельзя запустить%';
+  end;
   update timer_state set status='finished' where tournament_id=b;
   assert (select late_entry_finished_at is null from tournament_events where id=a);
   assert (select status='not_started' from timer_state where tournament_id=main);

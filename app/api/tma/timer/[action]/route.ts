@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { finalizeTournamentPasses } from "@/lib/free-entries/winner-pass";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
@@ -111,14 +112,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   const action = (await params).action;
 
   try {
-    const { data: t } = await auth.supabase
-      .from("tournaments")
-      .select("id, public_token, registration_minutes")
-      .limit(1)
+    const { data: t } = await gameQuery(auth.supabase, "id, public_token, registration_minutes")
       .single();
 
     if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
+    const updateClock = async (values: Record<string, unknown>) => {
+      const result = await auth.supabase.from("timer_state").update(values).eq("tournament_id", t.id);
+      if (result?.error) throw result.error;
+    };
     const { data: stateData } = await auth.supabase
       .from("timer_state")
       .select("*")
@@ -163,11 +165,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       const remaining = timerState.pausedRemainingSeconds ?? duration;
       const startedAt = new Date(now.getTime() - (duration - remaining) * 1000);
 
-      await auth.supabase.from("timer_state").update({
+      await updateClock({
         status: "running",
         level_started_at: startedAt.toISOString(),
         paused_remaining_seconds: null,
-      }).eq("tournament_id", t.id);
+      });
     };
 
     /**
@@ -191,14 +193,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
           ? new Date(now.getTime() + t.registration_minutes * 60_000)
           : null;
 
-        await auth.supabase.from("timer_state").update({
+        await updateClock({
           status: "running",
           current_level_index: 0,
           level_started_at: now.toISOString(),
           paused_remaining_seconds: null,
           registration_closes_at: registrationClosesAt?.toISOString() ?? null,
           finished_at: null,
-        }).eq("tournament_id", t.id);
+        });
 
         const context = await loadCurrentTournamentContext(auth.supabase);
         if (context) {
@@ -226,11 +228,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       }
 
       const { remainingSeconds, currentLevelIndex } = getEffectiveTimerState(timerState, blindLevels, now);
-      await auth.supabase.from("timer_state").update({
+      await updateClock({
         status: "paused",
         current_level_index: currentLevelIndex,
         paused_remaining_seconds: remainingSeconds,
-      }).eq("tournament_id", t.id);
+      });
 
       // Breaking a table up takes as long as it takes: the clock waits for the room. A
       // broken table already put its announcement up, list and all.
@@ -253,22 +255,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     } else if (action === "next") {
       const { currentLevelIndex } = getEffectiveTimerState(timerState, blindLevels, now);
       const nextIndex = Math.min(currentLevelIndex + 1, Math.max(0, blindLevels.length - 1));
-      await auth.supabase.from("timer_state").update({
+      await updateClock({
         status: "running",
         current_level_index: nextIndex,
         level_started_at: now.toISOString(),
         paused_remaining_seconds: null,
-      }).eq("tournament_id", t.id);
+      });
       await clearTableMergeIfSet();
     } else if (action === "previous") {
       const { currentLevelIndex } = getEffectiveTimerState(timerState, blindLevels, now);
       const previousIndex = Math.max(0, currentLevelIndex - 1);
-      await auth.supabase.from("timer_state").update({
+      await updateClock({
         status: "running",
         current_level_index: previousIndex,
         level_started_at: now.toISOString(),
         paused_remaining_seconds: null,
-      }).eq("tournament_id", t.id);
+      });
       await clearTableMergeIfSet();
     } else if (action === "finish") {
       const resultContext = await loadCurrentTournamentContext(auth.supabase);
@@ -282,12 +284,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
         });
       }
 
-      await auth.supabase.from("timer_state").update({
+      await updateClock({
         status: "finished",
         current_level_index: 0,
         finished_at: now.toISOString(),
         paused_remaining_seconds: null,
-      }).eq("tournament_id", t.id);
+      });
 
       // Count achievement stats from the final standings BEFORE the finish patch
       // wipes the roster (getFinishTournamentExtrasPatch resets players to []).

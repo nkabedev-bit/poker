@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { NextResponse } from "next/server";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { loadTournamentExtras } from "@/lib/tournament-extras";
@@ -46,7 +47,7 @@ export async function GET(request: Request) {
   const auth = await requireTmaAuth(request, { floorOnly: true });
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase.from("tournaments").select("id").limit(1).single();
+  const { data: t } = await gameQuery(auth.supabase, "id").single();
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
   const extras = await loadTournamentExtras(t.id, auth.supabase);
@@ -89,7 +90,7 @@ export async function POST(request: Request) {
   const auth = await requireTmaAuth(request, { floorOnly: true });
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase.from("tournaments").select("id").limit(1).single();
+  const { data: t } = await gameQuery(auth.supabase, "id").single();
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
   const extras = await loadTournamentExtras(t.id, auth.supabase);
@@ -206,7 +207,7 @@ export async function DELETE(request: Request) {
   const auth = await requireTmaAuth(request, { floorOnly: true });
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase.from("tournaments").select("id").limit(1).single();
+  const { data: t } = await gameQuery(auth.supabase, "id").single();
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
   const cardCode = normalizeCardCode(new URL(request.url).searchParams.get("code"));

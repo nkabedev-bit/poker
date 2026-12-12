@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 // Persistent per-guest display labels (e.g. "дилер") keyed by nickname so a regular
 // guest keeps their marker across games, even though the player roster is wiped when a
 // tournament finishes. The store lives on TournamentExtras.playerLabels.
@@ -8,10 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export async function readStoredPlayerLabels(
   supabase: SupabaseClient,
 ): Promise<Record<string, string>> {
-  const { data: tournament, error } = await supabase
-    .from("tournaments")
-    .select("id")
-    .limit(1)
+  const { data: tournament, error } = await gameQuery(supabase, "id")
     .maybeSingle();
   if (error) throw error;
   if (!tournament) return {};

@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { listGameTemplates } from "@/lib/games/store";
 import { listLateEntryStageOptions } from "@/lib/events/late-entry-store";
 import { EventsManager } from "@/components/admin/events-manager";
@@ -43,7 +44,7 @@ export default async function EventsPage({
     listLateEntryStageOptions(supabase),
     listGameTemplates(supabase),
   ]);
-  const { data: tournament } = await supabase.from("tournaments").select("id").limit(1).single();
+  const { data: tournament } = await gameQuery(supabase, "id").single();
   const extras = await loadTournamentExtras(tournament?.id as string | undefined, supabase);
   const signupCounts = await countActiveSignups(
     supabase,

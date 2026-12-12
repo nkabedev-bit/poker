@@ -1,6 +1,9 @@
 "use server";
 
+import { gameQuery } from "@/lib/games/scope";
+
 import { revalidatePath } from "next/cache";
+import { gamePath } from "@/lib/games/admin";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { hasPublicEnv } from "@/lib/env";
@@ -40,13 +43,10 @@ async function loadTimerContext(): Promise<TimerContext> {
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, public_token, registration_minutes")
-    .limit(1)
+  const { data: tournament } = await gameQuery(supabase, "id, public_token, registration_minutes")
     .single();
 
-  if (!tournament) redirect("/admin/timer?error=no_tournament");
+  if (!tournament) redirect(await gamePath("/admin/timer?error=no_tournament"));
 
   const { data: state } = await supabase
     .from("timer_state")
@@ -103,11 +103,12 @@ async function updateTimerState(values: Record<string, unknown>) {
 
     const supabase = await createSupabaseServerClient();
 
-    await supabase
+    const { error } = await supabase
       .from("timer_state")
       .update(values)
       .eq("tournament_id", context.tournament.id);
 
+    if (error) throw error;
     await broadcastPublicState(context.tournament.public_token);
     revalidatePath("/admin/timer");
   } catch (error) {

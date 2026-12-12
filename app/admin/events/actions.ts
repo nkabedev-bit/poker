@@ -1,5 +1,7 @@
 "use server";
 
+import { gameQuery } from "@/lib/games/scope";
+
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -261,7 +263,7 @@ export async function saveTournamentEventTemplate(formData: FormData) {
     // A picture picked in the form but not yet saved is uploaded here, so the template
     // keeps the artwork every poster of the club shares.
     const posterUrl = (await uploadPosterFile(supabase, formData)) ?? parsed.data.posterUrl;
-    const { data: tournament } = await supabase.from("tournaments").select("id").limit(1).single();
+    const { data: tournament } = await gameQuery(supabase, "id").single();
     const extras = await loadTournamentExtras(tournament?.id as string | undefined, supabase);
 
     await saveTournamentExtras(
@@ -292,7 +294,7 @@ export async function deleteTournamentEventTemplate(formData: FormData) {
   const id = String(formData.get("templateId") ?? "").trim();
 
   const supabase = await createSupabaseServerClient();
-  const { data: tournament } = await supabase.from("tournaments").select("id").limit(1).single();
+  const { data: tournament } = await gameQuery(supabase, "id").single();
   const extras = await loadTournamentExtras(tournament?.id as string | undefined, supabase);
 
   await saveTournamentExtras(

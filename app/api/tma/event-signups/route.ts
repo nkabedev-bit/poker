@@ -1,3 +1,4 @@
+import { selectedGame, gameQuery } from "@/lib/games/scope";
 import { NextResponse } from "next/server";
 import {
   countActiveSignups,
@@ -30,13 +31,15 @@ export async function GET(request: Request) {
   const auth = await requireTmaAuth(request);
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase.from("tournaments").select("id").limit(1).single();
+  const { data: t } = await gameQuery(auth.supabase, "id").single();
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
   const now = new Date();
   const published = await listEvents(auth.supabase, { publishedOnly: true });
   // Keep the evening on the desk's list after registration closes.
-  const open = published.filter((item) => isEventOpenForSeating(item, now));
+  const game = selectedGame(auth.supabase);
+  const open = published.filter(item => (game ? item.id === game : !item.gameTemplateId)
+    && isEventOpenForSeating(item, now));
   const asked = new URL(request.url).searchParams.get("eventId");
   const event = open.find((item) => item.id === asked) ?? open[0] ?? null;
   const isToday = event ? isEventPlayingToday(event, now) : false;
@@ -52,7 +55,7 @@ export async function GET(request: Request) {
       auth.supabase,
       open.map((item) => item.id),
     ),
-    isToday && event?.lateEntryStage ? canRegisterForEvent(auth.supabase, event, now).then((open) => !open) : false,
+    isToday && event && (event.lateEntryStage || game) ? canRegisterForEvent(auth.supabase, event, now).then((open) => !open) : false,
   ]);
   const seatingOpen = isToday && !registrationClosed;
 

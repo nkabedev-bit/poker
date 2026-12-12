@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch } from "@/lib/games/desk-fetch";
+
 import { useEffect, useRef } from "react";
 import { timeoutSignal } from "@/lib/timeout-signal";
 import { useTMA } from "./layout";
@@ -26,7 +28,7 @@ export const TMA_UNREADABLE_RELOAD_MS = 30_000;
 
 async function readVersion(initData: string) {
   try {
-    const response = await fetch("/api/tma/pulse", {
+    const response = await deskFetch("/api/tma/pulse", {
       cache: "no-store",
       headers: { "X-Telegram-Init-Data": initData },
       signal: timeoutSignal(TMA_PULSE_TIMEOUT_MS),

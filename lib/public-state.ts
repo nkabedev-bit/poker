@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import "server-only";
 
 import QRCode from "qrcode";
@@ -154,10 +155,7 @@ export async function loadPublicStateVersion(
 
 /** The same fingerprint for the club's one tournament, as the desk's screens see it. */
 export async function loadTournamentVersion(supabase: SupabaseClient): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("tournaments")
-    .select(VERSION_COLUMNS)
-    .limit(1)
+  const { data, error } = await gameQuery(supabase, VERSION_COLUMNS)
     .maybeSingle();
 
   if (error) throw new Error(error.message);

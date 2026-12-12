@@ -1,3 +1,4 @@
+import { deskFetch } from "@/lib/games/desk-fetch";
 import { getTelegramWebApp } from "./layout";
 import {
   buildSeatingTables,
@@ -31,7 +32,7 @@ export async function changeTableFormat(
   direction: TableFormatChange,
 ): Promise<number[] | null> {
   const tg = getTelegramWebApp();
-  const res = await fetch("/api/tma/tables", {
+  const res = await deskFetch("/api/tma/tables", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
     body: JSON.stringify({ direction, table }),

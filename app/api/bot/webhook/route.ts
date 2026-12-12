@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { webhookCallback, type Context } from "grammy";
 import { createBot } from "@/lib/telegram/bot-client";
 import { adjustFreeEntries } from "@/lib/free-entries/adjust";
@@ -476,10 +477,7 @@ bot.command("clearsheet", async (ctx) => {
   if (!(await allowFloorCommand(ctx, supabase))) return;
 
   try {
-    const { data: tournament } = await supabase
-      .from("tournaments")
-      .select("id, public_token")
-      .limit(1)
+    const { data: tournament } = await gameQuery(supabase, "id, public_token")
       .single();
 
     if (!tournament) {
@@ -626,10 +624,7 @@ bot.command("resync", async (ctx) => {
   if (!(await allowFloorCommand(ctx, supabase))) return;
 
   try {
-    const { data: tournament } = await supabase
-      .from("tournaments")
-      .select("id")
-      .limit(1)
+    const { data: tournament } = await gameQuery(supabase, "id")
       .single();
 
     if (!tournament) {
@@ -677,10 +672,7 @@ bot.command("resync", async (ctx) => {
 type ExtrasPlayer = Record<string, unknown> & { name?: unknown; label?: unknown };
 
 async function loadTournamentAndPlayers(supabase: ReturnType<typeof getAdminSupabase>) {
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, public_token")
-    .limit(1)
+  const { data: tournament } = await gameQuery(supabase, "id, public_token")
     .single();
 
   if (!tournament) return null;
@@ -724,10 +716,7 @@ async function applyPlayerLabelChange(
   nickname: string,
   label: string | null,
 ): Promise<number | null> {
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, public_token")
-    .limit(1)
+  const { data: tournament } = await gameQuery(supabase, "id, public_token")
     .single();
 
   if (!tournament) return null;

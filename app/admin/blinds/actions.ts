@@ -1,7 +1,10 @@
 "use server";
 
+import { gameQuery } from "@/lib/games/scope";
+
 import { writeFile } from "fs/promises";
 import { revalidatePath } from "next/cache";
+import { gamePath } from "@/lib/games/admin";
 import { redirect } from "next/navigation";
 import { extname, join } from "path";
 import { z } from "zod";
@@ -207,7 +210,7 @@ export async function applyBlindPreset(formData: FormData) {
   const levels = blindPresets[preset];
   const returnPath = getReturnPath(formData);
 
-  if (!levels) redirect(`${returnPath}?error=invalid_preset`);
+  if (!levels) redirect(await gamePath(`${returnPath}?error=invalid_preset`));
 
   if (!hasPublicEnv()) {
     await saveDemoBlindLevels(
@@ -219,17 +222,14 @@ export async function applyBlindPreset(formData: FormData) {
     revalidatePath("/admin/settings");
     revalidatePath("/admin/blinds");
     revalidatePath("/screen/demo");
-    redirect(withStatus(returnPath, "preset"));
+    redirect(await gamePath(withStatus(returnPath, "preset")));
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, public_token")
-    .limit(1)
+  const { data: tournament } = await gameQuery(supabase, "id, public_token")
     .single();
 
-  if (!tournament) redirect(`${returnPath}?error=no_tournament`);
+  if (!tournament) redirect(await gamePath(`${returnPath}?error=no_tournament`));
 
   await supabase.from("blind_levels").delete().eq("tournament_id", tournament.id);
   await supabase.from("blind_levels").insert(
@@ -250,7 +250,7 @@ export async function applyBlindPreset(formData: FormData) {
   await broadcastPublicState(tournament.public_token as string);
   revalidatePath("/admin/settings");
   revalidatePath("/admin/blinds");
-  redirect(withStatus(returnPath, "preset"));
+  redirect(await gamePath(withStatus(returnPath, "preset")));
 }
 
 export async function saveBlindLevels(formData: FormData) {
@@ -261,12 +261,12 @@ export async function saveBlindLevels(formData: FormData) {
   try {
     levels = JSON.parse(raw);
   } catch {
-    redirect(`${returnPath}?error=invalid_levels`);
+    redirect(await gamePath(`${returnPath}?error=invalid_levels`));
   }
 
   const parsed = z.array(levelSchema).safeParse(levels);
 
-  if (!parsed.success) redirect(`${returnPath}?error=invalid_levels`);
+  if (!parsed.success) redirect(await gamePath(`${returnPath}?error=invalid_levels`));
 
   const normalizedLevels = normalizeBlindLevels(parsed.data);
 
@@ -280,17 +280,14 @@ export async function saveBlindLevels(formData: FormData) {
     revalidatePath("/admin/settings");
     revalidatePath("/admin/blinds");
     revalidatePath("/screen/demo");
-    redirect(withStatus(returnPath, "levels"));
+    redirect(await gamePath(withStatus(returnPath, "levels")));
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, public_token")
-    .limit(1)
+  const { data: tournament } = await gameQuery(supabase, "id, public_token")
     .single();
 
-  if (!tournament) redirect(`${returnPath}?error=no_tournament`);
+  if (!tournament) redirect(await gamePath(`${returnPath}?error=no_tournament`));
 
   await supabase.from("blind_levels").delete().eq("tournament_id", tournament.id);
   await supabase.from("blind_levels").insert(
@@ -311,7 +308,7 @@ export async function saveBlindLevels(formData: FormData) {
   await broadcastPublicState(tournament.public_token as string);
   revalidatePath("/admin/settings");
   revalidatePath("/admin/blinds");
-  redirect(withStatus(returnPath, "levels"));
+  redirect(await gamePath(withStatus(returnPath, "levels")));
 }
 
 export async function saveBlindAlertSettings(formData: FormData) {
@@ -322,10 +319,10 @@ export async function saveBlindAlertSettings(formData: FormData) {
     blindAlertSound: formData.get("blindAlertSound"),
   });
 
-  if (!parsed.success) redirect(`${returnPath}?error=invalid_sound`);
+  if (!parsed.success) redirect(await gamePath(`${returnPath}?error=invalid_sound`));
   if (soundUpload) {
     const fileError = validateSoundUpload(soundUpload);
-    if (fileError) redirect(`${returnPath}?error=${fileError}`);
+    if (fileError) redirect(await gamePath(`${returnPath}?error=${fileError}`));
   }
 
   if (!hasPublicEnv()) {
@@ -346,23 +343,20 @@ export async function saveBlindAlertSettings(formData: FormData) {
     revalidatePath("/admin/settings");
     revalidatePath("/admin/blinds");
     revalidatePath("/screen/demo");
-    redirect(withStatus(returnPath, "sound"));
+    redirect(await gamePath(withStatus(returnPath, "sound")));
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id")
-    .limit(1)
+  const { data: tournament } = await gameQuery(supabase, "id")
     .single();
 
-  if (!tournament) redirect(`${returnPath}?error=no_tournament`);
+  if (!tournament) redirect(await gamePath(`${returnPath}?error=no_tournament`));
 
   const uploaded = soundUpload
     ? await uploadSoundFile(soundUpload, tournament.id as string)
     : null;
 
-  if (soundUpload && !uploaded) redirect(`${returnPath}?error=sound_upload`);
+  if (soundUpload && !uploaded) redirect(await gamePath(`${returnPath}?error=sound_upload`));
 
   const settings: Partial<TournamentExtras["settings"]> = {
     blindAlertSeconds: parsed.data.blindAlertSeconds,
@@ -382,7 +376,7 @@ export async function saveBlindAlertSettings(formData: FormData) {
   );
   revalidatePath("/admin/settings");
   revalidatePath("/admin/blinds");
-  redirect(withStatus(returnPath, "sound"));
+  redirect(await gamePath(withStatus(returnPath, "sound")));
 }
 
 export async function saveBlindTemplate(formData: FormData) {
@@ -393,7 +387,7 @@ export async function saveBlindTemplate(formData: FormData) {
   try {
     levels = JSON.parse(rawLevels);
   } catch {
-    redirect(`${returnPath}?error=invalid_template`);
+    redirect(await gamePath(`${returnPath}?error=invalid_template`));
   }
 
   const parsed = blindTemplateSchema.safeParse({
@@ -401,7 +395,7 @@ export async function saveBlindTemplate(formData: FormData) {
     name: formData.get("templateName"),
   });
 
-  if (!parsed.success) redirect(`${returnPath}?error=invalid_template`);
+  if (!parsed.success) redirect(await gamePath(`${returnPath}?error=invalid_template`));
 
   const template = makeBlindTemplate(
     parsed.data.name,
@@ -418,17 +412,14 @@ export async function saveBlindTemplate(formData: FormData) {
     });
     revalidatePath("/admin/settings");
     revalidatePath("/admin/blinds");
-    redirect(withStatus(returnPath, "template"));
+    redirect(await gamePath(withStatus(returnPath, "template")));
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id")
-    .limit(1)
+  const { data: tournament } = await gameQuery(supabase, "id")
     .single();
 
-  if (!tournament) redirect(`${returnPath}?error=no_tournament`);
+  if (!tournament) redirect(await gamePath(`${returnPath}?error=no_tournament`));
 
   const extras = await loadTournamentExtras(tournament.id as string);
   await saveTournamentExtras(
@@ -439,5 +430,5 @@ export async function saveBlindTemplate(formData: FormData) {
   );
   revalidatePath("/admin/settings");
   revalidatePath("/admin/blinds");
-  redirect(withStatus(returnPath, "template"));
+  redirect(await gamePath(withStatus(returnPath, "template")));
 }

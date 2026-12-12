@@ -1,7 +1,10 @@
 "use server";
 
+import { gameQuery } from "@/lib/games/scope";
+
 import { writeFile } from "fs/promises";
 import { revalidatePath } from "next/cache";
+import { gamePath } from "@/lib/games/admin";
 import { redirect } from "next/navigation";
 import { join } from "path";
 import { z } from "zod";
@@ -198,7 +201,7 @@ export async function updateTournamentSettings(formData: FormData) {
   });
 
   if (!parsed.success) {
-    redirect("/admin/settings?error=invalid_settings");
+    redirect(await gamePath("/admin/settings?error=invalid_settings"));
   }
   const addonSettings = {
     addonEnabled,
@@ -209,7 +212,7 @@ export async function updateTournamentSettings(formData: FormData) {
     const { extras: existingExtras, timerState } = await loadDemoPublicState();
     if (isTournamentUnderway(timerState.status)) {
       const shotoutError = validateUnderwayShotoutChange(parsed.data, existingExtras);
-      if (shotoutError) redirect(`/admin/settings?error=${shotoutError}`);
+      if (shotoutError) redirect(await gamePath(`/admin/settings?error=${shotoutError}`));
     }
     const shotoutSettings = readShotoutSettings(parsed.data, existingExtras);
     let logoUrl = parsed.data.logoUrl || null;
@@ -227,7 +230,7 @@ export async function updateTournamentSettings(formData: FormData) {
     const sound = await getSoundUpload(formData);
     if (sound) {
       if (sound.size > MAX_SOUND_FILE_SIZE) {
-        redirect("/admin/settings?error=sound_too_large");
+        redirect(await gamePath("/admin/settings?error=sound_too_large"));
       }
       const extension = getSoundExtension(sound);
       const destPath = join(process.cwd(), "public", `demo-alert-sound${extension}`);
@@ -279,18 +282,15 @@ export async function updateTournamentSettings(formData: FormData) {
     });
     revalidatePath("/admin/settings");
     revalidatePath("/screen/demo");
-    redirect("/admin/settings?saved=1");
+    redirect(await gamePath("/admin/settings?saved=1"));
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, public_token, logo_url")
-    .limit(1)
+  const { data: tournament } = await gameQuery(supabase, "id, public_token, logo_url")
     .single();
 
   if (!tournament) {
-    redirect("/admin/settings?error=no_tournament");
+    redirect(await gamePath("/admin/settings?error=no_tournament"));
   }
 
   const existingExtras = await loadTournamentExtras(tournament.id, supabase);
@@ -298,7 +298,7 @@ export async function updateTournamentSettings(formData: FormData) {
   if (shotoutError) {
     const { data: timer, error } = await supabase.from("timer_state").select("status").eq("tournament_id", tournament.id).single();
     if (error) throw error;
-    if (isTournamentUnderway(timer.status as TimerStatus)) redirect(`/admin/settings?error=${shotoutError}`);
+    if (isTournamentUnderway(timer.status as TimerStatus)) redirect(await gamePath(`/admin/settings?error=${shotoutError}`));
   }
   const shotoutSettings = readShotoutSettings(parsed.data, existingExtras);
 
@@ -313,7 +313,7 @@ export async function updateTournamentSettings(formData: FormData) {
       .upload(path, resized, { upsert: true, contentType: "image/png" });
 
     if (uploadError) {
-      redirect("/admin/settings?error=logo_upload");
+      redirect(await gamePath("/admin/settings?error=logo_upload"));
     }
 
     const { data } = supabase.storage.from("tournament-logos").getPublicUrl(path);
@@ -326,7 +326,7 @@ export async function updateTournamentSettings(formData: FormData) {
 
   if (sound) {
     if (sound.size > MAX_SOUND_FILE_SIZE) {
-      redirect("/admin/settings?error=sound_too_large");
+      redirect(await gamePath("/admin/settings?error=sound_too_large"));
     }
     const extension = getSoundExtension(sound);
     const path = `${tournament.id}/${Date.now()}-${crypto.randomUUID()}${extension}`;
@@ -338,7 +338,7 @@ export async function updateTournamentSettings(formData: FormData) {
       });
 
     if (uploadError) {
-      redirect("/admin/settings?error=sound_upload");
+      redirect(await gamePath("/admin/settings?error=sound_upload"));
     }
 
     const { data } = supabase.storage.from(SOUND_STORAGE_BUCKET).getPublicUrl(path);
@@ -405,5 +405,5 @@ export async function updateTournamentSettings(formData: FormData) {
   revalidatePath("/admin/settings");
   revalidatePath("/screen/[token]", "page");
   revalidatePath(`/screen/${tournament.public_token}`);
-  redirect("/admin/settings");
+  redirect(await gamePath("/admin/settings"));
 }

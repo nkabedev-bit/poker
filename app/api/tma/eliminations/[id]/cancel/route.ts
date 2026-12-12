@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { adjustFreeEntries } from "@/lib/free-entries/adjust";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -96,7 +97,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const id = (await params).id;
 
   try {
-    const { data: t } = await auth.supabase.from("tournaments").select("id").limit(1).single();
+    const { data: t } = await gameQuery(auth.supabase, "id").single();
     if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
     const { data: log, error } = await auth.supabase

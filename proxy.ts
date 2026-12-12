@@ -3,6 +3,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnv, hasPublicEnv } from "@/lib/env";
 
 export async function proxy(request: NextRequest) {
+  // Strip any supplied header. Only this request's address selects an admin game.
+  request.headers.delete("x-poker-game");
+  const requestedGame = request.nextUrl.searchParams.get("game");
+  if (requestedGame) request.headers.set("x-poker-game", requestedGame);
   const analytics = request.nextUrl.pathname === "/analytics";
   if (!analytics && !request.nextUrl.pathname.startsWith("/admin")) {
     return NextResponse.next({ request });
@@ -48,5 +52,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/analytics"],
+  matcher: ["/admin/:path*", "/api/admin/:path*", "/analytics", "/tournament-state"],
 };

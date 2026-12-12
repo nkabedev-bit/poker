@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch } from "@/lib/games/desk-fetch";
+
 import { useCallback, useEffect, useState } from "react";
 import {
   Check,
@@ -114,9 +116,9 @@ export default function TMACardsPage() {
   const loadPlayers = useCallback(async () => {
     try {
       const [playersRes, signupsRes, issuedRes] = await Promise.all([
-        fetch("/api/tma/players", { headers: { "X-Telegram-Init-Data": initData } }),
-        fetch("/api/tma/event-signups", { headers: { "X-Telegram-Init-Data": initData } }),
-        fetch("/api/tma/cards", { headers: { "X-Telegram-Init-Data": initData } }),
+        deskFetch("/api/tma/players", { headers: { "X-Telegram-Init-Data": initData } }),
+        deskFetch("/api/tma/event-signups", { headers: { "X-Telegram-Init-Data": initData } }),
+        deskFetch("/api/tma/cards", { headers: { "X-Telegram-Init-Data": initData } }),
       ]);
 
       if (issuedRes.ok) {
@@ -148,7 +150,7 @@ export default function TMACardsPage() {
 
     void (async () => {
       try {
-        const res = await fetch("/api/tma/debts", { headers: { "X-Telegram-Init-Data": initData } });
+        const res = await deskFetch("/api/tma/debts", { headers: { "X-Telegram-Init-Data": initData } });
         if (!res.ok || cancelled) return;
 
         const data = await res.json();
@@ -190,7 +192,7 @@ export default function TMACardsPage() {
       const tg = getTelegramWebApp();
       setBusy(true);
       try {
-        const res = await fetch(`/api/tma/cards?code=${encodeURIComponent(code)}`, {
+        const res = await deskFetch(`/api/tma/cards?code=${encodeURIComponent(code)}`, {
           headers: { "X-Telegram-Init-Data": initData },
         });
         const data = await res.json().catch(() => null);
@@ -236,7 +238,7 @@ export default function TMACardsPage() {
 
     setBusy(true);
     try {
-      const res = await fetch("/api/tma/cards", {
+      const res = await deskFetch("/api/tma/cards", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify({
@@ -352,7 +354,7 @@ export default function TMACardsPage() {
 
     setBusy(true);
     try {
-      const res = await fetch(`/api/tma/event-signups/${signup.id}/seat`, {
+      const res = await deskFetch(`/api/tma/event-signups/${signup.id}/seat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify({
@@ -411,7 +413,7 @@ export default function TMACardsPage() {
     setPaymentError("");
     setBusy(true);
     try {
-      const res = await fetch("/api/tma/cards/paid", {
+      const res = await deskFetch("/api/tma/cards/paid", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify({
@@ -462,7 +464,7 @@ export default function TMACardsPage() {
 
       setBusy(true);
       try {
-        const res = await fetch(`/api/tma/cards?code=${encodeURIComponent(scannedCode)}`, {
+        const res = await deskFetch(`/api/tma/cards?code=${encodeURIComponent(scannedCode)}`, {
           method: "DELETE",
           headers: { "X-Telegram-Init-Data": initData },
         });

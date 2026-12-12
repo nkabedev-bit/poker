@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { syncTournamentToSheets } from "@/lib/google-sheets";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
@@ -65,10 +66,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   const auth = await requireTmaAuth(request);
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase
-    .from("tournaments")
-    .select("id")
-    .limit(1)
+  const { data: t } = await gameQuery(auth.supabase, "id")
     .single();
 
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
@@ -89,10 +87,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const auth = await requireTmaAuth(request);
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase
-    .from("tournaments")
-    .select("id, public_token")
-    .limit(1)
+  const { data: t } = await gameQuery(auth.supabase, "id, public_token")
     .single();
 
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });

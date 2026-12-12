@@ -51,7 +51,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     // page would otherwise draw the evening as a quiet one until the phone's next beat, a
     // minute after it opened. Only tonight's poster asks — no other has a game to follow.
     isEventEveningOpen(event, now)
-      ? readClientLiveState(auth.supabase, { includeLevels: true }).catch((error) => {
+      ? readClientLiveState(auth.supabase, { includeLevels: true, ...(event.gameTemplateId ? { game: event.id } : {}) }).catch((error) => {
           // The poster is the point of this screen; a missing card is not worth losing it.
           console.error("Failed to read the live tournament state", error);
           return null;

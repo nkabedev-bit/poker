@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch } from "@/lib/games/desk-fetch";
+
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { formatClock, getEffectiveTimerState, isTournamentUnderway } from "@/lib/timer/calculate";
@@ -88,7 +90,7 @@ export function TournamentClockProvider({
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch("/api/tma/timer", {
+      const res = await deskFetch("/api/tma/timer", {
         cache: "no-store",
         headers: { "X-Telegram-Init-Data": initData },
       });

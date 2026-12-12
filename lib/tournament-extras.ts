@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import "server-only";
 
 import { revalidatePath } from "next/cache";
@@ -48,14 +49,18 @@ export async function saveTournamentExtras(
   }
 
   const supabase = supabaseClient ?? (await createSupabaseServerClient());
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, public_token")
-    .limit(1)
+  const { data: tournament } = await gameQuery(supabase, "id, public_token")
     .single();
 
   if (!tournament) return;
 
+  if (process.env.TOURNAMENT_GAMES === "1") {
+    const { error } = await supabase.rpc("patch_game_data", { p_game: tournament.id, p_patch: patch });
+    if (error) throw error;
+    await broadcastPublicState(tournament.public_token);
+    revalidatePath(redirectTo);
+    return;
+  }
   const current = await loadTournamentExtras(tournament.id as string, supabase);
   const next = mergeTournamentExtras({
     ...current,

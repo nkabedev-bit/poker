@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -20,10 +21,7 @@ export type CurrentTournamentContext = {
 export async function loadCurrentTournamentContext(
   supabase: SupabaseClient,
 ): Promise<CurrentTournamentContext | null> {
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, public_token, starting_stack")
-    .limit(1)
+  const { data: tournament } = await gameQuery(supabase, "id, public_token, starting_stack")
     .single();
 
   if (!tournament) return null;
@@ -45,6 +43,12 @@ export async function saveTournamentExtrasFromContext(
   context: CurrentTournamentContext,
   patch: TournamentExtrasPatch,
 ) {
+  if (process.env.TOURNAMENT_GAMES === "1") {
+    const { data, error } = await supabase.rpc("patch_game_data", { p_game: context.tournament.id, p_patch: patch });
+    if (error) throw error;
+    await broadcastPublicState(context.tournament.public_token);
+    return mergeTournamentExtras(data);
+  }
   const next = mergeTournamentExtras({
     ...context.extras,
     ...patch,

@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { randomInt } from "crypto";
 import { adjustFreeEntries } from "@/lib/free-entries/adjust";
 import { offerPassForNextSignup } from "@/lib/free-entries/pass-offer";
@@ -130,10 +131,7 @@ export async function POST(request: Request) {
   const auth = await requireTmaAuth(request, { floorOnly: true });
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase
-    .from("tournaments")
-    .select("id, public_token")
-    .limit(1)
+  const { data: t } = await gameQuery(auth.supabase, "id, public_token")
     .single();
 
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
@@ -323,10 +321,7 @@ export async function DELETE(request: Request) {
   const auth = await requireTmaAuth(request, { floorOnly: true });
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase
-    .from("tournaments")
-    .select("id, public_token")
-    .limit(1)
+  const { data: t } = await gameQuery(auth.supabase, "id, public_token")
     .single();
 
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });

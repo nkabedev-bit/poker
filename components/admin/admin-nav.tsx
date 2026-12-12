@@ -20,7 +20,7 @@ const items = [
   { href: "/admin/leaderboard", label: "📊 Лидерборд" },
 ];
 
-export function AdminNav({ publicToken }: { publicToken: string }) {
+export function AdminNav({ publicToken, game }: { publicToken: string; game?: string | null }) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -45,7 +45,8 @@ export function AdminNav({ publicToken }: { publicToken: string }) {
     <nav className="admin-tabs">
       {items.map((item) => {
         const active = pathname === item.href;
-        const href = item.href;
+        const href = game ? item.href + "?game=" + game : item.href;
+        if (game) return <a key={href} href={href} className={clsx("admin-tab", active && "admin-tab-active")}>{item.label}</a>;
 
         return (
           <Link

@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -5,8 +6,7 @@ import { lateEntryStageOptions, type LateEntryWindow } from "@/lib/events/late-e
 import { isUpcomingEvent, type TournamentEvent } from "@/lib/events/types";
 
 export async function listLateEntryStageOptions(supabase: SupabaseClient) {
-  const { data: tournament, error: tournamentError } = await supabase.from("tournaments")
-    .select("id").limit(1).maybeSingle();
+  const { data: tournament, error: tournamentError } = await gameQuery(supabase, "id").maybeSingle();
   if (tournamentError) throw tournamentError;
   if (!tournament) return [];
 

@@ -1,3 +1,5 @@
+import { adminGameId } from "@/lib/games/admin";
+import { bindGame, gameQuery } from "@/lib/games/scope";
 import { demoBlindLevels, demoTimerState, demoTournament } from "@/lib/demo-state";
 import { hasPublicEnv } from "@/lib/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -68,11 +70,8 @@ async function loadTournamentState(): Promise<{
     };
   }
 
-  const supabase = createSupabaseAdminClient();
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, name, logo_url, starting_stack, registration_minutes, registration_status, public_token")
-    .limit(1)
+  const supabase = bindGame(createSupabaseAdminClient(), await adminGameId());
+  const { data: tournament } = await gameQuery(supabase, "id, name, logo_url, starting_stack, registration_minutes, registration_status, public_token")
     .single();
 
   if (!tournament) {

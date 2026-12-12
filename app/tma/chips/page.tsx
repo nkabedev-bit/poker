@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch } from "@/lib/games/desk-fetch";
+
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Check, ChevronRight } from "lucide-react";
 import { describeChipDifference, formatWallClock, isSuspiciousStack } from "@/lib/timer/chip-count";
@@ -113,7 +115,7 @@ function ChipCountEditor({ count, load }: { count: DeskChipCount; load: () => Pr
     );
 
     try {
-      const response = await fetch("/api/tma/chip-count", {
+      const response = await deskFetch("/api/tma/chip-count", {
         body: JSON.stringify({ levelIndex: count.levelIndex, stacks, table: table.number }),
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         method: "POST",
@@ -149,7 +151,7 @@ function ChipCountEditor({ count, load }: { count: DeskChipCount; load: () => Pr
     setTogglingHidden(true);
     setError(null);
     try {
-      const response = await fetch("/api/tma/chip-count", {
+      const response = await deskFetch("/api/tma/chip-count", {
         body: JSON.stringify({ hidden, levelIndex: count.levelIndex }),
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         method: "PATCH",

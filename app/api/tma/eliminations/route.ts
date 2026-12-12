@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
@@ -115,7 +116,7 @@ export async function POST(request: Request) {
   if (auth.error) return auth.error;
 
   try {
-    const { data: t } = await auth.supabase.from("tournaments").select("id, public_token, registration_status").limit(1).single();
+    const { data: t } = await gameQuery(auth.supabase, "id, public_token, registration_status").single();
     if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
     const body = await request.json();

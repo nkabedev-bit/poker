@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { getTournamentPtsSettings } from "@/lib/pts-rating";
 import { isDoubleReentryBannedByFormat } from "@/lib/tma/reentry-eligibility";
@@ -14,6 +15,7 @@ import {
 } from "@/lib/tournament-player-registration";
 import { findClientBotUserByNickname } from "@/lib/client-bot/nickname-match";
 import { listEvents, markTonightSignupSeated, readSignupFreeReentry } from "@/lib/events/store";
+import { selectedGame } from "@/lib/games/scope";
 import { findEventForWalkIn, isWomenEntryWaived } from "@/lib/events/types";
 import { readAddonChips } from "@/lib/timer/addons";
 import { getEffectiveTimerState, isReentryAvailable } from "@/lib/timer/calculate";
@@ -26,10 +28,7 @@ export async function GET(request: Request) {
   const auth = await requireTmaAuth(request);
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase
-    .from("tournaments")
-    .select("id")
-    .limit(1)
+  const { data: t } = await gameQuery(auth.supabase, "id")
     .single();
 
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
@@ -109,10 +108,7 @@ export async function POST(request: Request) {
   const auth = await requireTmaAuth(request);
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase
-    .from("tournaments")
-    .select("id, public_token, starting_stack")
-    .limit(1)
+  const { data: t } = await gameQuery(auth.supabase, "id, public_token, starting_stack")
     .single();
 
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
@@ -166,7 +162,8 @@ export async function POST(request: Request) {
   // nobody — and a player who signed in on the web has no Telegram id to fall back on.
   const match = await findClientBotUserByNickname(auth.supabase, String(name));
   const event = match.user
-    ? findEventForWalkIn(await listEvents(auth.supabase, { publishedOnly: true }), new Date())
+    ? findEventForWalkIn((await listEvents(auth.supabase, { publishedOnly: true })).filter(e =>
+          selectedGame(auth.supabase) ? e.id === selectedGame(auth.supabase) : !e.gameTemplateId), new Date())
     : undefined;
   const entryWaived = event ? isWomenEntryWaived(event, match.user?.gender) : false;
   const freeReentry = event && match.user?.id

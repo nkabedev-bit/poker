@@ -44,6 +44,7 @@ type EventsResponse = {
   events: EventCardData[];
   /** The game being played right now; null when the room is quiet. */
   live: ClientLiveState | null;
+  liveGames?: Record<string, ClientLiveState>;
   player: {
     avatarIsCustom?: boolean;
     avatarUrl?: string | null;
@@ -58,6 +59,18 @@ type EventsResponse = {
     username: string | null;
   };
 };
+
+function LinkedLiveCard({ id, initData, initial, reload }: {
+  id: string; initData: string; initial?: ClientLiveState; reload: () => void;
+}) {
+  const { live } = useLiveTournament({ game: id, enabled: true, initData, initial });
+  useEffect(() => {
+    if (!!live !== !!initial) reload();
+  }, [live, initial, reload]);
+  return live && live.eventId === id ? <div className="order-1">
+    <LiveTournamentCard live={live} href={`/client/events/${id}`} />
+  </div> : null;
+}
 
 type RatingResponse = { me: RatingPlayer; players: RatingPlayer[] };
 
@@ -234,6 +247,8 @@ export default function ClientHomePage() {
         </div>
 
         <div className="client-stagger contents desk:flex desk:flex-col desk:gap-7">
+          {events.filter(e => e.gameTemplateId && isEventEveningOpen(e, new Date())).map(e =>
+            <LinkedLiveCard key={e.id} id={e.id} initial={data?.liveGames?.[e.id]} initData={initData} reload={load} />)}
           {live ? (
             <div className="order-1">
               <LiveTournamentCard

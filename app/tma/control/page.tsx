@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch } from "@/lib/games/desk-fetch";
+
 import { useCallback, useEffect, useState } from "react";
 import { getTelegramWebApp, useTMA } from "../layout";
 import { useVisiblePolling } from "../use-visible-polling";
@@ -32,7 +34,7 @@ export default function TMAControlPage() {
   const [breakBusy, setBreakBusy] = useState(false);
 
   const fetchState = useCallback(async () => {
-    const res = await fetch("/api/tma/timer?scope=control", { headers: { "X-Telegram-Init-Data": initData } });
+    const res = await deskFetch("/api/tma/timer?scope=control", { headers: { "X-Telegram-Init-Data": initData } });
     if (res.ok) {
       const data = await res.json();
       setState(data);
@@ -67,7 +69,7 @@ export default function TMAControlPage() {
 
     setBreakBusy(true);
     try {
-      const res = await fetch("/api/tma/timer/table-merge", {
+      const res = await deskFetch("/api/tma/timer/table-merge", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify({ table: table.number }),
@@ -106,7 +108,7 @@ export default function TMAControlPage() {
 
     setRaffleBusy(true);
     try {
-      const res = await fetch("/api/tma/raffle", {
+      const res = await deskFetch("/api/tma/raffle", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
       });
@@ -140,7 +142,7 @@ export default function TMAControlPage() {
     const tg = getTelegramWebApp();
     setRaffleBusy(true);
     try {
-      await fetch("/api/tma/raffle", {
+      await deskFetch("/api/tma/raffle", {
         method: "DELETE",
         headers: { "X-Telegram-Init-Data": initData },
       });
@@ -156,7 +158,7 @@ export default function TMAControlPage() {
 
     const tg = getTelegramWebApp();
     tg?.HapticFeedback.impactOccurred("medium");
-    await fetch(`/api/tma/timer/${action}`, {
+    await deskFetch(`/api/tma/timer/${action}`, {
       method: "POST",
       headers: { "X-Telegram-Init-Data": initData },
     });
