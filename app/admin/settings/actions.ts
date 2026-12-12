@@ -1,6 +1,6 @@
 "use server";
 
-import { gameQuery } from "@/lib/games/scope";
+import { gameQuery, selectedGame } from "@/lib/games/scope";
 
 import { writeFile } from "fs/promises";
 import { revalidatePath } from "next/cache";
@@ -286,7 +286,7 @@ export async function updateTournamentSettings(formData: FormData) {
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: tournament } = await gameQuery(supabase, "id, public_token, logo_url")
+  const { data: tournament } = await gameQuery(supabase, "id, public_token, logo_url, name, starting_stack")
     .single();
 
   if (!tournament) {
@@ -294,6 +294,10 @@ export async function updateTournamentSettings(formData: FormData) {
   }
 
   const existingExtras = await loadTournamentExtras(tournament.id, supabase);
+  if (selectedGame(supabase) && (
+    parsed.data.name !== tournament.name || parsed.data.startingStack !== tournament.starting_stack ||
+    parsed.data.buyIn !== existingExtras.settings.buyIn || parsed.data.duoBuyIn !== existingExtras.settings.duoBuyIn
+  )) redirect(await gamePath("/admin/settings?error=poster_settings"));
   const shotoutError = validateUnderwayShotoutChange(parsed.data, existingExtras);
   if (shotoutError) {
     const { data: timer, error } = await supabase.from("timer_state").select("status").eq("tournament_id", tournament.id).single();
@@ -349,8 +353,7 @@ export async function updateTournamentSettings(formData: FormData) {
   await supabase
     .from("tournaments")
     .update({
-      name: parsed.data.name,
-      starting_stack: parsed.data.startingStack,
+      ...(!selectedGame(supabase) ? { name: parsed.data.name, starting_stack: parsed.data.startingStack } : {}),
       registration_minutes: parsed.data.registrationMinutes,
       logo_url: logoUrl,
     })
@@ -366,8 +369,7 @@ export async function updateTournamentSettings(formData: FormData) {
       ...shotoutSettings,
       addonMinutes: parsed.data.addonMinutes,
       addonPrice: parsed.data.addonPrice,
-      buyIn: parsed.data.buyIn,
-      duoBuyIn: parsed.data.duoBuyIn,
+      ...(!selectedGame(supabase) ? { buyIn: parsed.data.buyIn, duoBuyIn: parsed.data.duoBuyIn } : {}),
       doubleRebuyPrice: parsed.data.doubleRebuyPrice,
       bountyType: parsed.data.bountyMode === "off" ? "standard" : parsed.data.bountyMode,
       funGame: parsed.data.funGame,

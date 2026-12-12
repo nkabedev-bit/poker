@@ -99,10 +99,11 @@ export function getEliminationSheetName(sessionStartedAt?: string | null, gameId
 
 async function gameSheet(db: SupabaseClient, tournamentId: string, start: string | null) {
   if (process.env.TOURNAMENT_GAMES !== "1") return getEliminationSheetName(start);
-  const { data, error } = await db.from("tournaments").select("poster_id").eq("id", tournamentId).single();
+  // Use the poster date even before the first level, after midnight and on debt repayment.
+  const { data, error } = await db.from("tournament_events").select("starts_at")
+    .eq("id", tournamentId).not("game_template_id", "is", null).maybeSingle();
   if (error) throw error;
-  return getEliminationSheetName(start, data.poster_id);
-
+  return data ? getEliminationSheetName(data.starts_at, tournamentId) : getEliminationSheetName(start);
 }
 
 // A single game (registration + play) fits comfortably in this window, while the gap to
@@ -1262,7 +1263,7 @@ export async function markFinancePayments(marks: FinancePaymentMark[], db?: Supa
       if (error) throw error;
       id = data?.game_id;
     }
-    const tab = getEliminationSheetName(mark.gameStartedAt, id);
+    const tab = id && db ? await gameSheet(db, id, mark.gameStartedAt) : getEliminationSheetName(mark.gameStartedAt);
     if (!tabs.has(tab)) continue;
     byTab.set(tab, [...(byTab.get(tab) ?? []), mark]);
   }

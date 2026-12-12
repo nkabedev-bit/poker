@@ -108,6 +108,7 @@ async function updateTimerState(values: Record<string, unknown>) {
       .update(values)
       .eq("tournament_id", context.tournament.id);
 
+    if (error?.code === "P0001" || error?.code === "PT409") redirect(await gamePath("/admin/timer?error=game_start"));
     if (error) throw error;
     await broadcastPublicState(context.tournament.public_token);
     revalidatePath("/admin/timer");
@@ -258,10 +259,12 @@ export async function closeRegistration() {
 
   const supabase = await createSupabaseServerClient();
 
-  await supabase
+  const { error } = await supabase
     .from("tournaments")
     .update({ registration_status: "closed" })
     .eq("id", context.tournament.id);
+  if (error?.code === "PT409") redirect(await gamePath("/admin/timer?error=game_start"));
+  if (error) throw error;
 
   const extras = await loadTournamentExtras(context.tournament.id, supabase);
   if (extras.settings.tournamentFormat === "shotout") {

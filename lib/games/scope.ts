@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { gamesEnabled } from "@/lib/games/store";
+export const gamesEnabled = () => process.env.TOURNAMENT_GAMES === "1";
 
 // Every server request constructs its own Supabase client. Never put a selection
 // on a user, a shared cookie or a global "current tournament" record.

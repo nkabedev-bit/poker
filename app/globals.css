@@ -6021,3 +6021,6 @@ p {
   color: #ffda8c;
   border-radius: 10px;
 }
+
+.game-option { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.game-option input[type="checkbox"] { width: 20px; height: 20px; flex: none; accent-color: #bf922f; }

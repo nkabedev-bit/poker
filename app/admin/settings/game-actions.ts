@@ -35,3 +35,15 @@ export async function manageGameTemplate(form: FormData) {
   revalidatePath("/admin", "layout");
   redirect(await gamePath("/admin/settings?template=saved"));
 }
+
+export async function saveGameControl(form: FormData) {
+  if (!gamesEnabled()) throw Error("Игры из афиши выключены");
+  const db = await createSupabaseServerClient();
+  const { error } = await db.from("game_control").update({
+    parallel_enabled: form.has("parallel"),
+    allow_double_booking: form.has("bookings"),
+  }).eq("singleton", true).select("singleton").single();
+  if (error) throw error;
+  revalidatePath("/admin", "layout");
+  redirect(await gamePath("/admin/settings?template=saved"));
+}

@@ -6,7 +6,7 @@ import { lateEntryStageOptions, type LateEntryWindow } from "@/lib/events/late-e
 import { isUpcomingEvent, type TournamentEvent } from "@/lib/events/types";
 
 export async function listLateEntryStageOptions(supabase: SupabaseClient) {
-  const { data: tournament, error: tournamentError } = await gameQuery(supabase, "id").maybeSingle();
+  const { data: tournament, error: tournamentError } = await gameQuery(supabase, "id", true).maybeSingle();
   if (tournamentError) throw tournamentError;
   if (!tournament) return [];
 

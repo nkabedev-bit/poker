@@ -44,7 +44,7 @@ export default async function EventsPage({
     listLateEntryStageOptions(supabase),
     listGameTemplates(supabase),
   ]);
-  const { data: tournament } = await gameQuery(supabase, "id").single();
+  const { data: tournament } = await gameQuery(supabase, "id", true).single();
   const extras = await loadTournamentExtras(tournament?.id as string | undefined, supabase);
   const signupCounts = await countActiveSignups(
     supabase,

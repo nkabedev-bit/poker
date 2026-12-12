@@ -9,7 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export async function readStoredPlayerLabels(
   supabase: SupabaseClient,
 ): Promise<Record<string, string>> {
-  const { data: tournament, error } = await gameQuery(supabase, "id")
+  const { data: tournament, error } = await gameQuery(supabase, "id", true)
     .maybeSingle();
   if (error) throw error;
   if (!tournament) return {};

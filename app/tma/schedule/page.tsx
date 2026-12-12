@@ -1,7 +1,5 @@
 "use client";
 
-import { deskFetch } from "@/lib/games/desk-fetch";
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { getTelegramWebApp, useTMA } from "../layout";
@@ -70,7 +68,7 @@ export default function TMASchedulePage() {
 
       try {
         const query = weekOf ? `?weekOf=${encodeURIComponent(weekOf)}` : "";
-        const res = await deskFetch(`/api/tma/schedule${query}`, {
+        const res = await fetch(`/api/tma/schedule${query}`, {
           headers: { "X-Telegram-Init-Data": initData },
           cache: "no-store",
         });
@@ -144,7 +142,7 @@ export default function TMASchedulePage() {
     setError(null);
 
     try {
-      const res = await deskFetch("/api/tma/schedule", {
+      const res = await fetch("/api/tma/schedule", {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",

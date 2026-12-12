@@ -1,7 +1,5 @@
 "use client";
 
-import { deskFetch } from "@/lib/games/desk-fetch";
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -141,7 +139,7 @@ export default function TMABotPage() {
 
   const fetchSettings = useCallback(async () => {
     try {
-      const res = await deskFetch("/api/tma/client-bot/settings", {
+      const res = await fetch("/api/tma/client-bot/settings", {
         headers: { "X-Telegram-Init-Data": initData },
       });
       if (res.ok) {
@@ -154,7 +152,7 @@ export default function TMABotPage() {
   }, [initData]);
 
   const fetchScheduled = useCallback(async () => {
-    const res = await deskFetch("/api/tma/client-bot/scheduled", {
+    const res = await fetch("/api/tma/client-bot/scheduled", {
       headers: { "X-Telegram-Init-Data": initData },
     });
     if (res.ok) {
@@ -165,7 +163,7 @@ export default function TMABotPage() {
 
   const fetchAnnouncements = useCallback(async () => {
     try {
-      const res = await deskFetch("/api/tma/client-bot/home-announcements", {
+      const res = await fetch("/api/tma/client-bot/home-announcements", {
         headers: { "X-Telegram-Init-Data": initData },
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -209,7 +207,7 @@ export default function TMABotPage() {
       const seq = ++recipientSearchSeq.current;
       setSearchingRecipients(true);
       try {
-        const res = await deskFetch(`/api/tma/client-bot/recipients?q=${encodeURIComponent(trimmed)}`, {
+        const res = await fetch(`/api/tma/client-bot/recipients?q=${encodeURIComponent(trimmed)}`, {
           headers: { "X-Telegram-Init-Data": initData },
         });
         if (seq !== recipientSearchSeq.current) return;
@@ -287,7 +285,7 @@ export default function TMABotPage() {
     setSaving(true);
     setStatus("");
     try {
-      const res = await deskFetch("/api/tma/client-bot/settings", {
+      const res = await fetch("/api/tma/client-bot/settings", {
         body: JSON.stringify(settings),
         headers: {
           "Content-Type": "application/json",
@@ -344,7 +342,7 @@ export default function TMABotPage() {
         Array.from(files ?? []).forEach((file) => formData.append("attachments", file));
       }
 
-      const res = await deskFetch("/api/tma/client-bot/broadcast", {
+      const res = await fetch("/api/tma/client-bot/broadcast", {
         body: formData,
         headers: { "X-Telegram-Init-Data": initData },
         method: "POST",
@@ -383,7 +381,7 @@ export default function TMABotPage() {
   };
 
   const cancelScheduled = async (id: string) => {
-    const res = await deskFetch(`/api/tma/client-bot/scheduled/${id}`, {
+    const res = await fetch(`/api/tma/client-bot/scheduled/${id}`, {
       headers: { "X-Telegram-Init-Data": initData },
       method: "DELETE",
     });
@@ -455,7 +453,7 @@ export default function TMABotPage() {
     setSavingAnnouncements(true);
     setAnnouncementsStatus("");
     try {
-      const res = await deskFetch("/api/tma/client-bot/home-announcements", {
+      const res = await fetch("/api/tma/client-bot/home-announcements", {
         body: JSON.stringify({
           items: announcements.map((item) => ({
             id: item.id,

@@ -6,8 +6,8 @@ import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { appendFreeEntryGrant, syncTournamentToSheets } from "@/lib/google-sheets";
 import { withdrawFinalTablePosts } from "@/lib/knockouts/channel";
 import { countMysteryPrizePasses, parseMysteryPrize } from "@/lib/mystery/prizes";
-import { getProgressiveKnockoutsBefore, getTargetedEliminationRollbackPlayers } from "@/lib/tma/elimination-rollback";
-import { loadTournamentExtras, saveTournamentExtras } from "@/lib/tournament-extras";
+import { getProgressiveKnockoutsBefore } from "@/lib/tma/elimination-rollback";
+import { loadTournamentExtras } from "@/lib/tournament-extras";
 import type { TournamentPlayer } from "@/lib/timer/types";
 
 type BountyLog = {
@@ -27,18 +27,6 @@ type BountyLog = {
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unknown error";
-}
-
-function isTournamentPlayers(value: unknown): value is TournamentPlayer[] {
-  return Array.isArray(value) && value.every((item) => {
-    if (!item || typeof item !== "object") return false;
-    const player = item as Partial<TournamentPlayer>;
-    return typeof player.id === "string" && typeof player.name === "string";
-  });
-}
-
-function getFallbackRollbackPlayers(log: BountyLog, players: TournamentPlayer[]) {
-  return getTargetedEliminationRollbackPlayers(log, players);
 }
 
 /**
@@ -118,7 +106,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const isProgressiveBounty = extras.settings.bountyType === "progressive";
     const body = await request.json().catch(() => ({}));
 
-    const { data: updatedPlayersResult, error: rpcError } = await auth.supabase.rpc(shotout ? "cancel_shotout_elimination" : "cancel_player_elimination", {
+    const { error: rpcError } = await auth.supabase.rpc(shotout ? "cancel_shotout_elimination" : "cancel_player_elimination", {
       p_tournament_id: t.id,
       p_eliminated_id: typedLog.eliminated_id,
       p_finish_place: typedLog.finish_place,
@@ -139,8 +127,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (body?.revoke_passes === true) {
       await revokeMysteryPasses(auth.supabase, typedLog, extras.players);
     }
-
-    const updatedPlayers = updatedPlayersResult as TournamentPlayer[];
 
     const { error: deleteError } = await auth.supabase
       .from("bounty_log")

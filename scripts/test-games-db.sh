@@ -25,4 +25,5 @@ createdb replay
 pg_restore --exit-on-error -d replay "$work/snapshot"
 sql -d replay -f tests/postgres/legacy.test.sql
 test "$(sql -d replay -Atc "select count(*) from game_entries where account_id='resident' and active")" = 1
+source tests/postgres/start-race.sh
 echo 'PostgreSQL OK, restored local snapshot OK'

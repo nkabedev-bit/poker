@@ -185,11 +185,12 @@ export default function TMALayout({ children }: { children: React.ReactNode }) {
       const response = await deskFetch("/api/tma/games", { headers: { "X-Telegram-Init-Data": initData } });
       if (!response.ok) return;
       const payload = await response.json();
+      if (payload.enabled === false) window.clearInterval(timer);
       if (active && Array.isArray(payload.games)) setGames(payload.games);
     };
     const refresh = () => { void load().catch(() => undefined); };
-    refresh();
     const timer = window.setInterval(refresh, 30000);
+    refresh();
     return () => { active = false; window.clearInterval(timer); };
   }, [initData, role]);
 

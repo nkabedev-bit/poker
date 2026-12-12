@@ -55,6 +55,13 @@ begin
     perform patch_game_data(a,jsonb_build_object('players',jsonb_build_array(seat_a)));
     assert false,'undo should not reactivate in two games';
   exception when sqlstate 'PT409' then assert sqlerrm like 'Игрок уже участвует%'; end;
+  update tournaments set registration_status='closed' where id=a;
+  assert (select late_entry_finished_at is not null from tournament_events where id=a);
+  assert (select late_entry_finished_at is null from tournament_events where id=b);
+  begin
+    perform append_tournament_player(a,'{"name":"Late","id":"late","status":"active","seat":3}',1,1,9);
+    assert false,'late entry after manual closure';
+  exception when sqlstate 'PT409' then assert sqlerrm like 'Регистрация%'; end;
   update game_control set parallel_enabled=false;
   update timer_state set status='finished',finished_at=now() where tournament_id=a;
   perform patch_game_data(a,'{"players":[]}');
@@ -63,5 +70,11 @@ begin
   assert (select (data#>>'{settings,sheetsSessionStartedAt}')::timestamptz=original from tournament_extras where tournament_id=b);
   assert (select late_entry_finished_at is null from tournament_events where id=b);
   assert (select count(*)=3 from desk_games());
+  begin
+    update event_signups set status='signed_up' where event_id=a and user_id=u;
+    assert false,'finished games must reject new tickets';
+  exception when raise_exception then assert sqlerrm='Event registration is closed'; end;
+  update tournament_events set is_published=false where id=a;
+  assert (select count(*)=2 from desk_games());
 end $$;
 rollback;

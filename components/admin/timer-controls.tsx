@@ -15,6 +15,7 @@ import { ConfirmForm } from "@/components/admin/confirm-form";
 import { AdminTimerClock } from "@/components/admin/admin-timer-clock";
 
 type TimerControlsProps = {
+  linked?: boolean;
   blindLevels: BlindLevel[];
   extras: TournamentExtras;
   timerState: TimerState;
@@ -29,6 +30,7 @@ function formatBlinds(level: BlindLevel | null) {
 }
 
 export function TimerControls({
+  linked,
   blindLevels,
   extras,
   timerState,
@@ -39,6 +41,7 @@ export function TimerControls({
   const current = blindLevels[currentLevelIndex] ?? null;
   const next = blindLevels[currentLevelIndex + 1] ?? null;
   const isRunning = timerState.status === "running" || timerState.status === "break";
+  const locked = linked && !isRunning && timerState.status !== "paused";
   const activePlayers = extras.players.filter((player) => player.status === "active");
   const averageStack =
     activePlayers.length > 0
@@ -53,7 +56,7 @@ export function TimerControls({
         <AdminTimerClock timerState={timerState} blindLevels={blindLevels} serverNowIso={serverNowIso} />
         <div className="button-row centered">
           <form action={previousLevel}>
-            <SubmitButton className="ghost-button" pendingText="◀ ...">
+            <SubmitButton className="ghost-button" disabled={locked} pendingText="◀ ...">
               ◀ Пред. уровень
             </SubmitButton>
           </form>
@@ -69,7 +72,7 @@ export function TimerControls({
                 ▶️ Продолжить
               </SubmitButton>
             </form>
-          ) : timerState.status === "finished" ? (
+          ) : linked && timerState.status === "finished" ? <span>Игра завершена</span> : timerState.status === "finished" ? (
             <ConfirmForm action={restartTournament} confirmMessage="Вы уверены, что хотите начать новый турнир?">
               <SubmitButton className="gold-button" pendingText="▶️ Начинаем...">
                 ▶️ Начать турнир
@@ -83,12 +86,12 @@ export function TimerControls({
             </form>
           )}
           <form action={nextLevel}>
-            <SubmitButton className="ghost-button" pendingText="... ▶">
+            <SubmitButton className="ghost-button" disabled={locked} pendingText="... ▶">
               След. уровень ▶
             </SubmitButton>
           </form>
           <form action={closeRegistration}>
-            <SubmitButton className="green-button" disabled={registrationStatus === "closed"} pendingText="✅ Закрываем...">
+            <SubmitButton className="green-button" disabled={locked || registrationStatus === "closed"} pendingText="✅ Закрываем...">
               ✅ Закрыть регистрацию
             </SubmitButton>
           </form>

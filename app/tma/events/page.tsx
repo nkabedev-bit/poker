@@ -1,7 +1,5 @@
 "use client";
 
-import { deskFetch } from "@/lib/games/desk-fetch";
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -138,8 +136,8 @@ export default function TMAEventsPage() {
   const load = useCallback(async () => {
     try {
       const [eventsRes, templatesRes] = await Promise.all([
-        deskFetch("/api/tma/events", { headers: { "X-Telegram-Init-Data": initData } }),
-        deskFetch("/api/tma/event-templates", { headers: { "X-Telegram-Init-Data": initData } }),
+        fetch("/api/tma/events", { headers: { "X-Telegram-Init-Data": initData } }),
+        fetch("/api/tma/event-templates", { headers: { "X-Telegram-Init-Data": initData } }),
       ]);
 
       if (eventsRes.ok) {
@@ -164,22 +162,20 @@ export default function TMAEventsPage() {
     return () => window.clearTimeout(timeout);
   }, [load]);
 
-  const loadReservations = useCallback(
-    async (eventId: string) => {
-      const res = await deskFetch(`/api/tma/event-reservations?eventId=${eventId}`, {
+  const loadReservations = async (eventId: string) => {
+      const res = await fetch(`/api/tma/event-reservations?eventId=${eventId}`, {
         headers: { "X-Telegram-Init-Data": initData },
       });
 
-      setReservations(res.ok ? ((await res.json()).reservations ?? []) : []);
-    },
-    [initData],
-  );
+      const json = res.ok ? await res.json() : null;
+      setReservations(json?.reservations ?? []);
+  };
 
   /** Holds a ticket, or takes one back; either way the list is what comes back. */
   const changeReservations = async (request: RequestInit & { url: string }) => {
     const tg = getTelegramWebApp();
     const { url, ...init } = request;
-    const res = await deskFetch(url, {
+    const res = await fetch(url, {
       ...init,
       headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
     });
@@ -251,7 +247,7 @@ export default function TMAEventsPage() {
 
     setSaving(true);
     try {
-      const res = await deskFetch("/api/tma/event-templates", {
+      const res = await fetch("/api/tma/event-templates", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify({
@@ -344,7 +340,7 @@ export default function TMAEventsPage() {
         venueAddress: draft.venueAddress,
       };
 
-      const res = await deskFetch(draft.id ? `/api/tma/events/${draft.id}` : "/api/tma/events", {
+      const res = await fetch(draft.id ? `/api/tma/events/${draft.id}` : "/api/tma/events", {
         method: draft.id ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify(payload),
@@ -369,7 +365,7 @@ export default function TMAEventsPage() {
 
   const togglePublished = async (event: EventRow) => {
     const tg = getTelegramWebApp();
-    const res = await deskFetch(`/api/tma/events/${event.id}`, {
+    const res = await fetch(`/api/tma/events/${event.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
       body: JSON.stringify({ isPublished: !event.isPublished }),
@@ -381,7 +377,8 @@ export default function TMAEventsPage() {
       return;
     }
 
-    tg?.showAlert("Не удалось изменить статус афиши");
+    const data = await res.json().catch(() => null);
+    tg?.showAlert(data?.error ?? "Не удалось изменить статус афиши");
   };
 
   const remove = (event: EventRow) => {
@@ -389,7 +386,7 @@ export default function TMAEventsPage() {
     tg?.showConfirm(`Удалить афишу «${event.title}»?`, async (confirmed: boolean) => {
       if (!confirmed) return;
 
-      const res = await deskFetch(`/api/tma/events/${event.id}`, {
+      const res = await fetch(`/api/tma/events/${event.id}`, {
         method: "DELETE",
         headers: { "X-Telegram-Init-Data": initData },
       });
@@ -877,14 +874,14 @@ export default function TMAEventsPage() {
               {event.isPublished ? <EyeOff size={14} /> : <Eye size={14} />}
               {event.isPublished ? "Скрыть" : "Показать"}
             </button>
-            <button
+            {!event.gameTemplateId && <button
               aria-label={`Удалить афишу «${event.title}»`}
               className="tma-btn tma-btn--inset tma-btn--auto tma-btn--danger-text !min-h-10"
               type="button"
               onClick={() => remove(event)}
             >
               <Trash2 size={14} />
-            </button>
+            </button>}
           </div>
         </div>
       ))}

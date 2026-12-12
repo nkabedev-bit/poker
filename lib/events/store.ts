@@ -18,7 +18,7 @@ import { readAllPages } from "@/lib/supabase/read-all-pages";
 const BASE_EVENT_COLUMNS =
   "id, title, badge, starts_at, late_entry_stage, late_entry_until, max_players, max_duo_tickets, buy_in, duo_buy_in, starting_stack, venue_address, rules_text, features_text, poster_url, is_published, invite_only, signup_opens_at, season_top_excluded, free_pass_excluded, free_entry_for_women";
 
-const EVENT_COLUMNS: string = process.env.TOURNAMENT_GAMES === "1" ? `game_template_id, ${BASE_EVENT_COLUMNS}` as const : BASE_EVENT_COLUMNS;
+const EVENT_COLUMNS: string = process.env.TOURNAMENT_GAMES === "1" ? `game_template_id, late_entry_finished_at, ${BASE_EVENT_COLUMNS}` as const : BASE_EVENT_COLUMNS;
 
 const SIGNUP_COLUMNS =
   "id, event_id, user_id, telegram_id, status, ticket_type, use_pass, entry_price_override, created_at, duo_partner_user_id, duo_partner_name, duo_host_user_id, duo_confirmed_at, duo_invite_token, notified_at, waitlist_offer_expires_at, waitlist_offered_at";

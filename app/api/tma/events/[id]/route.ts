@@ -27,7 +27,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   // A publish toggle sends nothing but the flag, so the stored event fills in the rest.
   if (Object.keys(body).length === 1 && typeof body.isPublished === "boolean") {
-    const event = await saveEvent(auth.supabase, { ...existing, isPublished: body.isPublished });
+    let event;
+    try {
+      event = await saveEvent(auth.supabase, { ...existing, isPublished: body.isPublished });
+    } catch (error) {
+      if ((error as { code?: string })?.code === "PT409") {
+        return NextResponse.json({ error: "Сначала завершите игру и проверьте список игроков" }, { status: 409 });
+      }
+      throw error;
+    }
 
     // The poster going up is when a held ticket is announced. A time it was waiting for
     // no longer applies once the admin has put it up by hand.
@@ -75,6 +83,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   } catch (error) {
     if (error instanceof EventInputError || error instanceof PosterUploadError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    if (existing.gameTemplateId || body.gameTemplateId) {
+      return NextResponse.json({ error: "Проверьте этап регистрации и убедитесь, что посадка ещё не началась." }, { status: 409 });
     }
     throw error;
   }

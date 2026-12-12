@@ -25,6 +25,14 @@ begin
   update timer_state set status='running',level_started_at=now(),registration_closes_at=null where tournament_id=b;
   assert (select event_id=b from timer_state where tournament_id=b);
   assert get_game_live_state(b,true)->>'tournamentName'='B';
+  begin
+    update tournament_events set is_published=false where id=b;
+    assert false,'cannot unpublish an active game';
+  exception when sqlstate 'PT409' then assert sqlerrm like 'Сначала завершите%'; end;
+  begin
+    update timer_state set status='running',level_started_at=now(),registration_closes_at=null where tournament_id=b;
+    assert false,'cannot double-start an active game';
+  exception when sqlstate 'PT409' then assert sqlerrm like 'Этот турнир уже начался%'; end;
   assert get_game_state(a)#>>'{tournament,name}'='A';
   assert (get_game_state(a)#>>'{timerState,status}')='not_started';
   begin

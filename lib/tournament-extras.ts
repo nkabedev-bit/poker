@@ -49,7 +49,7 @@ export async function saveTournamentExtras(
   }
 
   const supabase = supabaseClient ?? (await createSupabaseServerClient());
-  const { data: tournament } = await gameQuery(supabase, "id, public_token")
+  const { data: tournament } = await gameQuery(supabase, "id, public_token", !!patch.eventTemplates)
     .single();
 
   if (!tournament) return;

@@ -167,7 +167,8 @@ export async function toggleTournamentEventPublished(formData: FormData) {
     }
   } catch (error) {
     console.error("Could not change what the poster shows", error);
-    failure = publish ? "Не удалось опубликовать афишу." : "Не удалось снять афишу.";
+    failure = (error as { code?: string })?.code === "PT409" ? "Сначала завершите игру и проверьте список игроков."
+      : publish ? "Не удалось опубликовать афишу." : "Не удалось снять афишу.";
   }
 
   if (failure) backWithError(failure);
@@ -263,7 +264,7 @@ export async function saveTournamentEventTemplate(formData: FormData) {
     // A picture picked in the form but not yet saved is uploaded here, so the template
     // keeps the artwork every poster of the club shares.
     const posterUrl = (await uploadPosterFile(supabase, formData)) ?? parsed.data.posterUrl;
-    const { data: tournament } = await gameQuery(supabase, "id").single();
+    const { data: tournament } = await gameQuery(supabase, "id", true).single();
     const extras = await loadTournamentExtras(tournament?.id as string | undefined, supabase);
 
     await saveTournamentExtras(
@@ -294,7 +295,7 @@ export async function deleteTournamentEventTemplate(formData: FormData) {
   const id = String(formData.get("templateId") ?? "").trim();
 
   const supabase = await createSupabaseServerClient();
-  const { data: tournament } = await gameQuery(supabase, "id").single();
+  const { data: tournament } = await gameQuery(supabase, "id", true).single();
   const extras = await loadTournamentExtras(tournament?.id as string | undefined, supabase);
 
   await saveTournamentExtras(

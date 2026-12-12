@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": ["node_modules", "scratch", ".next", "test-results", ".playwright-mcp"],
+  "include": ["app/**/*.ts", "app/**/*.tsx", "components/**/*.tsx", "lib/**/*.ts", "tests/**/*.ts", "tests/**/*.tsx", "*.ts"]
+}

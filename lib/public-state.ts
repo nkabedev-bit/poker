@@ -153,7 +153,7 @@ export async function loadPublicStateVersion(
   return data ? versionOf(data) : null;
 }
 
-/** The same fingerprint for the club's one tournament, as the desk's screens see it. */
+/** The same fingerprint for the selected tournament, as the desk's screens see it. */
 export async function loadTournamentVersion(supabase: SupabaseClient): Promise<string | null> {
   const { data, error } = await gameQuery(supabase, VERSION_COLUMNS)
     .maybeSingle();

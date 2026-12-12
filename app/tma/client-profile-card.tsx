@@ -1,7 +1,5 @@
 "use client";
 
-import { deskFetch } from "@/lib/games/desk-fetch";
-
 import { type ReactNode, useEffect, useState } from "react";
 import { Phone, Send } from "lucide-react";
 import { getTelegramWebApp, useTMA } from "./layout";
@@ -81,7 +79,7 @@ export function ClientProfileCard({
     // The desk can close one player and open the next before the first answer is back,
     // and a late answer must not put somebody else's phone under this name.
     let current = true;
-    void deskFetch(`/api/tma/client-profile?${query}`, {
+    void fetch(`/api/tma/client-profile?${query}`, {
       headers: { "X-Telegram-Init-Data": initData },
     })
       .then(async (res) => (res.ok ? ((await res.json()).profile ?? null) : null))

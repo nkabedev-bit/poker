@@ -119,7 +119,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
 
     const updateClock = async (values: Record<string, unknown>) => {
       const result = await auth.supabase.from("timer_state").update(values).eq("tournament_id", t.id);
-      if (result?.error) throw result.error;
+      if (result?.error) throw new Error(result.error.message);
     };
     const { data: stateData } = await auth.supabase
       .from("timer_state")

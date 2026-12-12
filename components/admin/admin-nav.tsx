@@ -34,12 +34,13 @@ export function AdminNav({ publicToken, game }: { publicToken: string; game?: st
   );
 
   useEffect(() => {
+    if (game) return;
     const timeoutId = window.setTimeout(() => {
       items.forEach((item) => prefetchRoute(item.href));
     }, 250);
 
     return () => window.clearTimeout(timeoutId);
-  }, [prefetchRoute]);
+  }, [game, prefetchRoute]);
 
   return (
     <nav className="admin-tabs">

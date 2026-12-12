@@ -694,12 +694,12 @@ export function EventsManager({
                           )}
                         </SubmitButton>
                       </form>
-                      <form action={deleteTournamentEvent}>
+                      {!event.gameTemplateId && <form action={deleteTournamentEvent}>
                         <input name="id" type="hidden" value={event.id} />
                         <SubmitButton className="ghost-button" pendingText="Удаляем...">
                           <Trash2 size={14} /> Удалить
                         </SubmitButton>
-                      </form>
+                      </form>}
                     </td>
                   </tr>
                 ))}

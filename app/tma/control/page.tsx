@@ -1,6 +1,6 @@
 "use client";
 
-import { deskFetch } from "@/lib/games/desk-fetch";
+import { deskGame, deskFetch } from "@/lib/games/desk-fetch";
 
 import { useCallback, useEffect, useState } from "react";
 import { getTelegramWebApp, useTMA } from "../layout";
@@ -158,10 +158,14 @@ export default function TMAControlPage() {
 
     const tg = getTelegramWebApp();
     tg?.HapticFeedback.impactOccurred("medium");
-    await deskFetch(`/api/tma/timer/${action}`, {
+    const response = await deskFetch(`/api/tma/timer/${action}`, {
       method: "POST",
       headers: { "X-Telegram-Init-Data": initData },
     });
+    if (!response.ok) {
+      const refusal = await response.json().catch(() => null);
+      tg?.showAlert(refusal?.error || "Не удалось изменить таймер");
+    }
     void fetchState();
     // The big clock on this screen comes from the header's timer; it is told at once
     // rather than on the next beat of the pulse.
@@ -182,7 +186,7 @@ export default function TMAControlPage() {
 
       <TournamentClockCard />
 
-      {tournamentActive ? (
+      {timerStatus === "finished" && deskGame() ? <p className="tma-hint">Игра завершена</p> : tournamentActive ? (
         timerStatus === "paused" ? (
           <button className="tma-btn tma-btn--success tma-btn--big" type="button" onClick={() => handleAction("start")}>
             <Play size={20} /> Воспроизведение
@@ -268,7 +272,7 @@ export default function TMAControlPage() {
         <p className="tma-hint tma-hint--pad">Объединение столов появится после старта.</p>
       )}
 
-      {tournamentActive ? (
+      {timerStatus === "finished" && deskGame() ? <p className="tma-hint">Игра завершена</p> : tournamentActive ? (
         <button
           className="tma-btn tma-btn--danger-soft mt-2"
           type="button"

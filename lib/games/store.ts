@@ -5,7 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { GameTemplate } from "./templates";
 
 // Deploy migrations and scoped routes before allowing the first extra row.
-export const gamesEnabled = () => process.env.TOURNAMENT_GAMES === "1";
+import { gamesEnabled } from "./scope";
+export { gamesEnabled };
 
 export async function listGameTemplates(db: SupabaseClient): Promise<GameTemplate[]> {
   if (!gamesEnabled()) return [];

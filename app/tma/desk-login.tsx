@@ -1,7 +1,5 @@
 "use client";
 
-import { deskFetch } from "@/lib/games/desk-fetch";
-
 import { useState, type FormEvent } from "react";
 import { isIosDevice } from "@/lib/pwa/install-hint";
 import type { TmaRole } from "@/lib/tma/roles";
@@ -26,7 +24,7 @@ export function DeskLogin({ onSignedIn }: { onSignedIn: (role: TmaRole) => void 
     setBusy(true);
     setError("");
     try {
-      const res = await deskFetch("/api/tma/session", {
+      const res = await fetch("/api/tma/session", {
         body: JSON.stringify({ password }),
         headers: { "Content-Type": "application/json" },
         method: "POST",
