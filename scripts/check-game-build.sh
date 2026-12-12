@@ -15,3 +15,6 @@ git ls-files -z -- app components lib public scripts package.json pnpm-lock.yaml
     ../../node_modules/.bin/next build
 )
 node scripts/test-game-desk.mjs "$smoke"
+if [[ "${1:-}" == "--integration" ]]; then
+  scripts/test-games-db.sh "$smoke"
+fi

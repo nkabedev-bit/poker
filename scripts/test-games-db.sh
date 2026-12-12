@@ -15,10 +15,13 @@ trap cleanup EXIT
 export PGOPTIONS="-c client_min_messages=warning"
 sql() { psql -X -v ON_ERROR_STOP=1 -q "$@"; }
 sql -f tests/postgres/base.sql
-for migration in supabase/migrations/*_game_*.sql; do
-  if [[ -f "$migration" ]]; then sql -f "$migration"; fi
+# Keep the entire SQL history but never install HTTP or scheduling extensions.
+for migration in supabase/migrations/*.sql; do
+  sed -E '/^create extension if not exists (pg_net|pg_cron);/d' "$migration" |
+    sql > "$work/step" || { echo "Failed migration $migration" >&2; exit 1; }
 done
 for test in tests/postgres/*.test.sql; do sql -f "$test"; done
+if [[ -n "${1:-}" ]]; then createdb -T postgres rehearsal; fi
 source tests/postgres/race.sh
 pg_dump -Fc -f "$work/snapshot" postgres
 createdb replay
@@ -27,3 +30,6 @@ sql -d replay -f tests/postgres/legacy.test.sql
 test "$(sql -d replay -Atc "select count(*) from game_entries where account_id='resident' and active")" = 1
 source tests/postgres/start-race.sh
 echo 'PostgreSQL OK, restored local snapshot OK'
+if [[ -n "${1:-}" ]]; then
+  PGDATABASE=rehearsal node tests/postgres/integration.mjs "$1"
+fi
