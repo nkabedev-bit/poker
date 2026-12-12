@@ -7,13 +7,15 @@ import {
 import { BlindsEditor } from "@/components/admin/blinds-editor";
 import { PrizesEditor } from "@/components/admin/prizes-editor";
 import { SettingsForm } from "@/components/admin/settings-form";
+import { GameTemplates } from "@/components/admin/game-templates";
+import { gamesEnabled } from "@/lib/games/store";
 import { loadAdminState } from "@/lib/admin-state";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; template?: string }> }) {
   const state = await loadAdminState();
-  const { error } = await searchParams;
+  const { error, template } = await searchParams;
 
   if (!state) {
     return <div className="poker-panel">Турнир не найден.</div>;
@@ -30,6 +32,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {error === "shotout_tables_occupied" && (
         <p role="alert" className="poker-panel">Нельзя уменьшить число столов: за убираемым столом уже есть игроки.</p>
       )}
+      {gamesEnabled() && <>
+        {error === "game_template" && <p role="alert">Не удалось применить шаблон. Проверьте, что игра ещё не идёт и список игроков пуст.</p>}
+        {template && <p role="status">Изменения сохранены</p>}
+        <GameTemplates game={state.tournament.id} canApply={["finished", "not_started"].includes(state.timerState.status) && !state.extras.players.length} />
+      </>}
       <SettingsForm
         action={updateTournamentSettings}
         extras={state.extras}
