@@ -11,6 +11,7 @@ import { prepareLogoImage } from "@/lib/admin/logo-upload";
 import {
   EventInputError,
   eventInputSchema,
+  readPosterGameTemplate,
   readPublishAt,
   toEventDraft,
 } from "@/lib/events/input";
@@ -113,8 +114,7 @@ export async function saveTournamentEvent(formData: FormData) {
 
     const saved = await saveEvent(supabase, {
       ...toEventDraft({ ...parsed.data, posterUrl }),
-      ...(process.env.TOURNAMENT_GAMES === "1" && formData.get("gameTemplate")
-        ? { gameTemplateId: z.string().uuid().parse(formData.get("gameTemplate")) } : {}),
+      ...readPosterGameTemplate(formData.get("gameTemplate")),
       ...(id ? { id } : {}),
     });
 

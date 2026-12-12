@@ -152,6 +152,8 @@ export default function TMAEventsPage() {
         const data = await templatesRes.json();
         setTemplates(data.templates ?? []);
       }
+    } catch {
+      getTelegramWebApp()?.showAlert("Не удалось загрузить список афиш. Проверьте соединение.");
     } finally {
       setLoading(false);
     }
@@ -314,7 +316,7 @@ export default function TMAEventsPage() {
     setSaving(true);
     try {
       const payload = {
-        ...(game ? { gameTemplateId: draft.gameTemplate } : {}),
+        ...(!linked && draft.gameTemplate ? { gameTemplateId: draft.gameTemplate } : {}),
         badge: draft.badge,
         buyIn: draft.buyIn || 0,
         duoBuyIn: draft.duoBuyIn ? Number(draft.duoBuyIn) : null,
@@ -358,6 +360,8 @@ export default function TMAEventsPage() {
       tg?.showAlert(
         data?.error ?? (res.status === 413 ? POSTER_TOO_BIG : "Не удалось сохранить афишу"),
       );
+    } catch {
+      tg?.showAlert("Нет ответа сервера. Проверьте список афиш перед повторным сохранением.");
     } finally {
       setSaving(false);
     }

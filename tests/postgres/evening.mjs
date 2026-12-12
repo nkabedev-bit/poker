@@ -32,8 +32,24 @@ export async function runEvening({ context,base,admin,password,sql,session,broad
   const poster = async (title,buyIn) => (await call("events",null,{
     gameTemplateId:template.id,startsAt,title,buyIn,isPublished:true,lateEntryStage:"level:1",
   })).event.id;
-  const a = await poster("Main",500);
+  await page.goto(base+"/admin/events");
+  await page.locator("select[name=gameTemplate]").selectOption(template.id);
+  await page.locator("input[name=startsAt]").fill(startsAt);
+  await page.locator("input[name=title]").fill("Main");
+  await page.locator("input[name=buyIn]").fill("500");
+  await page.locator("select[name=lateEntryStage]").selectOption("level:1");
+  await page.locator("input[name=isPublished]").check();
+  await page.getByRole("button",{name:"Создать афишу"}).click();
+  await page.waitForURL("**/admin/events?saved=1");
+  const a = (await call("games")).games.find(g=>g.title==="Main").id;
   const b = await poster("Turbo",700);
+  const draft = {title:"Invalid", startsAt, isPublished:true};
+  await call("events",null,{...draft,gameTemplateId:"invalid"},400);
+  await call("events",null,{...draft,gameTemplateId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},409);
+  await call("events",null,{...draft,gameTemplateId:template.id,lateEntryStage:"level:98"},409);
+  await call("events",null,{...draft,gameTemplateId:template.id,startsAt:"invalid"},400);
+  assert.equal(sql("select count(*) from tournament_events"),"2");
+  await call("events/"+a,null,undefined,409,"DELETE");
   assert.notEqual(a,b);
   assert.equal((await call("games")).games.length,2);
   console.log("Admin login, game snapshot, two posters and TMA login OK");
