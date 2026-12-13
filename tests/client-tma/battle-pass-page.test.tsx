@@ -141,6 +141,13 @@ describe("client mini-app: Боевой пропуск", () => {
     expect((upload?.[1]?.body as FormData).get("screenshot")).toEqual(screenshot);
   });
 
+  it("offers 200 distinct non-empty dealer predictions", () => {
+    const predictions = dealerPredictions.map((text) => text.trim());
+    expect(predictions).toHaveLength(200);
+    expect(predictions).not.toContain("");
+    expect(new Set(predictions).size).toBe(predictions.length);
+  });
+
   it("chooses a dealer prediction from the full list when that sector wins", async () => {
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
     vi.mocked(fetch).mockImplementation(async (url, options) => {
@@ -154,7 +161,7 @@ describe("client mini-app: Боевой пропуск", () => {
       render(<ClientLuckyWheelPage />);
       fireEvent.click(await screen.findByRole("button", { name: "Крутить рулетку" }));
 
-      const prediction = await screen.findByText(dealerPredictions[99]);
+      const prediction = await screen.findByText(dealerPredictions[dealerPredictions.length - 1]);
       expect(within(prediction.parentElement!).getByText("Покерное предсказание")).toBeTruthy();
     } finally {
       random.mockRestore();
