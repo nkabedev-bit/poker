@@ -102,6 +102,7 @@ export function EventsManager({
   signupCounts,
   signups,
   savedLevels = {},
+  configurable = [],
   gameTemplates = [],
   templates = [],
 }: {
@@ -117,6 +118,7 @@ export function EventsManager({
   signupCounts: Record<string, number>;
   signups: EventSignupWithPlayer[];
   savedLevels?: Record<string, LateEntryStageOption[]>;
+  configurable?: string[];
   gameTemplates?: GameTemplate[];
   templates?: EventTemplate[];
 }) {
@@ -636,6 +638,10 @@ export function EventsManager({
                   <tr key={event.id}>
                     <td>
                       <strong>{event.title}</strong>
+                      {(configurable.includes(event.id) || event.gameTemplateId) && <a className="ghost-button"
+                        href={event.gameTemplateId ? `/admin/settings?game=${event.id}` : `/admin/settings?poster=${event.id}`}>
+                        Настроить турнир
+                      </a>}
                       {event.gameTemplateId && <a className="ghost-button" href={`/admin/timer?game=${event.id}`}>Открыть игру</a>}
                       {event.badge ? <span className="muted"> · {event.badge}</span> : null}
                       {event.inviteOnly ? <span className="muted"> · {INVITE_ONLY_PILL}</span> : null}
@@ -710,11 +716,11 @@ export function EventsManager({
       </section>
 
       {selectedEventId ? (
-        <section className="poker-panel">
+        <section id="signups" className="poker-panel">
           <div className="panel-heading">
             <div>
               <h2>
-                Записались (
+                {events.find(e => e.id === selectedEventId)?.title} · Записались (
                 {signups.filter((signup) => signup.status !== "no_show").length})
               </h2>
               <p className="muted">

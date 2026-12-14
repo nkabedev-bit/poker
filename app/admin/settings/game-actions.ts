@@ -5,7 +5,8 @@ import { gamePath } from "@/lib/games/admin";
 import { redirect } from "next/navigation";
 import { loadAdminState } from "@/lib/admin-state";
 import { getEvent } from "@/lib/events/store";
-import { selectedGame } from "@/lib/games/scope";
+import { isEventOpenForSeating } from "@/lib/events/types";
+import { isGameId, selectedGame } from "@/lib/games/scope";
 import { gamesEnabled } from "@/lib/games/store";
 import { gameSnapshot } from "@/lib/games/templates";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
@@ -40,10 +41,36 @@ export async function saveGameControl(form: FormData) {
   if (!gamesEnabled()) throw Error("Игры из афиши выключены");
   const db = await createSupabaseServerClient();
   const { error } = await db.from("game_control").update({
-    parallel_enabled: form.has("parallel"),
     allow_double_booking: form.has("bookings"),
   }).eq("singleton", true).select("singleton").single();
   if (error) throw error;
   revalidatePath("/admin", "layout");
   redirect(await gamePath("/admin/settings?template=saved"));
+}
+
+export async function preparePosterGame(form: FormData) {
+  const event = String(form.get("event") ?? "");
+  const template = String(form.get("template") ?? "");
+  if (!gamesEnabled() || !isGameId(event) || (template && !isGameId(template))) {
+    redirect("/admin/settings?error=poster");
+  }
+  const db = await createSupabaseServerClient();
+  const state = await loadAdminState();
+  const poster = await getEvent(db, event);
+  if (!state || !poster || !isEventOpenForSeating(poster, new Date())) {
+    redirect("/admin/settings?error=poster");
+  }
+  if (poster.gameTemplateId) redirect("/admin/settings?game=" + event);
+  const retry = await gamePath("/admin/settings?poster=" + event);
+  if (!template && (!state.blindLevels.length || state.blindLevels[0].isBreak)) {
+    redirect(retry + "&error=levels");
+  }
+  const { error } = await db.rpc("prepare_poster_game", {
+    p_event: event, p_template: template || null, p_config: template ? null : gameSnapshot(state),
+  });
+  if (error) {
+    redirect(retry + (error.message.includes("Этап закрытия") ? "&error=levels" : "&error=poster"));
+  }
+  revalidatePath("/admin", "layout");
+  redirect("/admin/settings?game=" + event);
 }

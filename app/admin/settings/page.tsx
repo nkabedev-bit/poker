@@ -1,3 +1,4 @@
+import { TournamentHub } from "@/components/admin/tournament-hub";
 import { updateTournamentSettings } from "@/app/admin/settings/actions";
 import { savePrizes } from "@/app/admin/extras/actions";
 import {
@@ -15,9 +16,10 @@ import { loadAdminState } from "@/lib/admin-state";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; template?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; template?: string; poster?: string }> }) {
   const state = await loadAdminState();
-  const { error, template } = await searchParams;
+  const game = await adminGameId();
+  const { error, template, poster } = await searchParams;
 
   if (!state) {
     return <div className="poker-panel">Турнир не найден.</div>;
@@ -38,10 +40,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         {error === "poster_settings" && <p role="alert">Название, стоимость входа и стартовый стек связанной игры меняются в афише до начала посадки.</p>}
         {error === "game_template" && <p role="alert">Не удалось применить шаблон. Проверьте, что игра ещё не идёт и список игроков пуст.</p>}
         {template && <p role="status">Изменения сохранены</p>}
-        <GameControl />
-        <GameTemplates game={state.tournament.id} canApply={!(await adminGameId()) && ["finished", "not_started"].includes(state.timerState.status) && !state.extras.players.length} />
+        {error === "poster" && <p role="alert">Не удалось создать турнир. Проверьте дату афиши и доступность шаблона.</p>}
+        {error === "levels" && <p role="alert">Проверьте первый уровень и этап закрытия регистрации в структуре блайндов.</p>}
+        <TournamentHub game={game} poster={poster} source={state.tournament.name} screen={`/screen/${state.tournament.publicToken}`} />
       </>}
       <SettingsForm
+        linked={!!game}
+        showScreen={!gamesEnabled()}
+        key={state.tournament.id}
         action={updateTournamentSettings}
         extras={state.extras}
         publicUrl={`/screen/${state.tournament.publicToken}`}
@@ -55,7 +61,20 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         saveBlindTemplate={saveBlindTemplate}
         saveLevels={saveBlindLevels}
       />
-      <PrizesEditor initialPlaces={state.extras.prizes} saveAction={savePrizes} />
+      <details className="poker-panel game-disclosure">
+        <summary>Призы</summary>
+        <PrizesEditor initialPlaces={state.extras.prizes} saveAction={savePrizes} />
+      </details>
+      {gamesEnabled() && <>
+        <details className="poker-panel game-disclosure">
+          <summary>Шаблоны турниров</summary>
+          <GameTemplates game={state.tournament.id} canApply={!game && ["finished", "not_started"].includes(state.timerState.status) && !state.extras.players.length} />
+        </details>
+        <details className="poker-panel game-disclosure">
+          <summary>Предварительная запись</summary>
+          <GameControl />
+        </details>
+      </>}
     </div>
   );
 }

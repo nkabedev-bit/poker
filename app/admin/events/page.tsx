@@ -1,5 +1,6 @@
+import { isEventOpenForSeating } from "@/lib/events/types";
 import { gameQuery } from "@/lib/games/scope";
-import { listGameTemplates, savedGameLevels } from "@/lib/games/store";
+import { gamesEnabled, listGameTemplates, savedGameLevels } from "@/lib/games/store";
 import { listLateEntryStageOptions } from "@/lib/events/late-entry-store";
 import { EventsManager } from "@/components/admin/events-manager";
 import { hasPublicEnv } from "@/lib/env";
@@ -69,6 +70,7 @@ export default async function EventsPage({
   return (
     <EventsManager
       events={events}
+      configurable={gamesEnabled() ? events.filter(e => isEventOpenForSeating(e, new Date())).map(e => e.id) : []}
       lateEntryOptions={lateEntryOptions}
       notice={notice}
       publishTimes={Object.fromEntries(publishTimes)}

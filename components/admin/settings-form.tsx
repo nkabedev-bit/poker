@@ -27,6 +27,8 @@ const blindAlertSoundLabels: Record<BlindAlertSound, string> = {
 type SettingsFormProps = {
   tournament: Tournament;
   extras: TournamentExtras;
+  linked?: boolean;
+  showScreen?: boolean;
   publicUrl: string;
   action: (formData: FormData) => void | Promise<void>;
 };
@@ -142,6 +144,8 @@ type LogoUpload = {
 export function SettingsForm({
   action,
   extras,
+  linked = false,
+  showScreen = true,
   publicUrl,
   tournament,
 }: SettingsFormProps) {
@@ -188,8 +192,10 @@ export function SettingsForm({
   function applyTournamentType(name: string) {
     if (name === "regular" || name === "shotout") {
       setSelectedType(name);
-      setBuyIn(CLUB_PRICES.buyIn);
-      setDuoBuyIn(CLUB_PRICES.duoBuyIn);
+      if (!linked) {
+        setBuyIn(CLUB_PRICES.buyIn);
+        setDuoBuyIn(CLUB_PRICES.duoBuyIn);
+      }
       setBountyMode("off");
       return;
     }
@@ -202,6 +208,7 @@ export function SettingsForm({
     setMaxAddons(preset.maxAddons);
     setMaxReentries(preset.maxReentries);
     setReentryEnabled(true);
+    if (linked) return;
     setStartingStack(preset.startingStack);
     setBuyIn(preset.prices.buyIn);
     setDuoBuyIn(preset.prices.duoBuyIn);
@@ -257,16 +264,18 @@ export function SettingsForm({
       <input name="addonMinutes" type="hidden" value={settings.addonMinutes} />
       <input name="registrationMinutes" type="hidden" value={tournament.registrationMinutes} />
       <div className="panel-heading">
-        <h2>Основная информация</h2>
+        <h2>Настройки турнира</h2>
       </div>
+      {linked && <p className="field-help">Название, стек и цены билетов берутся из афиши. Их можно изменить в разделе «Афиши» до посадки игроков.</p>}
       <div className="form-grid">
         <label>
           Название турнира
-          <input name="name" defaultValue={tournament.name} required />
+          <input readOnly={linked} name="name" defaultValue={tournament.name} required />
         </label>
         <label>
           Стартовый стек
           <input
+            readOnly={linked}
             name="startingStack"
             type="number"
             min={1}
@@ -492,6 +501,7 @@ export function SettingsForm({
             aria-label="Цена билета"
             inputMode="numeric"
             min={0}
+            readOnly={linked}
             name="buyIn"
             type="number"
             value={buyIn}
@@ -504,6 +514,7 @@ export function SettingsForm({
             aria-label="Цена билета 1+1"
             inputMode="numeric"
             min={0}
+            readOnly={linked}
             name="duoBuyIn"
             type="number"
             value={duoBuyIn}
@@ -662,14 +673,14 @@ export function SettingsForm({
         </div>
       </div>
 
-      <div className="public-link-box">
+      {showScreen && <div className="public-link-box">
         <span>{publicUrl}</span>
-      </div>
+      </div>}
       <div className="button-row">
         <button className="gold-button" type="submit">
           Сохранить
         </button>
-        <CopyPublicLinkButton value={publicUrl} />
+        {showScreen && <CopyPublicLinkButton value={publicUrl} />}
       </div>
     </form>
   );

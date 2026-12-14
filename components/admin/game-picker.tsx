@@ -9,7 +9,9 @@ export function GamePicker({ games, game, desk = false }: {
   return <label className={desk ? "tma-game-picker" : "poker-panel game-picker"}>
     <span>Турнир</span>
     <select value={game ?? ""} onChange={event => {
-      const next = new URL(desk ? "/tma/players" : "/admin/timer", window.location.origin);
+      const path = window.location.pathname;
+      const next = new URL(desk && !["/tma/players", "/tma/control", "/tma/signups", "/tma/cards", "/tma/eliminations", "/tma/chips"].includes(path)
+        ? "/tma/players" : path, window.location.origin);
       if (event.target.value || desk) next.searchParams.set("game", event.target.value);
       window.location.assign(next.href);
     }}>
