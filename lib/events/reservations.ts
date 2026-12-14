@@ -89,6 +89,7 @@ export async function reserveTicket(
         usePass: "none",
         userId,
       });
+      if (claim === "other_game") return { error: "taken", reservation: null };
       if (claim === SIGNUP_FULL) return { error: "full", reservation: null };
       if (claim === SIGNUP_CLOSED) return { error: "closed", reservation: null };
     } catch (error) {
@@ -120,6 +121,7 @@ export async function reserveTicket(
     { onConflict: "event_id,user_id" },
   );
 
+  if (writeError?.message === "Other game booked") return { error: "taken", reservation: null };
   if (writeError) throw writeError;
 
   return { error: null, reservation: { userId } };

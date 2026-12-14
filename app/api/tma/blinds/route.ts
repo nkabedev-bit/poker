@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { NextResponse } from "next/server";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
@@ -16,7 +17,7 @@ export async function PATCH(request: Request) {
   if (auth.error) return auth.error;
 
   try {
-    const { data: t } = await auth.supabase.from("tournaments").select("id, public_token").limit(1).single();
+    const { data: t } = await gameQuery(auth.supabase, "id, public_token").single();
     if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
     const body: unknown = await request.json(); // Array of { id, duration_seconds }

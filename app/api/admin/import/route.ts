@@ -1,3 +1,4 @@
+import { selectedGame, gameQuery } from "@/lib/games/scope";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { parseTournamentImportPayload } from "@/lib/admin/import-export";
@@ -51,10 +52,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, public_token")
-    .limit(1)
+  if (selectedGame(supabase)) return NextResponse.json({ error: "Импорт поверх связанной игры недоступен" }, { status: 409 });
+  const { data: tournament } = await gameQuery(supabase, "id, public_token")
     .single();
 
   if (!tournament) {

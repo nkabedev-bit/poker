@@ -6002,3 +6002,25 @@ p {
 .tc__next-ante .tc__blind-unit {
   font-size: 1em;
 }
+
+.game-picker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.game-picker select {
+  flex: 1;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid #96845e88;
+  background: #222320;
+  color: #ffda8c;
+  border-radius: 10px;
+}
+
+.game-option { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.game-option input[type="checkbox"] { width: 20px; height: 20px; flex: none; accent-color: #bf922f; }

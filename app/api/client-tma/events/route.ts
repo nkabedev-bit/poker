@@ -64,7 +64,10 @@ export async function GET(request: Request) {
   // played. A game that has begun stays up only as long as it is actually being played:
   // the clock says when it is over, and once the desk finishes it the evening belongs
   // to the results rather than to a board still offering seats at it.
-  const isLivePoster = (event: (typeof published)[number]) => live?.eventId
+  const games = await Promise.all(published.filter(e => e.gameTemplateId && isEventEveningOpen(e, now))
+    .map(e => readClientLiveState(auth.supabase, { game: e.id, includeLevels: true }).catch(() => null)));
+  const liveGames = Object.fromEntries(games.flatMap(g => g?.eventId ? [[g.eventId, g]] : []));
+  const isLivePoster = (event: (typeof published)[number]) => event.gameTemplateId ? !!liveGames[event.id] : live?.eventId
     ? event.id === live.eventId
     : live !== null && !event.lateEntryStage && isEventEveningOpen(event, now);
   const candidates = published.filter((event) =>
@@ -92,6 +95,7 @@ export async function GET(request: Request) {
     announcements,
     // The game being played right now, or null when the room is quiet.
     live,
+    liveGames,
     events: upcoming.map((event) => {
       const mine = mineByEvent.get(event.id);
       const status = mine?.status;

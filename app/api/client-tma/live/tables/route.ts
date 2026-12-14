@@ -1,3 +1,4 @@
+import { bindGame, isGameId } from "@/lib/games/scope";
 import { NextResponse } from "next/server";
 import { requireClientTmaAuth } from "@/lib/client-tma/require-auth";
 import { loadCurrentTournamentContext } from "@/lib/client-bot/server";
@@ -21,7 +22,12 @@ export async function GET(request: Request) {
   const auth = await requireClientTmaAuth(request);
   if (auth.error) return auth.error;
 
-  const live = await readClientLiveState(auth.supabase);
+  const game = new URL(request.url).searchParams.get("game");
+  if (game && (!isGameId(game) || process.env.TOURNAMENT_GAMES !== "1")) {
+    return NextResponse.json({ error: "Игра недоступна" }, { status: 404 });
+  }
+  if (game) bindGame(auth.supabase, game);
+  const live = game ? await readClientLiveState(auth.supabase, { game }) : await readClientLiveState(auth.supabase);
   // Nothing to show between games: the roster of a tournament that has not started is
   // the desk's business, and the one of a finished game is on the results page.
   if (!live) return NextResponse.json({ eliminated: [], tables: [], tournamentName: null });

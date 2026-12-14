@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { gamePath } from "@/lib/games/admin";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { loadAdminExtras } from "@/lib/admin-state";
@@ -16,6 +17,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { withStatusGames } from "@/lib/tournament-player-registration";
 import { findClientBotUserByNickname } from "@/lib/client-bot/nickname-match";
 import { listEvents, readSignupFreeReentry } from "@/lib/events/store";
+import { selectedGame } from "@/lib/games/scope";
 import { findEventForWalkIn, isWomenEntryWaived } from "@/lib/events/types";
 
 const playerSchema = z.object({
@@ -72,7 +74,8 @@ export async function savePlayers(formData: FormData) {
     const [extras, supabase] = await Promise.all([loadAdminExtras(), createSupabaseServerClient()]);
     const previousPlayers = new Map(extras.players.map((player) => [player.id, player]));
     const event = players.some((player) => !previousPlayers.has(player.id))
-      ? findEventForWalkIn(await listEvents(supabase, { publishedOnly: true }), new Date())
+      ? findEventForWalkIn((await listEvents(supabase, { publishedOnly: true })).filter(e =>
+          selectedGame(supabase) ? e.id === selectedGame(supabase) : !e.gameTemplateId), new Date())
       : undefined;
     const pricedPlayers = await Promise.all(
       players.map(async (player) => {
@@ -87,6 +90,7 @@ export async function savePlayers(formData: FormData) {
         return withStatusGames(supabase, {
           ...previous,
           ...player,
+          ...(match?.user?.id ? { accountId: match.user.id } : {}),
           ...(entryWaived ? { entryWaived } : {}),
           ...(freeReentry ? { freeReentry } : {}),
         });
@@ -94,13 +98,13 @@ export async function savePlayers(formData: FormData) {
     );
     await saveTournamentExtras({ players: pricedPlayers }, "/admin/players", supabase);
   }
-  redirect("/admin/players?saved=1");
+  redirect(await gamePath("/admin/players?saved=1"));
 }
 
 export async function savePrizes(formData: FormData) {
   const prizes = parseJsonArray(formData.get("prizes"), prizeSchema);
   await saveExtras({ prizes }, "/admin/settings");
-  redirect("/admin/settings?prizes=1");
+  redirect(await gamePath("/admin/settings?prizes=1"));
 }
 
 export async function savePtsSettings(formData: FormData) {
@@ -116,13 +120,13 @@ export async function savePtsSettings(formData: FormData) {
   };
 
   await saveExtras({ pts }, "/admin/pts");
-  redirect("/admin/pts?saved=1");
+  redirect(await gamePath("/admin/pts?saved=1"));
 }
 
 export async function savePtsTemplate(formData: FormData) {
   const name = String(formData.get("templateName") ?? "").trim();
   if (!name) {
-    redirect("/admin/pts?template=missing_name");
+    redirect(await gamePath("/admin/pts?template=missing_name"));
   }
 
   const placeTemplates = z.array(z.object({
@@ -166,7 +170,7 @@ export async function savePtsTemplate(formData: FormData) {
   };
 
   await saveExtras({ pts }, "/admin/pts");
-  redirect("/admin/pts?template=saved");
+  redirect(await gamePath("/admin/pts?template=saved"));
 }
 
 export async function checkTelegramConnection(formData: FormData) {
@@ -174,19 +178,19 @@ export async function checkTelegramConnection(formData: FormData) {
   const suffix = chatId ? "telegram=ready" : "telegram=missing_chat";
 
   revalidatePath("/admin/pts");
-  redirect(`/admin/pts?${suffix}`);
+  redirect(await gamePath(`/admin/pts?${suffix}`));
 }
 
 export async function awardPtsToRating() {
   revalidatePath("/admin/pts");
   revalidatePath("/admin/leaderboard");
-  redirect("/admin/pts?awarded=1");
+  redirect(await gamePath("/admin/pts?awarded=1"));
 }
 
 export async function refreshLeaderboard() {
   revalidatePath("/admin/pts");
   revalidatePath("/admin/leaderboard");
-  redirect("/admin/leaderboard?refresh=1");
+  redirect(await gamePath("/admin/leaderboard?refresh=1"));
 }
 
 async function saveExtras(

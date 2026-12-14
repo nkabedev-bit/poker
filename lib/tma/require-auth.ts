@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { bindGame, GAME_HEADER } from "@/lib/games/scope";
 import { validateInitData } from "./auth";
 import { readRole, ROLE_LABELS, type TmaRole } from "./roles";
 import { passwordStamp, readTmaSessionToken, TMA_SESSION_COOKIE } from "./web-session";
@@ -62,6 +63,14 @@ export async function requireTmaAuth(
 
   if (options.floorOnly && admin.role !== "floor") return refuse("Это доступно только флору", 403);
 
+  const path = new URL(request.url).pathname;
+  if (!/^\/api\/tma\/(client-bot|event-templates|events|schedule|me|games)(\/|$)/.test(path)) {
+    try {
+      bindGame(supabase, request.headers.get(GAME_HEADER));
+    } catch {
+      return refuse("Выберите доступный турнир", 409);
+    }
+  }
   return { ...admin, supabase };
 }
 

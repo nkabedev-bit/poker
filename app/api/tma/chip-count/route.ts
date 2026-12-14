@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { NextResponse } from "next/server";
 import { broadcastPublicState } from "@/lib/realtime/broadcast";
 import { readTableFormats } from "@/lib/tables/seating";
@@ -36,10 +37,7 @@ function signatureOf(adminName: string) {
 
 /** The tournament, its extras and whether the clock stands on a break this second. */
 async function loadRoom(auth: DeskAuth) {
-  const { data: tournament } = await auth.supabase
-    .from("tournaments")
-    .select("id, public_token, starting_stack")
-    .limit(1)
+  const { data: tournament } = await gameQuery(auth.supabase, "id, public_token, starting_stack")
     .single();
   if (!tournament) return null;
 

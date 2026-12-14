@@ -97,10 +97,12 @@ export function readLiveTournament(
  * the desk finishes it.
  */
 export function useLiveTournament({
+  game,
   enabled,
   initData,
   initial = null,
 }: {
+  game?: string;
   /** Whether a game could be on at all: away from game days nothing is asked. */
   enabled: boolean;
   initData: string;
@@ -120,7 +122,10 @@ export function useLiveTournament({
   const load = useCallback(async () => {
     try {
       const needsLevels = levels.length === 0;
-      const response = await fetch(`/api/client-tma/live${needsLevels ? "?levels=1" : ""}`, {
+      const query = new URLSearchParams();
+      if (needsLevels) query.set("levels", "1");
+      if (game) query.set("game", game);
+      const response = await fetch("/api/client-tma/live" + (query.size ? "?" + query : ""), {
         cache: "no-store",
         headers: { "X-Telegram-Init-Data": initData },
         signal: timeoutSignal(LIVE_REQUEST_TIMEOUT_MS),
@@ -145,7 +150,7 @@ export function useLiveTournament({
     } catch {
       // The next beat asks again. A card a few seconds stale beats an error on a phone.
     }
-  }, [initData, initial, levels.length]);
+  }, [game, initData, initial, levels.length]);
 
   useEffect(() => {
     // A game already under way is followed to its finish, whatever the clock says: the

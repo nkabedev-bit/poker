@@ -3,6 +3,8 @@ import type { LateEntryWindow } from "@/lib/events/late-entry";
 const MOSCOW_TIME_ZONE = "Europe/Moscow";
 
 export type TournamentEvent = {
+  gameTemplateId?: string;
+  gameRegistrationClosed?: boolean;
   badge: string | null;
   buyIn: number;
   /** What a "1+1" ticket costs for the two of them together. */
@@ -226,6 +228,8 @@ function optionalPositiveInt(value: unknown) {
 
 export function mapEventRow(row: Record<string, unknown>): TournamentEvent {
   return {
+    ...(row.game_template_id ? { gameTemplateId: String(row.game_template_id) } : {}),
+    ...(row.game_template_id && row.late_entry_finished_at ? { gameRegistrationClosed: true } : {}),
     badge: optionalText(row.badge),
     buyIn: Math.max(0, Number(row.buy_in) || 0),
     duoBuyIn: optionalPrice(row.duo_buy_in),
@@ -275,6 +279,7 @@ export function mapSignupRow(row: Record<string, unknown>): EventSignup {
 
 export function toEventRow(event: Omit<TournamentEvent, "id">) {
   return {
+    ...(event.gameTemplateId ? { game_template_id: event.gameTemplateId } : {}),
     badge: event.badge,
     buy_in: event.buyIn,
     duo_buy_in: event.duoBuyIn,
@@ -437,6 +442,7 @@ export function isEventOpenForSeating(event: TournamentEvent, now: Date) {
 }
 
 export function isUpcomingEvent(event: TournamentEvent, now: Date, lateEntryWindow?: LateEntryWindow | null) {
+  if (event.gameRegistrationClosed) return false;
   if (event.lateEntryStage && lateEntryWindow !== undefined) return lateEntryWindow?.open === true;
   const deadline = new Date(event.lateEntryUntil ?? event.startsAt);
   return deadline.getTime() >= now.getTime();

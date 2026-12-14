@@ -16,6 +16,8 @@ import { SubmitButton } from "@/components/admin/submit-button";
 import type { EventSignupWithPlayer } from "@/lib/events/store";
 import { utcISOToMoscowLocal } from "@/lib/client-bot/schedule-time";
 import type { EventTemplate } from "@/lib/events/templates";
+import type { GameTemplate } from "@/lib/games/templates";
+import { gameDeadline, levelChoices, posterDefaults } from "@/lib/games/poster";
 import { DEFAULT_LATE_ENTRY_STAGE, type LateEntryStageOption } from "@/lib/events/late-entry";
 import { LateEntryField } from "@/components/admin/late-entry-field";
 import {
@@ -32,6 +34,7 @@ const DEFAULT_BUY_IN = "1250";
 const DEFAULT_DUO_BUY_IN = "2000";
 
 const EMPTY_DRAFT = {
+  gameTemplate: "",
   badge: "",
   buyIn: DEFAULT_BUY_IN,
   duoBuyIn: DEFAULT_DUO_BUY_IN,
@@ -61,6 +64,7 @@ type Draft = typeof EMPTY_DRAFT;
 
 function toDraft(event: TournamentEvent, publishAt?: string): Draft {
   return {
+    gameTemplate: event.gameTemplateId ?? "",
     badge: event.badge ?? "",
     buyIn: event.buyIn ? String(event.buyIn) : "",
     duoBuyIn: event.duoBuyIn ? String(event.duoBuyIn) : "",
@@ -97,6 +101,8 @@ export function EventsManager({
   selectedEventId,
   signupCounts,
   signups,
+  savedLevels = {},
+  gameTemplates = [],
   templates = [],
 }: {
   events: TournamentEvent[];
@@ -110,9 +116,14 @@ export function EventsManager({
   selectedEventId: string | null;
   signupCounts: Record<string, number>;
   signups: EventSignupWithPlayer[];
+  savedLevels?: Record<string, LateEntryStageOption[]>;
+  gameTemplates?: GameTemplate[];
   templates?: EventTemplate[];
 }) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const linked = events.find(e => e.id === draft.id)?.gameTemplateId;
+  const game = !linked ? gameTemplates.find(t => t.id === draft.gameTemplate)?.config : undefined;
+  const gameOptions = game ? levelChoices(game.levels) : savedLevels[draft.id] ?? lateEntryOptions;
   const [templateName, setTemplateName] = useState("");
 
   const update = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
@@ -175,6 +186,18 @@ export function EventsManager({
           ) : null}
         </div>
 
+        {linked ? <p className="muted">У этой афиши есть отдельная игра. Изменения шаблона на неё не влияют.</p> :
+          gameTemplates.length > 0 && <label>Создать игру из шаблона
+            <select name="gameTemplate" value={draft.gameTemplate} onChange={e => {
+              const gameTemplate = e.target.value;
+              const template = gameTemplates.find(t => t.id === gameTemplate);
+              update(template ? posterDefaults(template) : { gameTemplate: "", lateEntryStage: "" });
+            }}>
+              <option value="">Только афиша</option>
+              {gameTemplates.map(t => <option value={t.id} key={t.id}>{t.name}</option>)}
+            </select>
+            {game && <span className="field-help">Отдельный таймер · {game.settings.tablesCount} стол. · {game.levels.length} этапов. Цену и стек можно изменить ниже.</span>}
+          </label>}
         <input name="id" type="hidden" value={draft.id} />
         <input name="posterUrl" type="hidden" value={draft.posterUrl} />
 
@@ -251,9 +274,9 @@ export function EventsManager({
           <label>
             Поздняя регистрация
             <LateEntryField
-              legacyUntil={draft.lateEntryUntil}
+              legacyUntil={gameDeadline(game, draft.startsAt, draft.lateEntryUntil)}
               onChange={(lateEntryStage) => update({ lateEntryStage })}
-              options={lateEntryOptions}
+              options={gameOptions}
               stage={draft.lateEntryStage}
               startsAt={draft.startsAt}
             />
@@ -613,6 +636,7 @@ export function EventsManager({
                   <tr key={event.id}>
                     <td>
                       <strong>{event.title}</strong>
+                      {event.gameTemplateId && <a className="ghost-button" href={`/admin/timer?game=${event.id}`}>Открыть игру</a>}
                       {event.badge ? <span className="muted"> · {event.badge}</span> : null}
                       {event.inviteOnly ? <span className="muted"> · {INVITE_ONLY_PILL}</span> : null}
                       {!event.inviteOnly && event.signupOpensAt ? (
@@ -670,12 +694,12 @@ export function EventsManager({
                           )}
                         </SubmitButton>
                       </form>
-                      <form action={deleteTournamentEvent}>
+                      {!event.gameTemplateId && <form action={deleteTournamentEvent}>
                         <input name="id" type="hidden" value={event.id} />
                         <SubmitButton className="ghost-button" pendingText="Удаляем...">
                           <Trash2 size={14} /> Удалить
                         </SubmitButton>
-                      </form>
+                      </form>}
                     </td>
                   </tr>
                 ))}

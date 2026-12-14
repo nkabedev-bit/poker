@@ -1,3 +1,4 @@
+import { gameQuery } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { syncFinanceSheetForTournament } from "@/lib/google-sheets";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
   const auth = await requireTmaAuth(request, { floorOnly: true });
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase.from("tournaments").select("id").limit(1).single();
+  const { data: t } = await gameQuery(auth.supabase, "id").single();
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
   const body = (await request.json().catch(() => null)) ?? {};

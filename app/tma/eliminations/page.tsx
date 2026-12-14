@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch, deskGame } from "@/lib/games/desk-fetch";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getTelegramWebApp, useTMA } from "../layout";
 import { isDealerLabel } from "@/lib/player-labels";
@@ -37,6 +39,25 @@ type PlayersResponse = {
 type PrizeStage = "kind" | "bigBlinds" | "points" | "jokerConfirm";
 
 type MysteryPassNote = { nickname: string };
+
+// An undo must never be picked up from another desk on the same device.
+function undoKey(key: string) {
+  const game = deskGame();
+  return game ? key + ":" + game : key;
+}
+
+function readUndo(key: string) {
+  try { return localStorage.getItem(undoKey(key)); } catch { return null; }
+}
+
+function saveUndo(key: string, value?: string) {
+  try {
+    if (value === undefined) localStorage.removeItem(undoKey(key));
+    else localStorage.setItem(undoKey(key), value);
+  } catch {
+    // The local shortcut is optional. The knockout has already reached the server.
+  }
+}
 
 function createClientRequestId() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
@@ -109,7 +130,7 @@ export default function TMAEliminationsPage() {
   }, []);
 
   const fetchPlayers = useCallback(async () => {
-    const res = await fetch("/api/tma/players", { headers: { "X-Telegram-Init-Data": initData } });
+    const res = await deskFetch("/api/tma/players", { headers: { "X-Telegram-Init-Data": initData } });
     if (res.ok) {
       const data = (await res.json()) as PlayersResponse;
       applyPlayersResponse(data);
@@ -122,14 +143,20 @@ export default function TMAEliminationsPage() {
     const timeout = window.setTimeout(() => {
       // A card link reads the roster itself, just below.
       if (!new URLSearchParams(window.location.search).get("out")) void fetchPlayers();
-      const storedId = localStorage.getItem("tma_last_elim");
-      const storedPlayerName = localStorage.getItem("tma_last_elim_player_name");
-      const storedSheet = localStorage.getItem("tma_last_elim_sheet");
-      const storedPasses = localStorage.getItem("tma_last_elim_passes");
+      const storedId = readUndo("tma_last_elim");
+      const storedPlayerName = readUndo("tma_last_elim_player_name");
+      const storedSheet = readUndo("tma_last_elim_sheet");
+      const storedPasses = readUndo("tma_last_elim_passes");
       if (storedId) setLastElimId(storedId);
       if (storedPlayerName) setLastElimPlayerName(storedPlayerName);
-      if (storedSheet) setLastSheetInfo(JSON.parse(storedSheet));
-      if (storedPasses) setLastElimPasses(JSON.parse(storedPasses));
+      try {
+        const sheet = storedSheet && JSON.parse(storedSheet);
+        const passes = storedPasses && JSON.parse(storedPasses);
+        if (sheet?.rowId && sheet?.sheetName) setLastSheetInfo(sheet);
+        if (Array.isArray(passes)) setLastElimPasses(passes.filter(p => typeof p?.nickname === "string"));
+      } catch {
+        // Ignore partial data left by an interrupted local write.
+      }
     }, 0);
     return () => window.clearTimeout(timeout);
   }, [fetchPlayers]);
@@ -271,7 +298,7 @@ export default function TMAEliminationsPage() {
         reentry_double: usesReentry && reentryDouble,
       };
 
-      const res = await fetch("/api/tma/eliminations", {
+      const res = await deskFetch("/api/tma/eliminations", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify(payload)
@@ -281,12 +308,15 @@ export default function TMAEliminationsPage() {
         const data = await res.json();
         tg?.HapticFeedback?.notificationOccurred?.("success");
         
-        localStorage.setItem("tma_last_elim", data.elimination.id);
-        localStorage.setItem("tma_last_elim_player_name", data.elimination.eliminated_name || eliminatedPlayer.name);
+        saveUndo("tma_last_elim", data.elimination.id);
+        saveUndo("tma_last_elim_player_name", data.elimination.eliminated_name || eliminatedPlayer.name);
         if (data.sheetsRowId) {
           const sheetInfo = { rowId: data.sheetsRowId, sheetName: data.sheetName };
-          localStorage.setItem("tma_last_elim_sheet", JSON.stringify(sheetInfo));
+          saveUndo("tma_last_elim_sheet", JSON.stringify(sheetInfo));
           setLastSheetInfo(sheetInfo);
+        } else {
+          saveUndo("tma_last_elim_sheet");
+          setLastSheetInfo(null);
         }
 
         setLastElimId(data.elimination.id);
@@ -310,12 +340,13 @@ export default function TMAEliminationsPage() {
           }))
           : [];
 
+        if (data.finishWarning) notifyEliminationFailed(tg, data.finishWarning);
         if (typeof data.prizeWarning === "string" && data.prizeWarning) {
           notifyEliminationFailed(tg, `${data.prizeWarning}. Вылет записан, фишки выдайте вручную.`);
         }
 
         if (passes.length > 0) {
-          localStorage.setItem("tma_last_elim_passes", JSON.stringify(passes));
+          saveUndo("tma_last_elim_passes", JSON.stringify(passes));
           setLastElimPasses(passes);
           tg?.showAlert?.(
             (data.mysteryPasses as Array<{ granted: boolean; nickname: string }>)
@@ -327,7 +358,7 @@ export default function TMAEliminationsPage() {
               .join("\n"),
           );
         } else {
-          localStorage.removeItem("tma_last_elim_passes");
+          saveUndo("tma_last_elim_passes");
           setLastElimPasses([]);
         }
       } else {
@@ -391,16 +422,21 @@ export default function TMAEliminationsPage() {
     if (!lastElimId) return;
 
     const tg = getTelegramWebApp();
-    await fetch(`/api/tma/eliminations/${lastElimId}/cancel`, {
+    const response = await deskFetch(`/api/tma/eliminations/${lastElimId}/cancel`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
       body: JSON.stringify({ ...(lastSheetInfo || {}), revoke_passes: revokePasses }),
-    });
+    }).catch(() => null);
+    if (!response?.ok) {
+      const failure = await response?.json().catch(() => null);
+      notifyEliminationFailed(tg, failure?.error || "Отмена не подтверждена. Проверьте список игроков.");
+      return;
+    }
     tg?.HapticFeedback?.notificationOccurred?.("success");
-    localStorage.removeItem("tma_last_elim");
-    localStorage.removeItem("tma_last_elim_player_name");
-    localStorage.removeItem("tma_last_elim_sheet");
-    localStorage.removeItem("tma_last_elim_passes");
+    saveUndo("tma_last_elim");
+    saveUndo("tma_last_elim_player_name");
+    saveUndo("tma_last_elim_sheet");
+    saveUndo("tma_last_elim_passes");
     setLastElimId(null);
     setLastElimPlayerName(null);
     setLastSheetInfo(null);

@@ -92,8 +92,18 @@ export function getMoscowDayRange(date = new Date()) {
   };
 }
 
-export function getEliminationSheetName(sessionStartedAt?: string | null) {
-  return getTodaySheetName(sessionStartedAt ? new Date(sessionStartedAt) : new Date());
+export function getEliminationSheetName(sessionStartedAt?: string | null, gameId?: string) {
+  const date = getTodaySheetName(sessionStartedAt ? new Date(sessionStartedAt) : new Date());
+  return gameId ? date + " · " + gameId : date;
+}
+
+async function gameSheet(db: SupabaseClient, tournamentId: string, start: string | null) {
+  if (process.env.TOURNAMENT_GAMES !== "1") return getEliminationSheetName(start);
+  // Use the poster date even before the first level, after midnight and on debt repayment.
+  const { data, error } = await db.from("tournament_events").select("starts_at")
+    .eq("id", tournamentId).not("game_template_id", "is", null).maybeSingle();
+  if (error) throw error;
+  return data ? getEliminationSheetName(data.starts_at, tournamentId) : getEliminationSheetName(start);
 }
 
 // A single game (registration + play) fits comfortably in this window, while the gap to
@@ -1222,7 +1232,7 @@ export async function syncFinanceSheetForTournament(
   const players = getFinanceRoster(extras, sessionStartedAt);
   if (!players) return null;
 
-  return syncFinanceSheet(getEliminationSheetName(sessionStartedAt), players, extras.settings);
+  return syncFinanceSheet(await gameSheet(supabase, tournamentId, sessionStartedAt), players, extras.settings);
 }
 
 /** The finance tab's "Оплатил" cell for one evening of one player. */
@@ -1235,7 +1245,7 @@ export type FinancePaymentMark = { gameStartedAt: string; playerName: string; st
  * of the player's row is the one thing touched: one read to find the rows and one write
  * for all of them, whatever the number of evenings the payment closed.
  */
-export async function markFinancePayments(marks: FinancePaymentMark[]) {
+export async function markFinancePayments(marks: FinancePaymentMark[], db?: SupabaseClient) {
   const spreadsheetId = process.env.GOOGLE_FINANCE_SHEET_ID;
   if (!spreadsheetId || !process.env.GOOGLE_SERVICE_ACCOUNT_KEY || marks.length === 0) return null;
 
@@ -1246,7 +1256,14 @@ export async function markFinancePayments(marks: FinancePaymentMark[]) {
 
   const byTab = new Map<string, FinancePaymentMark[]>();
   for (const mark of marks) {
-    const tab = getEliminationSheetName(mark.gameStartedAt);
+    let id: string | undefined;
+    if (process.env.TOURNAMENT_GAMES === "1") {
+      if (!db) throw Error("Для оплаты нужен идентификатор игры");
+      const { data, error } = await db.from("game_runs").select("game_id").eq("started_at", mark.gameStartedAt).maybeSingle();
+      if (error) throw error;
+      id = data?.game_id;
+    }
+    const tab = id && db ? await gameSheet(db, id, mark.gameStartedAt) : getEliminationSheetName(mark.gameStartedAt);
     if (!tabs.has(tab)) continue;
     byTab.set(tab, [...(byTab.get(tab) ?? []), mark]);
   }
@@ -1470,7 +1487,7 @@ export async function syncTournamentToSheets(
 
   const auth = await getAuth();
   const sheets = google.sheets({ version: "v4", auth });
-  const sheetName = getEliminationSheetName(sessionStartedAt);
+  const sheetName = await gameSheet(supabase, tournamentId, sessionStartedAt);
   const spreadsheetId = process.env.GOOGLE_SHEET_ID;
 
   await ensureSheetExists(sheets, spreadsheetId, sheetName);

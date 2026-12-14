@@ -1,3 +1,5 @@
+import { gameConflict, verifyTransfer } from "@/lib/games/transfer";
+import { gameQuery } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { getTournamentPtsSettings } from "@/lib/pts-rating";
 import { isDoubleReentryBannedByFormat } from "@/lib/tma/reentry-eligibility";
@@ -14,6 +16,7 @@ import {
 } from "@/lib/tournament-player-registration";
 import { findClientBotUserByNickname } from "@/lib/client-bot/nickname-match";
 import { listEvents, markTonightSignupSeated, readSignupFreeReentry } from "@/lib/events/store";
+import { selectedGame } from "@/lib/games/scope";
 import { findEventForWalkIn, isWomenEntryWaived } from "@/lib/events/types";
 import { readAddonChips } from "@/lib/timer/addons";
 import { getEffectiveTimerState, isReentryAvailable } from "@/lib/timer/calculate";
@@ -26,10 +29,7 @@ export async function GET(request: Request) {
   const auth = await requireTmaAuth(request);
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase
-    .from("tournaments")
-    .select("id")
-    .limit(1)
+  const { data: t } = await gameQuery(auth.supabase, "id")
     .single();
 
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
@@ -109,10 +109,7 @@ export async function POST(request: Request) {
   const auth = await requireTmaAuth(request);
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase
-    .from("tournaments")
-    .select("id, public_token, starting_stack")
-    .limit(1)
+  const { data: t } = await gameQuery(auth.supabase, "id, public_token, starting_stack")
     .single();
 
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
@@ -165,9 +162,16 @@ export async function POST(request: Request) {
   // that account, so without this lookup everything the player does would be counted for
   // nobody — and a player who signed in on the web has no Telegram id to fall back on.
   const match = await findClientBotUserByNickname(auth.supabase, String(name));
-  const event = match.user
-    ? findEventForWalkIn(await listEvents(auth.supabase, { publishedOnly: true }), new Date())
+  if (!(await verifyTransfer(auth.supabase, body, match.user?.id ?? null))) {
+    return NextResponse.json({ error: "Проверьте вылет и анкету игрока" }, { status: 409 });
+  }
+  const event = match.user || selectedGame(auth.supabase)
+    ? findEventForWalkIn((await listEvents(auth.supabase, { publishedOnly: true })).filter(e =>
+          selectedGame(auth.supabase) ? e.id === selectedGame(auth.supabase) : !e.gameTemplateId), new Date())
     : undefined;
+  if (selectedGame(auth.supabase) && (!event || event.inviteOnly || event.seasonTopExcluded)) {
+    return NextResponse.json({ error: "Проверьте дату и допуск. Посадите игрока по заявке." }, { status: 409 });
+  }
   const entryWaived = event ? isWomenEntryWaived(event, match.user?.gender) : false;
   const freeReentry = event && match.user?.id
     ? await readSignupFreeReentry(auth.supabase, event.id, match.user.id)
@@ -238,6 +242,7 @@ export async function POST(request: Request) {
       player,
     });
   } catch (error) {
+    if (gameConflict(error)) return NextResponse.json({ error: gameConflict(error) }, { status: 409 });
     if (isTournamentRegistrationCapacityError(error)) {
       const registeredPlayersCount = error instanceof TournamentRegistrationCapacityError
         ? error.registeredPlayersCount

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { gamesEnabled, isGameId } from "@/lib/games/scope";
 import { moscowLocalToUtcISO } from "@/lib/client-bot/schedule-time";
 import { LATE_ENTRY_STAGE_PATTERN } from "@/lib/events/late-entry";
 import type { TournamentEvent } from "@/lib/events/types";
@@ -57,14 +58,26 @@ export type EventInput = z.infer<typeof eventInputSchema>;
 
 export class EventInputError extends Error {}
 
-export function toEventDraft(input: EventInput): Omit<TournamentEvent, "id"> {
-  const startsAt = moscowLocalToUtcISO(input.startsAt);
-  const lateEntryStage = input.lateEntryStage && input.lateEntryStage !== "legacy" ? input.lateEntryStage : null;
-  const lateEntryUntil = !lateEntryStage && input.lateEntryUntil ? moscowLocalToUtcISO(input.lateEntryUntil) : null;
-
-  if (Number.isNaN(new Date(startsAt).getTime())) {
-    throw new EventInputError("Не удалось разобрать дату начала");
+export function readPosterGameTemplate(value: unknown) {
+  if (value == null || value === "") return {};
+  if (!gamesEnabled() || typeof value !== "string" || !isGameId(value)) {
+    throw new EventInputError("Шаблон игры недоступен. Обновите список и выберите шаблон заново.");
   }
+  return { gameTemplateId: value };
+}
+
+function eventDate(value: string) {
+  try {
+    return moscowLocalToUtcISO(value);
+  } catch {
+    throw new EventInputError("Проверьте время начала турнира и закрытия регистрации.");
+  }
+}
+
+export function toEventDraft(input: EventInput): Omit<TournamentEvent, "id"> {
+  const startsAt = eventDate(input.startsAt);
+  const lateEntryStage = input.lateEntryStage && input.lateEntryStage !== "legacy" ? input.lateEntryStage : null;
+  const lateEntryUntil = !lateEntryStage && input.lateEntryUntil ? eventDate(input.lateEntryUntil) : null;
 
   if (lateEntryUntil && new Date(lateEntryUntil) < new Date(startsAt)) {
     throw new EventInputError("Поздняя регистрация не может закрываться раньше начала турнира");

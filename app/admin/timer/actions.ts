@@ -1,6 +1,10 @@
 "use server";
 
+import { gameQuery, selectedGame } from "@/lib/games/scope";
+import { finishLinkedGame } from "@/lib/games/finish";
+
 import { revalidatePath } from "next/cache";
+import { gamePath } from "@/lib/games/admin";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { hasPublicEnv } from "@/lib/env";
@@ -40,13 +44,10 @@ async function loadTimerContext(): Promise<TimerContext> {
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, public_token, registration_minutes")
-    .limit(1)
+  const { data: tournament } = await gameQuery(supabase, "id, public_token, registration_minutes")
     .single();
 
-  if (!tournament) redirect("/admin/timer?error=no_tournament");
+  if (!tournament) redirect(await gamePath("/admin/timer?error=no_tournament"));
 
   const { data: state } = await supabase
     .from("timer_state")
@@ -103,11 +104,13 @@ async function updateTimerState(values: Record<string, unknown>) {
 
     const supabase = await createSupabaseServerClient();
 
-    await supabase
+    const { error } = await supabase
       .from("timer_state")
       .update(values)
       .eq("tournament_id", context.tournament.id);
 
+    if (error?.code === "P0001" || error?.code === "PT409") redirect(await gamePath("/admin/timer?error=game_start"));
+    if (error) throw error;
     await broadcastPublicState(context.tournament.public_token);
     revalidatePath("/admin/timer");
   } catch (error) {
@@ -257,10 +260,12 @@ export async function closeRegistration() {
 
   const supabase = await createSupabaseServerClient();
 
-  await supabase
+  const { error } = await supabase
     .from("tournaments")
     .update({ registration_status: "closed" })
     .eq("id", context.tournament.id);
+  if (error?.code === "PT409") redirect(await gamePath("/admin/timer?error=game_start"));
+  if (error) throw error;
 
   const extras = await loadTournamentExtras(context.tournament.id, supabase);
   if (extras.settings.tournamentFormat === "shotout") {
@@ -291,6 +296,15 @@ export async function finishTournament() {
   // The roster the desk will settle from, read before the finish clears it.
   const context = await loadTimerContext();
   const supabase = await createSupabaseServerClient();
+  if (selectedGame(supabase)) {
+    try {
+      await finishLinkedGame(supabase, context.tournament.id, context.tournament.public_token);
+    } catch {
+      redirect(await gamePath("/admin/timer?error=game_finish"));
+    }
+    revalidatePath("/admin", "layout");
+    return;
+  }
   const finished = await loadTournamentExtras(context.tournament.id, supabase);
 
   await saveTournamentResults({

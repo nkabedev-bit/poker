@@ -1,3 +1,8 @@
+import { gameConflict, verifyTransfer } from "@/lib/games/transfer";
+import { gamesEnabled } from "@/lib/games/store";
+import { getEvent } from "@/lib/events/store";
+import { canRegisterForEvent } from "@/lib/events/late-entry-store";
+import { selectedGame, gameQuery } from "@/lib/games/scope";
 import { NextResponse } from "next/server";
 import { adjustFreeEntries } from "@/lib/free-entries/adjust";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
@@ -23,10 +28,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const auth = await requireTmaAuth(request);
   if (auth.error) return auth.error;
 
-  const { data: t } = await auth.supabase
-    .from("tournaments")
-    .select("id, public_token, starting_stack")
-    .limit(1)
+  const { data: t } = await gameQuery(auth.supabase, "id, public_token, starting_stack")
     .single();
 
   if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
@@ -57,6 +59,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // up. The room is held to its chairs and the evening's numbers, both checked below.
   const signupStatus = String((signup as { status?: unknown }).status ?? "");
 
+  if (gamesEnabled()) {
+    const poster = await getEvent(auth.supabase, signup.event_id);
+    const game = selectedGame(auth.supabase);
+    if (!poster?.isPublished || (game ? signup.event_id !== game : !!poster.gameTemplateId)) {
+      return NextResponse.json({ error: "Заявка относится к другой игре" }, { status: 409 });
+    }
+    if (game && (!["signed_up", "reserved", "seated", "waitlist"].includes(signupStatus)
+      || !(await canRegisterForEvent(auth.supabase, poster)))) {
+      return NextResponse.json({ error: "Заявка недействительна или регистрация закрыта" }, { status: 409 });
+    }
+  }
   const extras = await loadTournamentExtras(t.id, auth.supabase);
   if (extras.shotoutFinalStartedAt) {
     return NextResponse.json({ error: "Поздняя регистрация закрыта: идёт финал Shotout" }, { status: 409 });
@@ -103,6 +116,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "У игрока нет никнейма в анкете" }, { status: 400 });
   }
 
+  if (!(await verifyTransfer(auth.supabase, body, accountId))) {
+    return NextResponse.json({ error: "Проверьте вылет и анкету игрока" }, { status: 409 });
+  }
   const alreadySeated = extras.players.find((item) =>
     accountId && item.accountId
       ? item.accountId === accountId
@@ -193,6 +209,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (typeof error === "object" && error !== null && "message" in error && error.message === "Discount no longer available") {
       return NextResponse.json({ error: "Скидка больше не закреплена за этой записью. Обновите список." }, { status: 409 });
     }
+    if (gameConflict(error)) return NextResponse.json({ error: gameConflict(error) }, { status: 409 });
     if (isTournamentRegistrationCapacityError(error)) {
       return NextResponse.json(
         {
@@ -253,7 +270,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // stands, the admin is told, and they scan a different card.
     if (cardError) {
       const message = String(cardError.message ?? "");
-      if (!message.includes("Card already issued")) throw cardError;
+      if (cardError.code !== "PT409" && !message.includes("Card already issued")) throw cardError;
 
       session = null;
       await auth.supabase.from("event_signups").update(seatedUpdate).eq("id", id);

@@ -667,6 +667,35 @@ describe("TMAEliminationsPage", () => {
     expect(screen.queryByText("Кто выбил?")).toBeNull();
   });
 
+  it("keeps the correct game shortcut after refused undo and ignores corrupt cached data", async () => {
+    const game = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const original = window.location.href;
+    window.history.replaceState(null, "", "/tma/eliminations?game=" + game);
+    const tg = window.Telegram!.WebApp!;
+    vi.mocked(tg.showConfirm).mockImplementation((_message, callback) => callback(true));
+    localStorage.setItem("tma_last_elim", "legacy");
+    localStorage.setItem("tma_last_elim:" + game, "one");
+    localStorage.setItem("tma_last_elim_passes:" + game, "broken");
+    const requests = vi.fn(async (url: RequestInfo | URL) =>
+      String(url).endsWith("/players") ? Response.json({ players: [] })
+        : Response.json({ error: "Игрок уже в другой игре" }, { status: 409 }));
+    vi.stubGlobal("fetch", requests);
+    try {
+      render(<TMAEliminationsPage />);
+      const button = await screen.findByRole("button", { name: /отменить последнее выбывание/i });
+      fireEvent.click(button);
+      await waitFor(() => expect(tg.showAlert).toHaveBeenCalledWith("Игрок уже в другой игре"));
+      expect(requests).toHaveBeenCalledWith("/api/tma/eliminations/one/cancel", expect.any(Object));
+      expect(localStorage.getItem("tma_last_elim:" + game)).toBe("one");
+      expect(localStorage.getItem("tma_last_elim")).toBe("legacy");
+      expect(tg.HapticFeedback.notificationOccurred).not.toHaveBeenCalledWith("success");
+    } finally {
+      window.history.replaceState(null, "", original);
+      sessionStorage.removeItem("poker.desk.game");
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("asks to confirm undo with the eliminated player name", async () => {
     localStorage.setItem("tma_last_elim", "elim-1");
     const showConfirm = vi.mocked(window.Telegram!.WebApp!.showConfirm);

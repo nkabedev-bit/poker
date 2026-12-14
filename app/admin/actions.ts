@@ -1,6 +1,9 @@
 "use server";
 
+import { selectedGame, gameQuery } from "@/lib/games/scope";
+
 import { revalidatePath } from "next/cache";
+import { gamePath } from "@/lib/games/admin";
 import { redirect } from "next/navigation";
 import { demoBlindLevels } from "@/lib/demo-state";
 import { hasPublicEnv } from "@/lib/env";
@@ -17,17 +20,15 @@ const resetTournamentValues = {
 
 export async function resetTournament() {
   if (!hasPublicEnv()) {
-    redirect("/admin/settings?demo=1");
+    redirect(await gamePath("/admin/settings?demo=1"));
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: tournament } = await supabase
-    .from("tournaments")
-    .select("id, public_token")
-    .limit(1)
+  if (selectedGame(supabase)) throw Error("Сброс связанной игры недоступен");
+  const { data: tournament } = await gameQuery(supabase, "id, public_token")
     .single();
 
-  if (!tournament) redirect("/admin/settings?error=no_tournament");
+  if (!tournament) redirect(await gamePath("/admin/settings?error=no_tournament"));
 
   await supabase
     .from("tournaments")
@@ -65,5 +66,5 @@ export async function resetTournament() {
   revalidatePath("/admin/settings");
   revalidatePath("/admin/blinds");
   revalidatePath("/admin/timer");
-  redirect("/admin/settings?reset=1");
+  redirect(await gamePath("/admin/settings?reset=1"));
 }

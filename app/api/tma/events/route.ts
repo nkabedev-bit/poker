@@ -1,9 +1,11 @@
+import { listGameTemplates, savedGameLevels } from "@/lib/games/store";
 import { after, NextResponse } from "next/server";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { countActiveSignups, listEvents, saveEvent } from "@/lib/events/store";
 import {
   eventInputSchema,
   EventInputError,
+  readPosterGameTemplate,
   readPublishAt,
   toEventDraft,
 } from "@/lib/events/input";
@@ -42,6 +44,8 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     lateEntryOptions,
+    gameTemplates: await listGameTemplates(auth.supabase),
+    savedLevels: await savedGameLevels(auth.supabase, events),
     events: events.map((event) => ({
       ...event,
       publishAt: publishTimes.get(event.id) ?? null,
@@ -66,18 +70,28 @@ export async function POST(request: Request) {
 
   try {
     // Read before the poster is written, so a time already gone saves nothing.
+    const gameTemplate = readPosterGameTemplate(body.gameTemplateId);
     const publishAt = readPublishAt(parsed.data);
     const posterUrl = body.posterDataUrl
       ? await uploadEventPosterDataUrl(auth.supabase, String(body.posterDataUrl))
       : parsed.data.posterUrl;
 
-    const event = await saveEvent(auth.supabase, toEventDraft({ ...parsed.data, posterUrl }));
+    const event = await saveEvent(auth.supabase, {
+      ...toEventDraft({ ...parsed.data, posterUrl }),
+      ...gameTemplate,
+    });
     if (publishAt) await savePublishAt(auth.supabase, event.id, publishAt);
 
     return NextResponse.json({ event: { ...event, publishAt } });
   } catch (error) {
+    if (body.gameTemplateId && (error as {code?: string})?.code === "P0002") {
+      return NextResponse.json({ error: "Шаблон игры был удалён. Обновите список и выберите другой." }, { status: 409 });
+    }
     if (error instanceof EventInputError || error instanceof PosterUploadError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    if (body.gameTemplateId && (error as {code?: string})?.code === "P0001") {
+      return NextResponse.json({ error: "Проверьте этап регистрации и блайнды выбранного шаблона." }, { status: 409 });
     }
     throw error;
   }

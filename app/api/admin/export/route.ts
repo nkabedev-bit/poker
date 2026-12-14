@@ -3,6 +3,7 @@ import { buildTournamentExportPayload } from "@/lib/admin/import-export";
 import { mapAdminStateRpc, type AdminStateRpc } from "@/lib/admin/admin-state-mapper";
 import { loadDemoPublicState } from "@/lib/demo-overrides";
 import { hasPublicEnv } from "@/lib/env";
+import { adminGameState } from "@/lib/games/scope";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function GET() {
@@ -17,7 +18,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data, error } = await supabase.rpc("get_admin_state");
+  const { data, error } = await adminGameState(supabase);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });

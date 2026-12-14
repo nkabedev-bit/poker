@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch } from "@/lib/games/desk-fetch";
+
 import type { SeatedPlayer } from "@/lib/timer/chip-count";
 
 /** A table as the desk counts it: its players in their chairs, and when it was saved. */
@@ -22,7 +24,7 @@ export type DeskChipCount = {
 /** The count of the break, or null when the server could not be read. */
 export async function loadDeskChipCount(initData: string): Promise<DeskChipCount | null> {
   try {
-    const response = await fetch("/api/tma/chip-count", {
+    const response = await deskFetch("/api/tma/chip-count", {
       cache: "no-store",
       headers: { "X-Telegram-Init-Data": initData },
     });

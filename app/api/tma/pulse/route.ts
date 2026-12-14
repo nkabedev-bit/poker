@@ -1,3 +1,4 @@
+import { selectedGame } from "@/lib/games/scope";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadTournamentVersion } from "@/lib/public-state";
@@ -11,9 +12,10 @@ export const dynamic = "force-dynamic";
  * everything the «Заявки» screen lists.
  */
 async function signupsStamp(supabase: SupabaseClient) {
-  const { count, data, error } = await supabase
-    .from("event_signups")
-    .select("updated_at", { count: "exact" })
+  const game = selectedGame(supabase);
+  let query = supabase.from("event_signups").select("updated_at", { count: "exact" });
+  if (game) query = query.eq("event_id", game);
+  const { count, data, error } = await query
     .order("updated_at", { ascending: false })
     .limit(1);
 

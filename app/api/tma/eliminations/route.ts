@@ -1,3 +1,5 @@
+import { gameQuery, selectedGame } from "@/lib/games/scope";
+import { finishLinkedGame, finishRetry } from "@/lib/games/finish";
 import { after, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
@@ -115,7 +117,7 @@ export async function POST(request: Request) {
   if (auth.error) return auth.error;
 
   try {
-    const { data: t } = await auth.supabase.from("tournaments").select("id, public_token, registration_status").limit(1).single();
+    const { data: t } = await gameQuery(auth.supabase, "id, public_token, registration_status").single();
     if (!t) return NextResponse.json({ error: "No tournament" }, { status: 404 });
 
     const body = await request.json();
@@ -272,7 +274,15 @@ export async function POST(request: Request) {
       finishPlace: number | null;
       tournamentFinished: boolean;
     };
-    if (tournamentFinished) {
+    let finishWarning: string | undefined;
+    if (tournamentFinished && selectedGame(auth.supabase)) {
+      try {
+        await finishLinkedGame(auth.supabase, t.id, t.public_token);
+      } catch {
+        // The knockout already happened. Keep its log, and leave the roster for retry.
+        finishWarning = "Вылет записан. " + finishRetry;
+      }
+    } else if (tournamentFinished) {
       await auth.supabase.from("timer_state").update({
         status: "finished",
         current_level_index: 0,
@@ -477,6 +487,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       elimination: bountyRecord,
+      finishWarning,
       mysteryPasses,
       prizeWarning: prizeChipsMissing
         ? "Фишки за большой блайнд не начислились — миграция 202609040005 не применена"

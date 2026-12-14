@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { selectedGame } from "@/lib/games/scope";
+import { buildNicknameKey } from "@/lib/players/nickname-key";
 import { loadTournamentExtras, saveTournamentExtras } from "@/lib/tournament-extras";
 import { REGISTRATION_NUMBERS_PER_EVENING } from "@/lib/player-registration-number";
 import { getPersistedPlayerLabel } from "@/lib/player-labels";
@@ -191,10 +193,20 @@ export async function withStatusGames(supabase: SupabaseClient, player: Tourname
   if (typeof player.statusGames === "number") return player;
 
   try {
-    const statusGames = await countPlayerGames(supabase, {
+    let statusGames = await countPlayerGames(supabase, {
       nickname: player.name,
       telegramId: player.telegramId ?? null,
     });
+    const game = selectedGame(supabase);
+    if (game) {
+      const { data, error } = await supabase.rpc("other_live_games", {
+        p_game: game, p_account: player.accountId ?? null,
+        p_telegram: player.telegramId ? String(player.telegramId) : null,
+        p_nick: buildNicknameKey(player.name),
+      });
+      if (error) throw error;
+      statusGames += Number(data ?? 0);
+    }
     // The first game already covers the entry, so keep any reserved pass for a later game.
     return {
       ...player,
@@ -203,6 +215,7 @@ export async function withStatusGames(supabase: SupabaseClient, player: Tourname
       ...(statusGames === 0 && player.entryDiscount ? { entryDiscount: undefined } : {}),
     };
   } catch (error) {
+    if (selectedGame(supabase)) throw error;
     console.error(`Failed to count the games of ${player.name} for their status`, error);
     return player;
   }

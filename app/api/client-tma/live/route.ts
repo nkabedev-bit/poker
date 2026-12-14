@@ -1,3 +1,4 @@
+import { isGameId } from "@/lib/games/scope";
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { readClientLiveState } from "@/lib/client-tma/live-state";
@@ -17,10 +18,12 @@ export async function GET(request: Request) {
   const auth = requireClientSignedIn(request);
   if (auth.error) return auth.error;
 
+  const game = new URL(request.url).searchParams.get("game") || undefined;
+  if (game && (!isGameId(game) || process.env.TOURNAMENT_GAMES !== "1")) return NextResponse.json({ live: null });
   const includeLevels = new URL(request.url).searchParams.get("levels") === "1";
 
   try {
-    const live = await readClientLiveState(createSupabaseAdminClient(), { includeLevels });
+    const live = await readClientLiveState(createSupabaseAdminClient(), { includeLevels, ...(game ? { game } : {}) });
 
     return NextResponse.json({ live }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

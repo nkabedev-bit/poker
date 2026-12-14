@@ -1,5 +1,7 @@
 "use client";
 
+import { deskFetch } from "@/lib/games/desk-fetch";
+
 import { useCallback, useEffect, useState } from "react";
 import {
   CalendarClock,
@@ -110,10 +112,10 @@ export default function TMASignupsPage() {
     try {
       const chosen = selectedId ? `?eventId=${encodeURIComponent(selectedId)}` : "";
       const [signupsRes, playersRes] = await Promise.all([
-        fetch(`/api/tma/event-signups${chosen}`, {
+        deskFetch(`/api/tma/event-signups${chosen}`, {
           headers: { "X-Telegram-Init-Data": initData },
         }),
-        fetch("/api/tma/players", { headers: { "X-Telegram-Init-Data": initData } }),
+        deskFetch("/api/tma/players", { headers: { "X-Telegram-Init-Data": initData } }),
       ]);
 
       if (signupsRes.ok) setData(await signupsRes.json());
@@ -169,7 +171,7 @@ export default function TMASignupsPage() {
 
     setSeatingId(entry.id);
     try {
-      const res = await fetch(`/api/tma/event-signups/${entry.id}/seat`, {
+      const res = await deskFetch(`/api/tma/event-signups/${entry.id}/seat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify({
@@ -242,7 +244,7 @@ export default function TMASignupsPage() {
 
     setSeatingId(signup.id);
     try {
-      const res = await fetch(`/api/tma/event-signups/${signup.id}/seat`, {
+      const res = await deskFetch(`/api/tma/event-signups/${signup.id}/seat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify({

@@ -1400,3 +1400,22 @@
   gap: 2px;
   padding: 8px 0;
 }
+
+.tma-game-picker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.tma-game-picker select {
+  flex: 1;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid #96845e88;
+  background: #222320;
+  color: #ffda8c;
+  border-radius: 10px;
+}

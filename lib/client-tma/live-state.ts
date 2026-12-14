@@ -83,13 +83,16 @@ function mapState(row: Record<string, unknown>): ClientLiveState {
  */
 export async function readClientLiveState(
   supabase: SupabaseClient,
-  { includeLevels = false, now = Date.now() }: { includeLevels?: boolean; now?: number } = {},
+  { includeLevels = false, game, now = Date.now() }: { game?: string; includeLevels?: boolean; now?: number } = {},
 ): Promise<ClientLiveState | null> {
-  const key = includeLevels ? "levels" : "state";
+  const prefix = game ? game + "/" : "";
+  const key = prefix + (includeLevels ? "levels" : "state");
   const cached = readCache(key, now);
   if (cached) return cached.value;
 
-  const { data, error } = await supabase.rpc("get_client_live_state", {
+  const { data, error } = game
+    ? await supabase.rpc("get_game_live_state", { p_game: game, p_include_levels: includeLevels })
+    : await supabase.rpc("get_client_live_state", {
     p_include_levels: includeLevels,
   });
 
@@ -98,10 +101,11 @@ export async function readClientLiveState(
   const state = data ? mapState(data as Record<string, unknown>) : null;
   const value = state && isTournamentUnderway(state.status) ? state : null;
 
+  if (cache.size >= 100) cache.clear();
   cache.set(key, { readAt: now, value });
   // A reading with the levels answers a question asked without them just as well, so a
   // phone that opened the app a moment ago spares the room a second read.
-  if (includeLevels && value) cache.set("state", { readAt: now, value });
+  if (includeLevels && value) cache.set(prefix + "state", { readAt: now, value });
 
   return value;
 }

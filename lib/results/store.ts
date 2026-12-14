@@ -19,7 +19,17 @@ async function resolveGameTitle(
   supabase: SupabaseClient,
   startedAt: Date,
   fallbackTitle: string,
+  tournamentId: string,
 ) {
+  if (process.env.TOURNAMENT_GAMES === "1") {
+    const { data: timer, error } = await supabase.from("timer_state").select("event_id")
+      .eq("tournament_id", tournamentId).single();
+    if (error) throw error;
+    if (!timer.event_id) return { eventId: null, title: fallbackTitle };
+    const poster = await supabase.from("tournament_events").select("id, title").eq("id", timer.event_id).single();
+    if (poster.error) throw poster.error;
+    return { eventId: poster.data.id as string, title: poster.data.title as string };
+  }
   const dayStart = new Date(startedAt);
   dayStart.setUTCHours(0, 0, 0, 0);
   const dayEnd = new Date(dayStart);
@@ -111,6 +121,7 @@ export async function saveTournamentResults({
     supabase,
     startedAt,
     (tournament as { name?: string } | null)?.name || "Турнир",
+    tournamentId,
   );
 
   // Which of the club's tournaments this was, written on every row of it: a first place
@@ -188,6 +199,7 @@ export async function saveTournamentResults({
           tournamentId,
         });
       } catch (financeError) {
+        if (eventId === tournamentId) throw financeError;
         console.error("Failed to save tournament finances snapshot", financeError);
       }
       return { saved: rows.length };
