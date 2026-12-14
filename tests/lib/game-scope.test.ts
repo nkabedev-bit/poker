@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { bindGame, gameQuery, selectedGame } from "@/lib/games/scope";
-import { getEliminationSheetName } from "@/lib/google-sheets";
+import { gameTabNames } from "@/lib/games/sheet-tabs";
 
 const a = "22222222-1111-1111-1111-111111111111";
 const b = "22222222-1111-1111-1111-111111111112";
@@ -33,6 +33,8 @@ it("does not accept an extra game on an unmigrated server", () => {
 });
 it("uses separate tabs on the same date even when the start time is identical", () => {
   const time = "2026-12-19T15:00:00Z";
-  expect(getEliminationSheetName(time)).toBe("19/12");
-  expect(getEliminationSheetName(time, a)).not.toBe(getEliminationSheetName(time, b));
+  const games = [b,a].map(id => ({id, title: "Turbo", starts_at: time}));
+  const tabs = gameTabNames({ id: a, date: "19/12", games });
+  expect(tabs.get(a)).toBe("19/12 · Turbo · 18:00");
+  expect(tabs.get(b)).toBe("19/12 · Turbo · 18:00 · 2");
 });

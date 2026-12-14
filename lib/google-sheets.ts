@@ -1,3 +1,4 @@
+import { gameTabPlan, tabOwner, type GameDay } from "@/lib/games/sheet-tabs";
 import { google, type sheets_v4 } from "googleapis";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPaymentMethodLabel } from "@/lib/finance/payment-method";
@@ -92,18 +93,44 @@ export function getMoscowDayRange(date = new Date()) {
   };
 }
 
-export function getEliminationSheetName(sessionStartedAt?: string | null, gameId?: string) {
-  const date = getTodaySheetName(sessionStartedAt ? new Date(sessionStartedAt) : new Date());
-  return gameId ? date + " · " + gameId : date;
+export function getEliminationSheetName(sessionStartedAt?: string | null) {
+  return getTodaySheetName(sessionStartedAt ? new Date(sessionStartedAt) : new Date());
 }
 
-async function gameSheet(db: SupabaseClient, tournamentId: string, start: string | null) {
+const TAB_FIELDS = "sheets(properties(sheetId,title),developerMetadata(metadataKey,metadataValue))";
+type SheetTarget = string | GameDay;
+
+async function gameSheet(db: SupabaseClient, tournamentId: string, start: string | null): Promise<SheetTarget> {
   if (process.env.TOURNAMENT_GAMES !== "1") return getEliminationSheetName(start);
-  // Use the poster date even before the first level, after midnight and on debt repayment.
   const { data, error } = await db.from("tournament_events").select("starts_at")
     .eq("id", tournamentId).not("game_template_id", "is", null).maybeSingle();
   if (error) throw error;
-  return data ? getEliminationSheetName(data.starts_at, tournamentId) : getEliminationSheetName(start);
+  if (!data) return getEliminationSheetName(start);
+  const date = new Date(data.starts_at);
+  const { startIso, endIso } = getMoscowDayRange(date);
+  const day = await db.from("tournament_events").select("id,title,starts_at")
+    .not("game_template_id", "is", null).gte("starts_at", startIso).lt("starts_at", endIso);
+  if (day.error) throw day.error;
+  return { date: getSheetNameForDate(date), id: tournamentId, games: day.data };
+}
+
+async function ensureGameTab(sheets: sheets_v4.Sheets, spreadsheetId: string, target: SheetTarget): Promise<string> {
+  if (typeof target === "string") {
+    await ensureSheetExists(sheets, spreadsheetId, target);
+    return target;
+  }
+  for (let attempt = 0; ; attempt++) {
+    const meta = await sheets.spreadsheets.get({ spreadsheetId, fields: TAB_FIELDS });
+    const { title, requests } = gameTabPlan(target, meta.data.sheets ?? []);
+    if (!requests.length) return title;
+    try {
+      await withRateLimitRetry(() => sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests } }));
+      return title;
+    } catch (error) {
+      // Two desks may attempt to add the same tab. Re-read its owner before writing.
+      if (attempt || (error as { code?: number }).code !== 400) throw error;
+    }
+  }
 }
 
 // A single game (registration + play) fits comfortably in this window, while the gap to
@@ -209,12 +236,10 @@ async function ensureSheetExists(
   spreadsheetId: string,
   sheetName: string,
 ) {
-  const meta = await sheets.spreadsheets.get({ spreadsheetId });
-  const exists = meta.data.sheets?.some(
-    (s: sheets_v4.Schema$Sheet) => s.properties?.title === sheetName
-  );
-
-  if (exists) return;
+  const meta = await sheets.spreadsheets.get({ spreadsheetId, fields: TAB_FIELDS });
+  const existing = meta.data.sheets?.find(s => s.properties?.title === sheetName);
+  if (existing && tabOwner(existing)) throw Error("Вкладка принадлежит турниру из афиши");
+  if (existing) return;
 
   try {
     await withRateLimitRetry(() =>
@@ -229,8 +254,10 @@ async function ensureSheetExists(
         },
       }),
     );
-  } catch {
-    console.log("Sheet creation race condition handled");
+  } catch (error) {
+    const fresh = await sheets.spreadsheets.get({ spreadsheetId, fields: TAB_FIELDS });
+    const tab = fresh.data.sheets?.find(s => s.properties?.title === sheetName);
+    if (!tab || tabOwner(tab)) throw error;
   }
 }
 
@@ -1180,7 +1207,7 @@ export function buildFinanceSheetGrid(
 // main sync, so the caller swallows them — the money is recomputed from scratch on the
 // next sync anyway.
 export async function syncFinanceSheet(
-  sheetName: string,
+  target: SheetTarget,
   players: TournamentPlayer[],
   settings: TournamentExtras["settings"],
 ) {
@@ -1189,7 +1216,7 @@ export async function syncFinanceSheet(
 
   const auth = await getAuth();
   const sheets = google.sheets({ version: "v4", auth });
-  await ensureSheetExists(sheets, spreadsheetId, sheetName);
+  const sheetName = await ensureGameTab(sheets, spreadsheetId, target);
 
   const values = buildFinanceSheetGrid(players, getFinancePrices(settings));
 
@@ -1251,8 +1278,8 @@ export async function markFinancePayments(marks: FinancePaymentMark[], db?: Supa
 
   const auth = await getAuth();
   const sheets = google.sheets({ version: "v4", auth });
-  const meta = await sheets.spreadsheets.get({ spreadsheetId, fields: "sheets.properties.title" });
-  const tabs = new Set(meta.data.sheets?.map((sheet) => sheet.properties?.title ?? "") ?? []);
+  const meta = await sheets.spreadsheets.get({ spreadsheetId, fields: TAB_FIELDS });
+  const tabs = meta.data.sheets ?? [];
 
   const byTab = new Map<string, FinancePaymentMark[]>();
   for (const mark of marks) {
@@ -1263,8 +1290,14 @@ export async function markFinancePayments(marks: FinancePaymentMark[], db?: Supa
       if (error) throw error;
       id = data?.game_id;
     }
-    const tab = id && db ? await gameSheet(db, id, mark.gameStartedAt) : getEliminationSheetName(mark.gameStartedAt);
-    if (!tabs.has(tab)) continue;
+    const legacy = getEliminationSheetName(mark.gameStartedAt);
+    const tab = tabs.find(sheet => {
+      const owner = tabOwner(sheet);
+      if (owner) return owner === id;
+      const title = sheet.properties?.title;
+      return id ? title?.endsWith(" · " + id) : title === legacy;
+    })?.properties?.title;
+    if (!tab) continue;
     byTab.set(tab, [...(byTab.get(tab) ?? []), mark]);
   }
   if (byTab.size === 0) return { marked: 0 };
@@ -1272,7 +1305,7 @@ export async function markFinancePayments(marks: FinancePaymentMark[], db?: Supa
   const tabNames = [...byTab.keys()];
   const names = await sheets.spreadsheets.values.batchGet({
     spreadsheetId,
-    ranges: tabNames.map((tab) => `'${tab}'!B:B`),
+    ranges: tabNames.map((tab) => `'${tab.replaceAll("'", "''")}'!B:B`),
   });
 
   const paidColumn = getSheetColumnName(FINANCE_SHEET_HEADERS.indexOf("Оплатил") + 1);
@@ -1286,7 +1319,7 @@ export async function markFinancePayments(marks: FinancePaymentMark[], db?: Supa
       // Row 1 is the header; the totals row is never a player's name.
       const row = column.indexOf(buildNicknameKey(mark.playerName));
       if (row < 1) continue;
-      data.push({ range: `'${tab}'!${paidColumn}${row + 1}`, values: [[mark.status]] });
+      data.push({ range: `'${tab.replaceAll("'", "''")}'!${paidColumn}${row + 1}`, values: [[mark.status]] });
     }
   });
 
@@ -1487,10 +1520,9 @@ export async function syncTournamentToSheets(
 
   const auth = await getAuth();
   const sheets = google.sheets({ version: "v4", auth });
-  const sheetName = await gameSheet(supabase, tournamentId, sessionStartedAt);
+  const target = await gameSheet(supabase, tournamentId, sessionStartedAt);
   const spreadsheetId = process.env.GOOGLE_SHEET_ID;
-
-  await ensureSheetExists(sheets, spreadsheetId, sheetName);
+  const sheetName = await ensureGameTab(sheets, spreadsheetId, target);
 
   const bountyType = scoring.bountyType;
 
@@ -1528,7 +1560,7 @@ export async function syncTournamentToSheets(
   // settled up once the room emptied are ticked there and nowhere else.
   try {
     await syncFinanceSheet(
-      sheetName,
+      target,
       getFinanceRoster(extras, sessionStartedAt) ?? standingsPlayers,
       extras.settings,
     );
@@ -1552,6 +1584,9 @@ export async function clearTournamentSheet(spreadsheetId: string, sheetName: str
   const auth = await getAuth();
   const sheets = google.sheets({ version: "v4", auth });
 
+  const meta = await sheets.spreadsheets.get({ spreadsheetId, fields: TAB_FIELDS });
+  const tab = meta.data.sheets?.find(s => s.properties?.title === sheetName);
+  if (tab && tabOwner(tab)) throw Error("Нельзя очистить вкладку турнира из афиши");
   await sheets.spreadsheets.values.clear({
     spreadsheetId,
     range: `'${sheetName}'!A2:P`,

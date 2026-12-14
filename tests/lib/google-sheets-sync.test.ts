@@ -18,6 +18,9 @@ function quotaError() {
 }
 
 const valuesApi = {
+  batchGet: vi.fn(async (_params: { ranges: string[] }) => ({
+    data: { valueRanges: [{ values: [["Игрок"], ["Alex"]] }] },
+  })),
   append: vi.fn(async (params: { range: string }) => {
     calls.push({ method: "values.append", range: params.range });
     return { data: { updates: { updatedRange: `'${SHEET}'!A2:D2` } } };
@@ -73,6 +76,7 @@ vi.mock("googleapis", () => ({
 }));
 
 const {
+  markFinancePayments,
   appendFreeEntryGrant,
   buildFreeEntryGrantRow,
   getEliminationSheetName,
@@ -455,4 +459,37 @@ describe("free entry ledger", () => {
 
     expect(writeCalls()).toHaveLength(0);
   });
+});
+
+it("targets the same poster in results, finance and late payments after a tab rename", async () => {
+  vi.stubEnv("TOURNAMENT_GAMES", "1");
+  try {
+    process.env.GOOGLE_FINANCE_SHEET_ID = "finance-id";
+    const id = "77777777-1111-1111-1111-111111111111";
+    const first = { id, title: "Turbo", starts_at: "2026-12-13T21:15:00Z" };
+    const second = { ...first, title: "Classic", id: "88888888-1111-1111-1111-111111111111" };
+    const plain = fakeSupabase(extrasWith(roster), []);
+    const query = {
+      select: () => query, eq: () => query, not: () => query, gte: () => query,
+      lt: async () => ({ data: [first, second] }),
+      maybeSingle: async () => ({ data: { ...first, game_id: id } }),
+    };
+    const db = { from: (table: string) =>
+      ["game_runs", "tournament_events"].includes(table) ? query : plain.from(table),
+    } as unknown as SupabaseClient;
+    const result = await syncTournamentToSheets(db, id);
+    expect(result?.sheetName).toBe("14/12 · Turbo");
+    expect(spreadsheetsApi.batchUpdate.mock.calls.map(([p]) => p.spreadsheetId)).toEqual(["sheet-id", "finance-id"]);
+    expect(valuesApi.update.mock.calls[0][0].range).toContain("'14/12 · Turbo'!");
+    const metadata = spreadsheetsApi.batchUpdate.mock.calls[1][0].requestBody!.requests![1].createDeveloperMetadata!.developerMetadata!;
+    spreadsheetsApi.get.mockResolvedValueOnce({ data: { sheets: [
+      { properties: { title: "14/12" } },
+      { properties: { title: "14/12 · Turbo II" }, developerMetadata: [metadata] },
+    ] } });
+    const payment = await markFinancePayments([{ gameStartedAt: first.starts_at, playerName: "Alex", status: "Да" }], db);
+    expect(payment?.marked).toBe(1);
+    expect(valuesApi.batchGet.mock.calls[0][0].ranges).toEqual(["'14/12 · Turbo II'!B:B"]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
