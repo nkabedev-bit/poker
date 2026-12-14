@@ -100,6 +100,14 @@ export function shiftDay(day: string, days: number) {
   return new Date(Date.parse(day) + days * dayMs).toISOString().slice(0, 10);
 }
 
+export function firstOfWeek(day: string) {
+  return shiftDay(day, -((new Date(day).getUTCDay() + 6) % 7));
+}
+
+export function firstOfMonth(day: string) {
+  return `${day.slice(0, 7)}-01`;
+}
+
 function isDay(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value))
     && new Date(value).toISOString().slice(0, 10) === value;
@@ -124,7 +132,7 @@ export function readFilters(query: Query, today: string): Filters {
   const start = get("from");
   const end = get("to");
   const days = [
-    isDay(start) ? start : shiftDay(today, -29),
+    isDay(start) ? start : firstOfWeek(today),
     isDay(end) ? end : today,
   ].sort();
   const requestedMonth = get("month");

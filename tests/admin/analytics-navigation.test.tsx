@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { PassReport } from "@/app/analytics/pass-report";
 import { WheelReport } from "@/app/analytics/wheel-report";
-import { TournamentLinks } from "@/app/analytics/report-ui";
+import { FilterBar, TournamentLinks } from "@/app/analytics/report-ui";
 import { readFilters, reportBounds } from "@/lib/analytics/filters";
 import type { Reward } from "@/lib/analytics/report";
 import type { WheelPlayerBalance } from "@/lib/analytics/wheel-balances";
@@ -29,7 +29,7 @@ function urlOf(link: HTMLElement) {
   return new URL((link as HTMLAnchorElement).href);
 }
 
-function passReport(url = new URL("https://example.test/analytics")) {
+function passReport(url = new URL("https://example.test/analytics?from=2026-12-01&to=2026-12-15")) {
   const filters = readFilters(Object.fromEntries(url.searchParams), today);
   const { from, to } = reportBounds(filters);
   const issued = rewards.filter(({ created_at }) =>
@@ -40,6 +40,22 @@ function passReport(url = new URL("https://example.test/analytics")) {
 afterEach(cleanup);
 
 describe("Analytics navigation", () => {
+  it("offers calendar weeks and months across the year boundary", () => {
+    const day = "2027-01-03";
+    render(<FilterBar filters={readFilters({}, day)} today={day} />);
+    const links = within(screen.getByLabelText("Быстрый выбор периода")).getAllByRole("link");
+    expect(links.map((link) => {
+      const params = urlOf(link).searchParams;
+      return [link.textContent, params.get("from"), params.get("to")];
+    })).toEqual([
+      ["Эта неделя", "2026-12-28", day],
+      ["Прошлая неделя", "2026-12-21", "2026-12-27"],
+      ["Этот месяц", "2027-01-01", day],
+      ["Прошлый месяц", "2026-12-01", "2026-12-31"],
+    ]);
+    expect(links[0].getAttribute("aria-current")).toBe("true");
+  });
+
   it("opens all recipients of a reward, groups repeat awards and links to the next page", () => {
     const { rerender } = render(passReport());
     const spinUrl = urlOf(screen.getByRole("link", { name: /Спин/ }));
