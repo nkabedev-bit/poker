@@ -794,6 +794,7 @@ export default function ClientEventPage() {
   const reservedDiscountNote = entryWaived || firstGame
     ? "Вход для вас бесплатный. Скидка сохранится."
     : "Скидка закреплена за этой записью. Её спишут при посадке на игру.";
+  const visibleSeats = signupNotOpen ? undefined : freeSeats;
   const freeSeatsLine = [
     `Обычных — ${freeSeats.regular === null ? "есть места" : freeSeats.regular > 0 ? `${freeSeats.regular} свободно` : "разобрали"}`,
     ...(offersDuo ? [`1+1 — ${freeSeats.duo > 0 ? freeSeats.duo : "разобрали"}`] : []),
@@ -961,7 +962,7 @@ export default function ClientEventPage() {
                 heading by the gap of a wrapper of its own. */}
             <div className="flex flex-col">
               <SectionHeader title={event.signedUp || event.reservedTicket ? "Ваш билет" : "Билет"} />
-              {!event.signedUp && !event.reservedTicket && ticketsInRow > 1 ? (
+              {visibleSeats && !event.signedUp && !event.reservedTicket && ticketsInRow > 1 ? (
                 <p className="text-[13px] text-club-muted">{freeSeatsLine}</p>
               ) : null}
             </div>
@@ -971,7 +972,7 @@ export default function ClientEventPage() {
                   kind="regular"
                   listPrice={regularListPrice}
                   price={regularPrice}
-                  seats={freeSeats.regular}
+                  seats={visibleSeats?.regular}
                   stamp={heldTicket === "regular" ? heldStamp : undefined}
                   state={heldTicket === "regular" ? "chosen" : "muted"}
                 />
@@ -981,7 +982,7 @@ export default function ClientEventPage() {
                     listPrice={duoListPrice}
                     note={freeEntry ? "Ваша часть билета на двоих" : undefined}
                     price={duoPrice}
-                    seats={freeSeats.duo}
+                    seats={visibleSeats?.duo}
                     stamp={heldTicket === "duo" || heldTicket === "duo_plus_one" ? heldStamp : undefined}
                     state={heldTicket === "duo" || heldTicket === "duo_plus_one" ? "chosen" : "muted"}
                   />
@@ -994,7 +995,7 @@ export default function ClientEventPage() {
                   listPrice={regularListPrice}
                   onSelect={event.inviteOnly ? undefined : () => selectTicket("regular")}
                   price={regularPrice}
-                  seats={freeSeats.regular}
+                  seats={visibleSeats?.regular}
                   state={event.inviteOnly ? "muted" : ticketType === "regular" ? "chosen" : "idle"}
                 />
                 {offersDuo ? (
@@ -1004,7 +1005,7 @@ export default function ClientEventPage() {
                     note={freeEntry ? "Ваша часть билета на двоих" : undefined}
                     onSelect={event.inviteOnly ? undefined : () => selectTicket("duo")}
                     price={duoPrice}
-                    seats={freeSeats.duo}
+                    seats={visibleSeats?.duo}
                     state={event.inviteOnly ? "muted" : ticketType === "duo" ? "chosen" : "idle"}
                   />
                 ) : null}
@@ -1740,15 +1741,15 @@ function TicketOption({
   note?: string;
   onSelect?: () => void;
   price: number | null;
-  seats: number | null;
+  seats: number | null | undefined;
   stamp?: TicketStamp;
   state: "chosen" | "idle" | "muted";
 }) {
-  const soldOut = seats !== null && seats <= 0;
+  const soldOut = seats != null && seats <= 0;
   const chosen = state === "chosen";
   // The last seats of a kind pulse; a ticket that is sold out or not on the table keeps
   // still.
-  const lastSeats = seats !== null && seats > 0 && seats <= LAST_SEATS && state !== "muted";
+  const lastSeats = seats != null && seats > 0 && seats <= LAST_SEATS && state !== "muted";
 
   return (
     <ChoiceRow
@@ -1778,7 +1779,7 @@ function TicketOption({
             >
               Вы записаны
             </span>
-          ) : (
+          ) : seats !== undefined ? (
             <span
               className={`text-[11px] font-bold ${
                 lastSeats ? "client-blink text-club-rose" : soldOut ? "text-club-faint" : "text-club-mint"
@@ -1786,7 +1787,7 @@ function TicketOption({
             >
               {kind === "duo" ? duoSeatsLabel(seats) : seatsLabel(seats)}
             </span>
-          )}
+          ) : null}
         </span>
       }
       title={TICKET_TITLES[kind]}
