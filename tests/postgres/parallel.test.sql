@@ -8,6 +8,7 @@ declare
   seat_a jsonb;
   seat_b jsonb;
   original timestamptz;
+  token_a uuid; token_b uuid;
 begin
   insert into game_templates(name,config) values ('Parallel',
     '{"version":1,"title":"Test","minutes":80,"stack":20000,"settings":{"tablesCount":1},"points":{},"prizes":[],
@@ -29,6 +30,11 @@ begin
   insert into event_signups(event_id,telegram_id,user_id) values(b,12,u);
   update timer_state set status='running',level_started_at=now(),registration_closes_at=null where tournament_id in(a,b);
   assert (select count(distinct started_at)=2 from game_runs where game_id in(a,b));
+  select token into strict token_a from claim_start_attendance(a) where chat_id=12;
+  select token into strict token_b from claim_start_attendance(b) where chat_id=12;
+  assert token_a<>token_b;
+  assert answer_start_attendance(token_a,12,true)=a;
+  assert (select coming is null from start_attendance where token=token_b);
   select started_at into original from game_runs where game_id=b;
   update timer_state set status='paused',paused_remaining_seconds=100 where tournament_id=a;
   assert (get_game_live_state(a,true)->>'status')='paused';

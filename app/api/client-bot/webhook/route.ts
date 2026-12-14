@@ -1,3 +1,4 @@
+import { answerStartAttendance, parseStartAttendance } from "@/lib/events/start-attendance";
 import { after } from "next/server";
 import { webhookCallback, type Context } from "grammy";
 import { createBot } from "@/lib/telegram/bot-client";
@@ -339,6 +340,21 @@ bot.on("callback_query", async (ctx) => {
   if (ctx.callbackQuery.data === GET_PASSWORD_CALLBACK_DATA) {
     await safeAnswerCallbackQuery(ctx);
     await replyWithLoginPassword(ctx);
+    return;
+  }
+
+  const attendance = parseStartAttendance(ctx.callbackQuery.data);
+  if (attendance && ctx.from) {
+    let reply;
+    try {
+      reply = await answerStartAttendance(getAdminSupabase(), ctx.from.id, attendance);
+    } catch (error) {
+      console.error("Could not save tournament attendance", error);
+      await safeAnswerCallbackQuery(ctx, "Не удалось записать ответ. Попробуйте ещё раз.");
+      return;
+    }
+    await safeAnswerCallbackQuery(ctx, reply ?? "Вопрос больше не актуален.");
+    if (reply) await safeEditMessageText(ctx, reply);
     return;
   }
 

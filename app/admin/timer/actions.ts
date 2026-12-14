@@ -1,5 +1,6 @@
 "use server";
 
+import { scheduleStartAttendance } from "@/lib/events/start-attendance";
 import { gameQuery, selectedGame } from "@/lib/games/scope";
 import { finishLinkedGame } from "@/lib/games/finish";
 
@@ -148,6 +149,7 @@ export async function startTimer() {
     registration_closes_at: registrationClosesAt?.toISOString() ?? null,
     finished_at: null,
   });
+  if (hasPublicEnv()) scheduleStartAttendance(context.tournament.id);
   await saveSheetsSessionStart(now);
 }
 
@@ -167,6 +169,7 @@ export async function restartTournament() {
     registration_closes_at: registrationClosesAt?.toISOString() ?? null,
     finished_at: null,
   });
+  if (hasPublicEnv()) scheduleStartAttendance(context.tournament.id);
   await saveSheetsSessionStart(now);
 }
 

@@ -1,3 +1,4 @@
+import { scheduleStartAttendance } from "@/lib/events/start-attendance";
 import { gameQuery, selectedGame } from "@/lib/games/scope";
 import { finishLinkedGame, finishRetry } from "@/lib/games/finish";
 import { after, NextResponse } from "next/server";
@@ -217,6 +218,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
           finished_at: null,
         });
 
+        scheduleStartAttendance(t.id);
         const context = await loadCurrentTournamentContext(auth.supabase);
         if (context) {
           await saveTournamentExtrasFromContext(
