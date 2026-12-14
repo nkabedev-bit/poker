@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ListFilter, Search } from "lucide-react";
-import { reportDay, reportHref, reportTimeZone, rewardLabels, shiftDay, tabItemLabels, type Filters, type ReportTab } from "@/lib/analytics/filters";
+import { firstOfMonth, firstOfWeek, reportDay, reportHref, reportTimeZone, rewardLabels, shiftDay, tabItemLabels, type Filters, type ReportTab } from "@/lib/analytics/filters";
 import { spinSourceLabels } from "@/lib/analytics/wheel-balances";
 import styles from "./analytics.module.css";
 
@@ -29,12 +29,6 @@ const itemFieldMeta: Record<ReportTab, { label: string; all: string }> = {
   signups: { label: "Статус", all: "Все статусы" },
 };
 
-function previousMonthRange(today: string) {
-  const firstOfThisMonth = `${today.slice(0, 7)}-01`;
-  const lastOfPrevMonth = shiftDay(firstOfThisMonth, -1);
-  return { from: `${lastOfPrevMonth.slice(0, 7)}-01`, to: lastOfPrevMonth };
-}
-
 export function FilterBar({ filters, today, games = [], playerName }: {
   filters: Filters;
   today: string;
@@ -42,14 +36,14 @@ export function FilterBar({ filters, today, games = [], playerName }: {
   playerName?: string;
 }) {
   const wheel = filters.tab === "wheel";
-  const prevMonth = previousMonthRange(today);
+  const monday = firstOfWeek(today);
+  const monthStart = firstOfMonth(today);
+  const previousMonthEnd = shiftDay(monthStart, -1);
   const presets = [
-    { name: "7 дней", from: shiftDay(today, -6), to: today },
-    { name: "30 дней", from: shiftDay(today, -29), to: today },
-    { name: "Этот месяц", from: `${today.slice(0, 7)}-01`, to: today },
-    { name: "Прошлый месяц", from: prevMonth.from, to: prevMonth.to },
-    { name: "90 дней", from: shiftDay(today, -89), to: today },
-    { name: "С мая", from: "2026-05-01", to: today },
+    { name: "Эта неделя", from: monday, to: today },
+    { name: "Прошлая неделя", from: shiftDay(monday, -7), to: shiftDay(monday, -1) },
+    { name: "Этот месяц", from: monthStart, to: today },
+    { name: "Прошлый месяц", from: firstOfMonth(previousMonthEnd), to: previousMonthEnd },
   ];
   const labels = tabItemLabels[filters.tab];
   const itemField = itemFieldMeta[filters.tab];
