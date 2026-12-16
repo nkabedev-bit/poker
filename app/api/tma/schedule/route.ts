@@ -2,10 +2,10 @@ import { after, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   getMoscowWeekMonday,
-  isSchedulableStaffId,
   isValidWeekMonday,
   loadSchedulableStaff,
   loadStaffSchedule,
+  StaffNotOnRosterError,
   syncStaffAvailabilitySummaryPhoto,
   updateStaffAvailabilityFromApp,
 } from "@/lib/admin-bot/staff-availability";
@@ -93,7 +93,7 @@ async function buildScheduleResponse(
     viewer: {
       telegramId: viewer.userId,
       role: viewer.role,
-      canEdit: viewer.userId !== null && isSchedulableStaffId(viewer.userId),
+      canEdit: viewer.userId !== null && roles.has(viewer.userId),
     },
   };
 }
@@ -125,13 +125,6 @@ export async function PUT(request: Request) {
   if (auth.userId === null) {
     return NextResponse.json(
       { error: "Чтобы менять свои смены, откройте админку через Telegram" },
-      { status: 403 },
-    );
-  }
-
-  if (!isSchedulableStaffId(auth.userId)) {
-    return NextResponse.json(
-      { error: "Главные админы не участвуют в графике смен" },
       { status: 403 },
     );
   }
@@ -182,6 +175,9 @@ export async function PUT(request: Request) {
     const payload = await buildScheduleResponse(auth.supabase, weekOf, auth, schedule);
     return NextResponse.json(payload);
   } catch (error) {
+    if (error instanceof StaffNotOnRosterError) {
+      return NextResponse.json({ error: "Этот аккаунт не участвует в графике смен" }, { status: 403 });
+    }
     console.error("Failed to update staff schedule", error);
     return NextResponse.json({ error: "Не удалось сохранить отметки" }, { status: 500 });
   }

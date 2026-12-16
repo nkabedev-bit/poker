@@ -7,9 +7,11 @@ import {
   type StaffScheduleData,
   type StaffScheduleRow,
 } from "@/lib/admin-bot/staff-availability-image";
-import { isAccessManager, readRole, type TmaRole } from "@/lib/tma/roles";
+import { readRole, type TmaRole } from "@/lib/tma/roles";
 
 export const HEAD_ADMIN_ID = 384428007;
+
+export class StaffNotOnRosterError extends Error {}
 
 export type StaffMember = {
   telegramId: number;
@@ -17,14 +19,9 @@ export type StaffMember = {
   role: TmaRole;
 };
 
-/** Everyone in tma_admins except the two head access managers participates in shift polls. */
-export function isSchedulableStaffId(telegramId: number): boolean {
-  return Number.isInteger(telegramId) && !isAccessManager(telegramId);
-}
-
 export async function loadSchedulableStaff(supabase: SupabaseClient): Promise<StaffMember[]> {
   const { data, error } = await supabase
-    .from("tma_admins")
+    .from("staff_availability_roster")
     .select("telegram_id, name, role");
   if (error) throw error;
 
@@ -37,7 +34,6 @@ export async function loadSchedulableStaff(supabase: SupabaseClient): Promise<St
         role: readRole(telegramId, row.role),
       };
     })
-    .filter((member) => isSchedulableStaffId(member.telegramId))
     .sort((a, b) => a.name.localeCompare(b.name, "ru"));
 }
 const question = "Добрый день! Отметьте, пожалуйста, в какие дни на этой неделе вы готовы выйти на смену?";
@@ -181,13 +177,15 @@ export async function dispatchStaffAvailability(
 
   await Promise.all(staff.map(async ({ telegramId }) => {
     try {
-      const { error: claimError } = await supabase.from(pollsTable)
-        .insert({ week_of: week, telegram_id: telegramId });
-      if (claimError?.code === "23505") {
+      // The app may have saved days for this week before the Monday poll.
+      const { data: claimed, error: claimError } = await supabase.rpc("claim_staff_availability_poll", {
+        p_week_of: week, p_telegram_id: telegramId,
+      });
+      if (claimError) throw claimError;
+      if (!claimed) {
         result.skipped += 1;
         return;
       }
-      if (claimError) throw claimError;
 
       const send = async () => {
         try {
@@ -205,7 +203,8 @@ export async function dispatchStaffAvailability(
         // A Bot API rejection can be retried. A lost HTTP response may already have sent the poll.
         if (error instanceof GrammyError) {
           const { error: releaseError } = await supabase.from(pollsTable)
-            .delete().eq("week_of", week).eq("telegram_id", telegramId);
+            .update({ poll_claimed_at: null })
+            .eq("week_of", week).eq("telegram_id", telegramId).is("poll_id", null);
           if (releaseError) console.error("Could not release staff poll", releaseError);
         }
         throw error;
@@ -261,7 +260,7 @@ export async function notifyStaffAvailability(
   renderImage: RenderScheduleImage = renderStaffAvailabilityImage,
 ) {
   const user = answer.user;
-  if (!user || !isSchedulableStaffId(user.id)) return;
+  if (!user) return;
 
   const { data: poll, error: pollError } = await supabase.from(pollsTable)
     .select("week_of, last_update_id, selected_days")
@@ -270,6 +269,8 @@ export async function notifyStaffAvailability(
   if (!poll || (poll.last_update_id !== null && poll.last_update_id >= updateId)) return;
   if (poll.last_update_id === null && answer.option_ids.length === 0) return;
 
+  const staff = await loadSchedulableStaff(supabase);
+  if (!staff.some((member) => member.telegramId === user.id)) return;
   const selectedDays = normalizeSelectedDays(answer.option_ids);
 
   const { data: claimed, error: claimError } = await supabase.from(pollsTable)
@@ -294,7 +295,7 @@ export async function notifyStaffAvailability(
       .maybeSingle();
     if (summaryError) throw summaryError;
 
-    const schedule = await loadStaffSchedule(supabase, poll.week_of);
+    const schedule = await loadStaffSchedule(supabase, poll.week_of, staff);
 
     if (existingSummary) {
       const row = schedule.rows.find((entry) => entry.telegramId === user.id);
@@ -347,11 +348,12 @@ export async function updateStaffAvailabilityFromApp(
   },
 ): Promise<{ schedule: StaffScheduleData; selectedDays: number[] }> {
   const { telegramId, weekOf } = params;
-  if (!isSchedulableStaffId(telegramId)) {
-    throw new Error("Employee is not in the shift schedule roster");
-  }
   if (!isValidWeekMonday(weekOf)) {
     throw new Error("Invalid weekOf: expected Monday YYYY-MM-DD");
+  }
+  const staff = await loadSchedulableStaff(supabase);
+  if (!staff.some((member) => member.telegramId === telegramId)) {
+    throw new StaffNotOnRosterError("Employee is not in the shift schedule roster");
   }
 
   const selectedDays = normalizeSelectedDays(params.selectedDays);
@@ -387,7 +389,7 @@ export async function updateStaffAvailabilityFromApp(
     }
   }
 
-  const schedule = await loadStaffSchedule(supabase, weekOf);
+  const schedule = await loadStaffSchedule(supabase, weekOf, staff);
   return { schedule, selectedDays };
 }
 

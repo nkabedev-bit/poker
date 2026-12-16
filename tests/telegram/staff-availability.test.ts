@@ -6,15 +6,14 @@ import {
   dispatchStaffAvailability,
   getMoscowWeekMonday,
   HEAD_ADMIN_ID,
-  isSchedulableStaffId,
   isValidWeekMonday,
   loadSchedulableStaff,
   notifyStaffAvailability,
+  StaffNotOnRosterError,
   syncStaffAvailabilitySummaryPhoto,
   updateStaffAvailabilityFromApp,
 } from "@/lib/admin-bot/staff-availability";
 import { renderStaffAvailabilityImage } from "@/lib/admin-bot/staff-availability-image";
-import { ACCESS_MANAGER_IDS } from "@/lib/tma/roles";
 
 function database(fetcher: (url: URL, init?: RequestInit) => Response) {
   return createClient("https://db.example", "test-key", {
@@ -40,6 +39,7 @@ function createInMemoryDb(extraAdmins: Array<{ telegram_id: number; name: string
     week_of: string;
     telegram_id: number;
     poll_id: string | null;
+    poll_claimed_at?: string | null;
     last_update_id: number | null;
     selected_days: number[] | null;
   };
@@ -51,9 +51,8 @@ function createInMemoryDb(extraAdmins: Array<{ telegram_id: number; name: string
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(String(init.body)) : null;
 
-    if (table === "tma_admins") {
+    if (table === "staff_availability_roster") {
       return Response.json([
-        ...ACCESS_MANAGER_IDS.map((id) => ({ telegram_id: id, name: `Главный ${id}`, role: "floor" })),
         ...Object.entries(staffNames).map(([id, name]) => ({
           telegram_id: Number(id),
           name,
@@ -81,6 +80,16 @@ function createInMemoryDb(extraAdmins: Array<{ telegram_id: number; name: string
       return Response.json(found ? [found] : []);
     }
 
+    if (table === "claim_staff_availability_poll") {
+      const { p_week_of: week_of, p_telegram_id: telegram_id } = body;
+      const row = polls.find((p) => p.week_of === week_of && p.telegram_id === telegram_id);
+      if (row?.poll_id || row?.poll_claimed_at) return Response.json(false);
+      const poll_claimed_at = new Date().toISOString();
+      if (row) row.poll_claimed_at = poll_claimed_at;
+      else polls.push({ week_of, telegram_id, poll_claimed_at, poll_id: null, last_update_id: null, selected_days: null });
+      return Response.json(true);
+    }
+
     if (table === "staff_availability_polls") {
       if (method === "POST") {
         const exists = polls.some((p) => p.week_of === body.week_of && p.telegram_id === body.telegram_id);
@@ -90,7 +99,7 @@ function createInMemoryDb(extraAdmins: Array<{ telegram_id: number; name: string
           telegram_id: body.telegram_id,
           poll_id: null,
           last_update_id: null,
-          selected_days: null,
+          selected_days: body.selected_days ?? null,
         });
         return new Response(null, { status: 201 });
       }
@@ -99,13 +108,14 @@ function createInMemoryDb(extraAdmins: Array<{ telegram_id: number; name: string
         const weekEq = url.searchParams.get("week_of")?.slice(3);
         const userEq = url.searchParams.get("telegram_id")?.slice(3);
         const matched = polls.filter((p) => {
-          if (pollIdEq && p.poll_id !== pollIdEq) return false;
+          if (pollIdEq && p.poll_id !== (pollIdEq === "null" ? null : pollIdEq)) return false;
           if (weekEq && p.week_of !== weekEq) return false;
           if (userEq && p.telegram_id !== Number(userEq)) return false;
           return true;
         });
         for (const row of matched) {
           if ("poll_id" in body) row.poll_id = body.poll_id;
+          if ("poll_claimed_at" in body) row.poll_claimed_at = body.poll_claimed_at;
           if ("last_update_id" in body) row.last_update_id = body.last_update_id;
           if ("selected_days" in body) row.selected_days = body.selected_days;
         }
@@ -368,16 +378,73 @@ it("updates staff availability from TMA without breaking poll_id/last_update_id 
   );
 });
 
-it("loads staff dynamically from tma_admins (including newly added admins) and excludes access managers", async () => {
-  const yuraId = 999888777;
-  const { db } = createInMemoryDb([{ telegram_id: yuraId, name: "Юра", role: "dealer" }]);
-
+it("polls the live roster of either role, including employees added between runs", async () => {
+  const newcomers = [
+    { telegram_id: 999888777, name: "Юра", role: "dealer" },
+    { telegram_id: 999888778, name: "Сергей", role: "floor" },
+  ];
+  const { db } = createInMemoryDb(newcomers);
+  const expected = [...STAFF_IDS, ...newcomers.map((member) => member.telegram_id)];
   const staff = await loadSchedulableStaff(db);
-  expect(staff.map((m) => m.telegramId)).toContain(yuraId);
-  for (const managerId of ACCESS_MANAGER_IDS) {
-    expect(staff.map((m) => m.telegramId)).not.toContain(managerId);
-    expect(isSchedulableStaffId(managerId)).toBe(false);
+  expect(new Set(staff.map((m) => m.telegramId))).toEqual(new Set(expected));
+
+  const sendPoll = vi.fn<Api["sendPoll"]>(async (id) =>
+    ({ poll: { id: `poll-${id}` } }) as Awaited<ReturnType<Api["sendPoll"]>>);
+  const monday = new Date("2026-12-21T09:00:00Z");
+  await dispatchStaffAvailability(db, { sendPoll }, null, monday);
+  expect(new Set(sendPoll.mock.calls.map(([id]) => id))).toEqual(new Set(expected));
+
+  newcomers.push({ telegram_id: 999888779, name: "Саша", role: "dealer" });
+  sendPoll.mockClear();
+  await dispatchStaffAvailability(db, { sendPoll }, null, new Date("2026-12-21T09:05:00Z"));
+  expect(sendPoll.mock.calls.map(([id]) => id)).toEqual([999888779]);
+});
+
+it("ignores old polls and rejects app edits for accounts outside the roster", async () => {
+  const { db, polls } = createInMemoryDb();
+  const telegramId = 999888780;
+  const weekOf = "2026-12-21";
+  polls.push({ telegram_id: telegramId, week_of: weekOf, poll_id: "old", selected_days: null, last_update_id: null });
+  const sendPhoto = vi.fn();
+  await notifyStaffAvailability(db, {
+    user: { id: telegramId, first_name: "test", is_bot: false }, poll_id: "old", option_ids: [1],
+  }, 50, sendPhoto);
+  await expect(updateStaffAvailabilityFromApp(db, { telegramId, weekOf, selectedDays: [2] }))
+    .rejects.toThrow(StaffNotOnRosterError);
+  expect(polls[0]).toMatchObject({ selected_days: null, last_update_id: null });
+  expect(sendPhoto).not.toHaveBeenCalled();
+});
+
+it("preserves early app answers through a rejected send, retries once and avoids duplicate polls", async () => {
+  const { db, polls } = createInMemoryDb();
+  const telegramId = STAFF_IDS[0];
+  const weekOf = "2026-12-21";
+  await updateStaffAvailabilityFromApp(db, { telegramId, weekOf, selectedDays: [1, 3] });
+  const row = () => polls.find((p) => p.telegram_id === telegramId);
+  const sendPoll = vi.fn<Api["sendPoll"]>(async (id) =>
+    ({ poll: { id: `poll-${id}` } }) as Awaited<ReturnType<Api["sendPoll"]>>);
+  let reject = true;
+  const admin = {
+    sendPoll: vi.fn<Api["sendPoll"]>(async (id, ...args) => {
+      if (id === telegramId && reject) {
+        throw new GrammyError("sendPoll", { ok: false, error_code: 429, description: "Too Many Requests" },
+          "sendPoll", {});
+      }
+      return sendPoll(id, ...args);
+    }),
+  };
+  const monday = new Date("2026-12-21T09:00:00Z");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await expect(dispatchStaffAvailability(db, admin, null, monday)).resolves.toMatchObject({
+      sent: STAFF_IDS.length - 1, failed: 1, skipped: 0,
+    });
+  } finally {
+    log.mockRestore();
   }
-  expect(isSchedulableStaffId(yuraId)).toBe(true);
-  expect(staff).toHaveLength(STAFF_IDS.length + 1);
+  expect(row()).toMatchObject({ selected_days: [1, 3], poll_id: null });
+  reject = false;
+  await Promise.all([1, 2].map(() => dispatchStaffAvailability(db, admin, null, monday)));
+  expect(sendPoll.mock.calls.filter(([id]) => id === telegramId)).toHaveLength(1);
+  expect(row()).toMatchObject({ selected_days: [1, 3], poll_id: `poll-${telegramId}` });
 });
