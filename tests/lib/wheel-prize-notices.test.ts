@@ -51,17 +51,17 @@ it("formats a single daily digest grouped by physical prize", () => {
   expect(text).toBe([
     "Колесо удачи — призы к выдаче (07.12 12:00 – 08.12 12:00)",
     "",
-    "Клубные носки (2):",
-    "• Алекса ×2",
+    "Именная толстовка (1):",
+    "• Ривер",
     "",
     "Клубная футболка (1):",
     "• Игрок без ника",
     "",
-    "Именная толстовка (1):",
-    "• Ривер",
-    "",
     "Колода карт (1):",
     "• Джокер",
+    "",
+    "Клубные носки (2):",
+    "• Алекса ×2",
   ].join("\n"));
 });
 
@@ -88,7 +88,7 @@ it("sends the daily physical prize digest to the head admin and marks it sent", 
   expect(mocks.createBot).toHaveBeenCalledWith("test-token");
   expect(mocks.sendMessage).toHaveBeenCalledExactlyOnceWith(
     384428007,
-    expect.stringMatching(/07\.12 12:00 – 08\.12 12:00[\s\S]*Клубные носки \(1\):[\s\S]*Алекса[\s\S]*Колода карт \(1\):[\s\S]*Джокер/),
+    expect.stringMatching(/07\.12 12:00 – 08\.12 12:00[\s\S]*Колода карт \(1\):[\s\S]*Джокер[\s\S]*Клубные носки \(1\):[\s\S]*Алекса/),
   );
   expect(Boolean(tables.lucky_wheel_admin_digests[0].sent_at)).toBe(true);
 });

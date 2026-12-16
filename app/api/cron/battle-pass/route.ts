@@ -27,6 +27,14 @@ export async function POST(request: Request) {
   }
 
   const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+  // The noon report must not wait behind the player notification queue.
+  let digestFailed = false;
+  try {
+    await sendWheelAdminDigest(supabase);
+  } catch (error) {
+    digestFailed = true;
+    console.error("Could not claim wheel admin digest", error);
+  }
   try {
     const awarded = await supabase.rpc("award_battle_pass_rewards");
     if (awarded.error) throw awarded.error;
@@ -47,8 +55,8 @@ export async function POST(request: Request) {
     }
 
     await sendWheelPrizeNotices(supabase);
-    await sendWheelAdminDigest(supabase);
     await syncAchievementSpins(supabase);
+    if (digestFailed) return NextResponse.json({ error: "Wheel digest failed" }, { status: 500 });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Battle Pass cron failed", error);

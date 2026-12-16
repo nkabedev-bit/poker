@@ -1419,3 +1419,54 @@
   color: #ffda8c;
   border-radius: 10px;
 }
+
+/* Wheel prizes */
+.tma-prizes-title,
+.tma-issued summary {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--tma-text);
+}
+
+.tma-prize {
+  cursor: pointer;
+  font-weight: 400;
+}
+
+.tma-prize:first-child {
+  border-top: 0;
+}
+
+.tma-prize__name {
+  font-weight: 600;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.tma-prize input[type="checkbox"] {
+  flex: none;
+  width: 23px;
+  height: 23px;
+  accent-color: var(--tma-green);
+}
+
+.tma-issued summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  cursor: pointer;
+  border-top: 1px solid var(--tma-line);
+}
+
+.tma-issued summary::-webkit-details-marker {
+  display: none;
+}
+
+.tma-issued[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.tma-issued section + section {
+  margin-top: 12px;
+}

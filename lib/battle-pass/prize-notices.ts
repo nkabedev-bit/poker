@@ -3,24 +3,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifyClientUser } from "@/lib/client-bot/notify";
 import { createBot } from "@/lib/telegram/bot-client";
-
-const headAdminId = 384428007;
-const physicalPrizeOrder = ["socks", "shirt", "hoodie", "deck"] as const;
-type PhysicalPrize = (typeof physicalPrizeOrder)[number];
-
-const physicalPrizes: Record<PhysicalPrize, string> = {
-  socks: "клубные носки",
-  shirt: "клубная футболка",
-  hoodie: "именная толстовка",
-  deck: "колода карт",
-};
-
-const digestPrizeTitles: Record<PhysicalPrize, string> = {
-  socks: "Клубные носки",
-  shirt: "Клубная футболка",
-  hoodie: "Именная толстовка",
-  deck: "Колода карт",
-};
+import { WHEEL_PRIZE_ADMIN_ID } from "@/lib/tma/roles";
+import { physicalPrizeOrder, prizeTitles, type PhysicalPrize } from "./physical-prizes";
 
 const moscowDayMonth = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow",
@@ -51,7 +35,7 @@ export type WheelAdminDigest = {
 };
 
 function isPhysicalPrize(prize: unknown): prize is PhysicalPrize {
-  return typeof prize === "string" && Object.hasOwn(physicalPrizes, prize);
+  return typeof prize === "string" && Object.hasOwn(prizeTitles, prize);
 }
 
 export function hasWheelPrizeNotice(prize: unknown) {
@@ -72,7 +56,7 @@ export function formatWheelAdminDigest(digest: Pick<WheelAdminDigest, "period_st
     }
 
     const lines = Array.from(counts, ([name, count]) => (count > 1 ? `• ${name} ×${count}` : `• ${name}`));
-    sections.push(`${digestPrizeTitles[key]} (${winners.length}):\n${lines.join("\n")}`);
+    sections.push(`${prizeTitles[key]} (${winners.length}):\n${lines.join("\n")}`);
   }
 
   if (sections.length === 0) return null;
@@ -93,7 +77,7 @@ export async function sendWheelPrizeNotices(supabase: SupabaseClient, draw?: { a
       const message = notice.prize === "track"
         ? "Поздравляем! Вы выиграли возможность выбрать трек на ближайшую игру. Отправьте /music в этом боте или покажите это сообщение флору в клубе."
         : isPhysicalPrize(notice.prize)
-          ? `Поздравляем! Ваш выигрыш — ${physicalPrizes[notice.prize]}. Скоро выдадим приз в клубе.`
+          ? `Поздравляем! Ваш выигрыш — ${prizeTitles[notice.prize].toLowerCase()}. Скоро выдадим приз в клубе.`
           : null;
       if (!message) continue;
       if (!await notifyClientUser(supabase, notice.account_id, message)) continue;
@@ -120,7 +104,7 @@ export async function sendWheelAdminDigest(supabase: SupabaseClient) {
 
   try {
     const admin = createBot(adminToken);
-    await admin.api.sendMessage(headAdminId, message);
+    await admin.api.sendMessage(WHEEL_PRIZE_ADMIN_ID, message);
 
     const saved = await supabase.from("lucky_wheel_admin_digests")
       .update({ sent_at: new Date().toISOString() })

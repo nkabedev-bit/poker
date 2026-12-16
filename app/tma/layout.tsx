@@ -91,7 +91,7 @@ const TABS = [
   { href: "/tma/eliminations", icon: <Skull size={22} />, label: "Вылеты", match: ["/eliminations"] },
   { href: "/tma/cards", icon: <CreditCard size={22} />, label: "Касса", match: ["/cards"] },
   { href: "/tma/control", icon: <Clock size={22} />, label: "Турнир", match: ["/control"] },
-  { href: "/tma/events", icon: <CircleEllipsis size={22} />, label: "Ещё", match: ["/events", "/bot", "/schedule"] },
+  { href: "/tma/events", icon: <CircleEllipsis size={22} />, label: "Ещё", match: ["/events", "/bot", "/schedule", "/prizes"] },
 ] as const;
 
 const DEALER_SCHEDULE_TAB = {
@@ -155,13 +155,13 @@ export function confirmSeated(
  * endpoint on its own, so an unanswered question costs a dealer nothing worse than tabs
  * that answer "only for the floor".
  */
-async function readDeskRole(initData: string): Promise<TmaRole | "signed-out" | null> {
+async function readDeskRole(initData: string): Promise<{ role: TmaRole; canManagePrizes: boolean } | "signed-out" | null> {
   try {
     const res = await deskFetch("/api/tma/me", { headers: { "X-Telegram-Init-Data": initData } });
     if (res.status === 401 && !initData) return "signed-out";
     if (!res.ok) return null;
-    const data = (await res.json()) as { role?: unknown };
-    return data.role === "floor" || data.role === "dealer" ? data.role : null;
+    const data = (await res.json()) as { role?: unknown; canManagePrizes?: boolean };
+    return data.role === "floor" || data.role === "dealer" ? { role: data.role, canManagePrizes: data.canManagePrizes === true } : null;
   } catch {
     return null;
   }
@@ -171,6 +171,7 @@ export default function TMALayout({ children }: { children: React.ReactNode }) {
   // Telegram's signed init data, or "" in a browser, where the desk cookie stands in.
   const [initData, setInitData] = useState<string | null>(null);
   const [role, setRole] = useState<TmaRole | null>(null);
+  const [canManagePrizes, setCanManagePrizes] = useState(false);
   const [roleChecked, setRoleChecked] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const pathname = usePathname();
@@ -223,7 +224,8 @@ export default function TMALayout({ children }: { children: React.ReactNode }) {
     void readDeskRole(initData).then((value) => {
       if (cancelled) return;
       setSignedOut(value === "signed-out");
-      setRole(value === "signed-out" ? null : value);
+      setRole(value === "signed-out" ? null : value?.role ?? null);
+      setCanManagePrizes(value !== "signed-out" && value?.canManagePrizes === true);
       setRoleChecked(true);
     });
     return () => {
@@ -287,7 +289,7 @@ export default function TMALayout({ children }: { children: React.ReactNode }) {
           </main>
         </div>
       ) : (
-        <TMAContext.Provider value={{ games, initData, role, signOut: inBrowser ? signOut : undefined }}>
+        <TMAContext.Provider value={{ games, initData, role, canManagePrizes, signOut: inBrowser ? signOut : undefined }}>
           <TournamentClockProvider initData={initData} pathname={pathname}>
             <div className="tma-app tma-frame">
               <GamePicker desk games={games} game={deskGame()} />
@@ -387,6 +389,7 @@ function NavItem({ href, icon, label, active }: { href: string; icon: React.Reac
 }
 
 export const TMAContext = createContext<{
+  canManagePrizes?: boolean;
   games?: DeskGame[];
   initData: string;
   role: TmaRole | null;

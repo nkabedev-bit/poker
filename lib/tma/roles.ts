@@ -11,7 +11,8 @@ export type TmaRole = "floor" | "dealer";
  * The two people who run the staff. Only they hand out roles and add or remove admins,
  * and they always keep the whole desk: a slip in the bot can never lock them out.
  */
-export const ACCESS_MANAGER_IDS: readonly number[] = [511564749, 384428007];
+export const WHEEL_PRIZE_ADMIN_ID = 384428007;
+export const ACCESS_MANAGER_IDS: readonly number[] = [511564749, WHEEL_PRIZE_ADMIN_ID];
 
 export function isAccessManager(telegramId: number | null | undefined) {
   return typeof telegramId === "number" && ACCESS_MANAGER_IDS.includes(telegramId);

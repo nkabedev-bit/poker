@@ -67,6 +67,8 @@ export function fakeSupabase(tables: Record<string, Row[]>) {
       insert: (value: Row | Row[]) => ((op = "insert"), (payload = value), builder),
       is: (column: string, value: unknown) => (filters.push((row) => (row[column] ?? null) === value), builder),
       limit: () => builder,
+      gte: (column: string, value: string) =>
+        (filters.push((row) => row[column] != null && String(row[column]) >= value), builder),
       lte: (column: string, value: string) =>
         (filters.push((row) => row[column] != null && String(row[column]) <= value), builder),
       maybeSingle: async () => first(),

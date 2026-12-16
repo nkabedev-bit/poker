@@ -64,7 +64,7 @@ export async function requireTmaAuth(
   if (options.floorOnly && admin.role !== "floor") return refuse("Это доступно только флору", 403);
 
   const path = new URL(request.url).pathname;
-  if (!/^\/api\/tma\/(client-bot|event-templates|events|schedule|me|games)(\/|$)/.test(path)) {
+  if (!/^\/api\/tma\/(client-bot|event-templates|events|schedule|prizes|me|games)(\/|$)/.test(path)) {
     try {
       bindGame(supabase, request.headers.get(GAME_HEADER));
     } catch {
