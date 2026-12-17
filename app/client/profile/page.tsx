@@ -58,6 +58,7 @@ type HistoryItem = { event: TournamentEvent; status: string };
 const PROFILE_SHELVES: AwardShelf[] = ["achievements", "medals", "tier"];
 
 type Me = {
+  avatarAnimationUrl?: string;
   avatarUrl: string | null;
   displayName: string | null;
   /** The two cards the player picked ("QsTs"); null until they pick them. */
@@ -223,6 +224,7 @@ export default function ClientProfilePage() {
             <ClubCard
               avatar={
                 <PlayerAvatar
+                  animationUrl={me?.avatarAnimationUrl}
                   dealHand={handDealt}
                   hand={me?.favoriteHand}
                   name={name}

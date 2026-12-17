@@ -139,6 +139,7 @@ async function runDraw(only: TournamentPlayer, accounts: AccountRow[] = []) {
 }
 
 type StoredDraw = {
+  winnerAnimationUrl?: string;
   faces?: Array<{ avatarUrl: string | null; name: string; number: number }>;
   motion?: RaffleMotion;
   numbers?: number[];
@@ -255,6 +256,20 @@ describe("POST /api/tma/raffle — the faces on the reel", () => {
     expect(storedDraw(supabase).faces).toEqual([
       { avatarUrl: "https://club.example/faces/4.jpg", name: "Игрок 4", number: 4 },
     ]);
+  });
+
+  it("keeps the reel still and sends the winner's animation for the announcement", async () => {
+    const animation = "https://club.example/faces/4.webp?v=1&animated=1";
+    const { supabase } = await runDraw(player(4, { telegramId: 555 }), [{
+      avatar_thumb_url: "still.webp",
+      avatar_url: animation,
+      display_name: "Игрок 4",
+      telegram_id: 555,
+    }]);
+    expect(storedDraw(supabase)).toMatchObject({
+      faces: [{ avatarUrl: "still.webp", number: 4 }],
+      winnerAnimationUrl: animation,
+    });
   });
 
   // Somebody the admin seated by hand has no account, so there is no face to find —

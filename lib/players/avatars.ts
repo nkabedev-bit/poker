@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
+import { avatarPhotos } from "@/lib/players/photo";
 import { readAllPages } from "@/lib/supabase/read-all-pages";
 
 /**
@@ -7,7 +8,7 @@ import { readAllPages } from "@/lib/supabase/read-all-pages";
  * draw. An account photographed before thumbnails existed has only the full one, and
  * falls back to it rather than showing a letter.
  */
-export type PlayerAvatar = { thumbUrl: string | null; url: string | null };
+export type PlayerAvatar = { animationUrl?: string; thumbUrl: string | null; url: string | null };
 
 export type AvatarLookup = {
   /**
@@ -55,7 +56,12 @@ export async function loadPlayerAvatars(supabase: SupabaseClient): Promise<Avata
   const byNickname = new Map<string, PlayerAvatar>();
 
   for (const row of accounts) {
-    const avatar = { thumbUrl: row.avatar_thumb_url ?? row.avatar_url, url: row.avatar_url };
+    const { avatarUrl, avatarAnimationUrl } = avatarPhotos(row);
+    const avatar = {
+      animationUrl: avatarAnimationUrl,
+      thumbUrl: row.avatar_thumb_url ?? avatarUrl,
+      url: avatarUrl,
+    };
 
     if (row.telegram_id !== null) byTelegramId.set(row.telegram_id, avatar);
     const nickname = buildNicknameKey(row.display_name ?? "");

@@ -44,6 +44,8 @@ export type Raffle = {
   prize: RafflePrize;
   spinSeconds: number;
   startedAt: string;
+  /** Only the announcement plays a GIF. The reel and grids use the stills. */
+  winnerAnimationUrl?: string;
   winnerName: string;
   winnerNumber: number;
 };

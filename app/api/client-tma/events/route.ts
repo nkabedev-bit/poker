@@ -13,6 +13,7 @@ import { announcePublishedEvents, publishDueEvents } from "@/lib/events/schedule
 import { readLateEntryWindows } from "@/lib/events/late-entry-store";
 import { readClientLiveState } from "@/lib/client-tma/live-state";
 import { readFavoriteHand } from "@/lib/players/favorite-hand";
+import { avatarPhotos } from "@/lib/players/photo";
 import { listShownHomeAnnouncements } from "@/lib/client/home-announcements-store";
 import { readRulesAccepted } from "@/lib/client/club-rules-store";
 import { getStatusBuyIn } from "@/lib/finance/status-prices";
@@ -130,7 +131,7 @@ export async function GET(request: Request) {
     player: {
       // The home screen shows the player their own photo, uploaded or from Telegram.
       avatarIsCustom: Boolean(auth.user.avatar_is_custom),
-      avatarUrl: auth.user.avatar_url,
+      avatarUrl: avatarPhotos(auth.user).avatarUrl,
       displayName: auth.user.display_name,
       favoriteHand,
       freeEntries: {

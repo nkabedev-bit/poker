@@ -201,6 +201,7 @@ export async function POST(request: Request) {
     prize: "manual",
     spinSeconds,
     startedAt: drawnAt.toISOString(),
+    winnerAnimationUrl: avatars.find(winner).animationUrl,
     winnerName: winner.name,
     winnerNumber: winner.number,
   };

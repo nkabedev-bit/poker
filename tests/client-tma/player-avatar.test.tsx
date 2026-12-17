@@ -30,6 +30,17 @@ describe("PlayerAvatar", () => {
     expect(screen.getByText("KA")).toBeTruthy();
   });
 
+  it("plays only on request, respects reduced motion and falls back to the still", () => {
+    const animation = STORED.replace("thumbs/", "") + "&animated=1";
+    const { container } = render(<PlayerAvatar name="Player" photoUrl={STORED} animationUrl={animation} />);
+    const source = container.querySelector("source");
+    expect(source?.media).toBe("(prefers-reduced-motion: no-preference)");
+    expect(source?.srcset).toBe("/media/player-avatars/42.webp?v=7&animated=1");
+    fireEvent.error(screen.getByRole("presentation", { hidden: true }));
+    expect(container.querySelector("source")).toBeNull();
+    expect(container.querySelector("img")?.getAttribute("src")).toContain("/thumbs/42.webp");
+  });
+
   it("wears the initials when the photo will not load", () => {
     render(<PlayerAvatar name="kabedev" photoUrl={STORED} />);
 

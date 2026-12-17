@@ -8,7 +8,8 @@ import { FavoriteHandPicker } from "../../_components/favorite-hand-picker";
 import { NicknameEditor } from "../../_components/nickname-editor";
 import { PhotoCropper } from "../../_components/photo-cropper";
 import { postFavoriteHand } from "../../_components/profile-requests";
-import { CROP_SOURCE_MAX_SIDE } from "@/lib/media/photo-crop";
+import { CROP_SOURCE_MAX_SIDE, type CropRect } from "@/lib/media/photo-crop";
+import { canUploadGif, GIF_LOCK, MAX_GIF_BYTES, MAX_GIF_SECONDS } from "@/lib/players/photo";
 import { shrinkPhoto } from "@/lib/media/shrink-photo";
 import { formatRank, parseFavoriteHand, SUIT_SYMBOLS } from "@/lib/players/favorite-hand";
 import { getPlateColorName, getPlateForm, readPlateChoice, type PlateChoice } from "@/lib/players/plates";
@@ -124,14 +125,14 @@ export default function ClientSettingsPage() {
   };
 
   /** Stores a profile photo; answers whether it was stored. */
-  const sendAvatar = async (dataUrl: string) => {
+  const sendAvatar = async (dataUrl: string, crop?: CropRect) => {
     setAvatarBusy(true);
 
     try {
       const res = await fetch("/api/client-tma/avatar", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
-        body: JSON.stringify({ dataUrl }),
+        body: JSON.stringify({ dataUrl, crop }),
       });
       const data = await res.json().catch(() => null);
 
@@ -156,27 +157,31 @@ export default function ClientSettingsPage() {
   };
 
   const pickAvatar = async (file: File) => {
+    const isGif = file.type === "image/gif" || /\.gif$/i.test(file.name);
+    if (isGif && !canUploadGif(me?.tier)) return showClientAlert(GIF_LOCK);
+    if (isGif && file.size > MAX_GIF_BYTES) return showClientAlert("Выберите GIF до 3 МБ.");
     setAvatarBusy(true);
 
     try {
       // Opened small enough to move about smoothly, and upright: the player then frames
       // the part that goes in the circle. A request over 4.5 MB is turned away before it
       // reaches the club, so a camera photo is never sent whole.
-      const preview = await shrinkPhoto(file, { maxSide: CROP_SOURCE_MAX_SIDE, quality: 0.92 });
+      const preview = isGif ? null : await shrinkPhoto(file, { maxSide: CROP_SOURCE_MAX_SIDE, quality: 0.92 });
       if (preview) {
         setCropSource(preview);
         return;
       }
 
-      // One the browser cannot open cannot be framed either: it goes as it is, the server
-      // squares it off itself and says what is wrong with it if it can't.
+      // Keep every frame for the GIF cropper. Static files that could not be opened
+      // locally still go straight to the server for a best-effort crop.
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(new Error("read failed"));
         reader.onload = () => resolve(String(reader.result ?? ""));
-        reader.readAsDataURL(file);
+        reader.readAsDataURL(isGif ? file.slice(0, file.size, "image/gif") : file);
       });
-      await sendAvatar(dataUrl);
+      if (isGif) setCropSource(dataUrl);
+      else await sendAvatar(dataUrl);
     } catch {
       showClientAlert("Не удалось прочитать файл");
     } finally {
@@ -184,8 +189,8 @@ export default function ClientSettingsPage() {
     }
   };
 
-  const saveCroppedAvatar = async (dataUrl: string) => {
-    const saved = await sendAvatar(dataUrl);
+  const saveCroppedAvatar = async (dataUrl: string, crop?: CropRect) => {
+    const saved = await sendAvatar(dataUrl, crop);
     if (saved) setCropSource(null);
     return saved;
   };
@@ -288,7 +293,11 @@ export default function ClientSettingsPage() {
         <MenuRow
           disabled={avatarBusy}
           icon={<Camera size={20} />}
-          subtitle={me?.avatarIsCustom ? "Своё фото" : "Из Telegram"}
+          subtitle={
+            canUploadGif(tier)
+              ? `Фото или GIF до ${MAX_GIF_SECONDS} с и 3 МБ`
+              : `${me?.avatarIsCustom ? "Своё фото" : "Из Telegram"} · GIF со статуса LEGEND`
+          }
           title="Сменить фото"
           value={avatarBusy ? <Loader2 className="animate-spin" size={16} /> : undefined}
           onClick={() => photoInputRef.current?.click()}

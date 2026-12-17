@@ -8,6 +8,7 @@
  */
 
 export type CropView = { x: number; y: number; zoom: number };
+export type CropRect = { x: number; y: number; side: number };
 
 type Size = { height: number; width: number };
 
@@ -78,7 +79,7 @@ export function zoomCropView(
 }
 
 /** The square of the photo, in its own pixels, that sits inside the frame. */
-export function getCropRect(view: CropView, image: Size, frame: number) {
+export function getCropRect(view: CropView, image: Size, frame: number): CropRect {
   const { x, y, zoom } = clampCropView(view, image, frame);
   const scale = getCoverScale(image, frame) * zoom;
   const side = Math.min(frame / scale, image.width, image.height);

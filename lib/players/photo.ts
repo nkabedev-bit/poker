@@ -1,3 +1,27 @@
+import type { PlayerTier } from "./tier";
+
+export const MAX_GIF_BYTES = 3 * 1024 * 1024;
+export const MAX_GIF_SECONDS = 3;
+export const GIF_LOCK = "GIF-аватарки доступны игрокам LEGEND и CHAMPION.";
+
+export function canUploadGif(tier: PlayerTier | null | undefined) {
+  return tier === "legend" || tier === "champion";
+}
+
+// Both sizes use the existing WebP paths. The versioned full URL records whether
+// it moves, so every screen can default to the still without inspecting the file.
+export const ANIMATION_MARKER = "&animated=1";
+
+export function avatarPhotos(account?: {
+  avatar_url: string | null;
+  avatar_thumb_url: string | null;
+} | null) {
+  if (account?.avatar_url?.endsWith(ANIMATION_MARKER)) {
+    return { avatarUrl: account.avatar_thumb_url, avatarAnimationUrl: account.avatar_url };
+  }
+  return { avatarUrl: account?.avatar_url ?? null };
+}
+
 /**
  * The picture to show for a player.
  *

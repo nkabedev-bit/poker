@@ -9,10 +9,12 @@ import { GhostButton, PrimaryButton } from "./ui";
 import {
   clampCropView,
   getCoverScale,
+  getCropRect,
   INITIAL_CROP_VIEW,
   MAX_CROP_ZOOM,
   renderCropToDataUrl,
   zoomCropView,
+  type CropRect,
   type CropView,
 } from "@/lib/media/photo-crop";
 
@@ -52,10 +54,11 @@ export function PhotoCropper({
 }: {
   onCancel: () => void;
   /** Stores the framed square; answers whether it was stored, so a failure can be retried. */
-  onSave: (dataUrl: string) => Promise<boolean>;
+  onSave: (dataUrl: string, crop?: CropRect) => Promise<boolean>;
   /** The photo, already upright and small enough to move about smoothly. */
   src: string;
 }) {
+  const isGif = src.startsWith("data:image/gif;");
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const pointersRef = useRef(new Map<number, Point>());
@@ -169,16 +172,19 @@ export function PhotoCropper({
 
   const save = async () => {
     const image = imageRef.current;
-    if (!image || !frame || saving) return;
+    if (!image || !size || !frame || saving) return;
 
-    const dataUrl = renderCropToDataUrl(image, shownView, frame);
+    // Canvas flattens a GIF. Send its original frames and the square to cut from each.
+    const dataUrl = isGif ? src : renderCropToDataUrl(image, shownView, frame);
     if (!dataUrl) {
       showClientAlert("Не удалось обрезать фото — попробуйте другое");
       return;
     }
 
     setSaving(true);
-    const saved = await onSave(dataUrl);
+    const saved = isGif
+      ? await onSave(dataUrl, getCropRect(shownView, size, frame))
+      : await onSave(dataUrl);
     // Once stored the cropper is closed by the page; otherwise it stays for another go.
     if (!saved) setSaving(false);
   };
@@ -192,7 +198,9 @@ export function PhotoCropper({
       role="dialog"
     >
       <div className="px-4 pb-2 pt-[calc(env(safe-area-inset-top)+16px)] text-center">
-        <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-club-faint">Фото профиля</div>
+        <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-club-faint">
+          {isGif ? "GIF-аватарка" : "Фото профиля"}
+        </div>
         <div className="font-display text-[20px] font-semibold">Выберите кадр</div>
       </div>
 

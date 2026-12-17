@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireClientTmaAuth } from "@/lib/client-tma/require-auth";
+import { loadCurrentTournamentContext } from "@/lib/client-bot/server";
+import { getPersistedPlayerLabel } from "@/lib/player-labels";
 import { AvatarUploadError, uploadPlayerAvatar } from "@/lib/players/avatar-upload";
+import { readPlayerGames } from "@/lib/players/profile";
+import { resolvePlayerTier } from "@/lib/players/tier";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -14,7 +18,22 @@ export async function POST(request: Request) {
 
   try {
     const avatar = await uploadPlayerAvatar(auth.supabase, {
-      dataUrl: String(body.dataUrl ?? ""),
+      dataUrl: typeof body?.dataUrl === "string" ? body.dataUrl : "",
+      crop: body?.crop,
+      // Only a GIF needs the profile's tier. Never take it from the request.
+      getTier: async () => {
+        const [context, played] = await Promise.all([
+          loadCurrentTournamentContext(auth.supabase),
+          readPlayerGames(auth.supabase, {
+            nickname: auth.user.display_name ?? "",
+            telegramId: auth.user.telegram_id,
+          }),
+        ]);
+        return resolvePlayerTier({
+          games: played.length,
+          label: getPersistedPlayerLabel(context?.extras.playerLabels, auth.user.display_name),
+        });
+      },
       // Named by the Telegram id where there is one, so photos uploaded before the web
       // door existed keep the file they are already stored under.
       owner: String(auth.user.telegram_id ?? auth.user.id),
@@ -47,7 +66,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ avatarUrl: avatar.url });
   } catch (error) {
     if (error instanceof AvatarUploadError) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: error.message }, { status: error.status });
     }
 
     console.error("Failed to store a profile photo", error);

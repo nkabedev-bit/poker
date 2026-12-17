@@ -24,6 +24,7 @@ function faceColor(name: string) {
 }
 
 export function PlayerAvatar({
+  animationUrl,
   dealHand = false,
   hand,
   name,
@@ -31,6 +32,8 @@ export function PlayerAvatar({
   ring,
   size = 48,
 }: {
+  /** Opt in on a profile only. Other screens get the still first frame. */
+  animationUrl?: string;
   /** Deal the hand onto the face as it appears — for the moment the player picks it. */
   dealHand?: boolean;
   /** The player's favourite hand ("QsTs"), drawn over the corner of the face. */
@@ -43,9 +46,12 @@ export function PlayerAvatar({
 }) {
   const initials = playerInitials(name);
   const src = toOwnOriginMediaUrl(photoUrl);
+  const animation = toOwnOriginMediaUrl(animationUrl);
   // A photo that will not load wears the letter, like a player with no photo at all,
   // rather than an empty circle. Kept per address, so a new photo gets its own chance.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [failedAnimation, setFailedAnimation] = useState<string | null>(null);
+  const play = animation && animation !== failedAnimation;
 
   const face = (
     <span
@@ -61,13 +67,15 @@ export function PlayerAvatar({
       }}
     >
       {src && src !== failedSrc ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          alt=""
-          className="h-full w-full object-cover"
-          onError={() => setFailedSrc(src)}
-          src={src}
-        />
+        <picture className="contents">
+          {play ? <source media="(prefers-reduced-motion: no-preference)" srcSet={animation} /> : null}
+          <img
+            alt=""
+            className="h-full w-full object-cover"
+            onError={() => play ? setFailedAnimation(animation) : setFailedSrc(src)}
+            src={src}
+          />
+        </picture>
       ) : (
         initials
       )}

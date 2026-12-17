@@ -79,6 +79,15 @@ describe("RaffleStrip", () => {
     expect(photos()[0].getAttribute("src")).toBe(PHOTO);
   });
 
+  it("loads the winner's animation only after the reel stops", async () => {
+    stubPictures("loads");
+    const { container } = render(<RaffleStrip raffle={{ ...DRAW, winnerAnimationUrl: "/winner.webp" }} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(container.querySelector('img[src="/winner.webp"]')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(container.querySelectorAll('.raffle-result--shown img[src="/winner.webp"]')).toHaveLength(1);
+  });
+
   it("asks the club's own domain for a photo kept in storage", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
     stubPictures("loads");

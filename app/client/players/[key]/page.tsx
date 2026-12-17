@@ -38,6 +38,7 @@ import type { RatingPlayer } from "../../_components/rating-row";
 type PlayerGame = { knockouts: number; place: number | null; startedAt: string };
 
 type PublicPlayer = {
+  avatarAnimationUrl?: string;
   avatarUrl: string | null;
   /** The nickname the player went by until a recent change. */
   formerName?: string | null;
@@ -133,6 +134,7 @@ export default function ClientPlayerPage() {
       <div className="client-stagger contents desk:grid desk:grid-cols-[360px_minmax(0,1fr)] desk:items-start desk:gap-8">
         <div className="flex flex-col items-center gap-3 pt-1 text-center desk:rounded-[26px] desk:border desk:border-club-line desk:bg-club-surface desk:px-6 desk:py-8">
           <PlayerAvatar
+            animationUrl={player.avatarAnimationUrl}
             hand={player.hand}
             name={player.name}
             photoUrl={player.avatarUrl ?? undefined}

@@ -8,6 +8,7 @@ import { countFreePasses, loadEntryDiscounts, loadPassHolds } from "@/lib/free-e
 import { getPersistedPlayerLabel } from "@/lib/player-labels";
 import { countMedalsFromResults, readArchiveMedals } from "@/lib/players/medal-counts";
 import { readFavoriteHand } from "@/lib/players/favorite-hand";
+import { avatarPhotos } from "@/lib/players/photo";
 import { readNotificationsConsent } from "@/lib/client-bot/notifications-consent";
 import { readPlayerPlate } from "@/lib/players/plate-store";
 import { listHonorPlates } from "@/lib/players/plate-honors";
@@ -144,7 +145,7 @@ export async function GET(request: Request) {
     // A photo the player uploaded themselves, which the profile shows over Telegram's.
     avatarIsCustom: Boolean(auth.user.avatar_is_custom),
     // Stored copy of the Telegram photo, used when the mini-app was opened without one.
-    avatarUrl: auth.user.avatar_url,
+    ...avatarPhotos(auth.user),
     // Entries the club gave the player: one covers the ticket of a single tournament,
     // never a re-entry or an add-on. A pass already promised to a game still ahead is
     // counted out of what is left and listed with that game.

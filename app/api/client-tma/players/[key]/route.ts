@@ -3,6 +3,7 @@ import { requireClientTmaAuth } from "@/lib/client-tma/require-auth";
 import { loadCurrentTournamentContext } from "@/lib/client-bot/server";
 import { getPersistedPlayerLabel } from "@/lib/player-labels";
 import { readFavoriteHand } from "@/lib/players/favorite-hand";
+import { avatarPhotos } from "@/lib/players/photo";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
 import { readLastNicknameChange, recentFormerNickname } from "@/lib/players/nickname-change";
 import { buildPlayerStats, readPlayerGames } from "@/lib/players/profile";
@@ -14,9 +15,10 @@ import { countMedalsFromResults, readArchiveMedals } from "@/lib/players/medal-c
 export const dynamic = "force-dynamic";
 
 const GAMES_SHOWN = 40;
-const ACCOUNT_COLUMNS = "id, telegram_id, display_name, avatar_url, medals";
+const ACCOUNT_COLUMNS = "id, telegram_id, display_name, avatar_url, avatar_thumb_url, medals";
 
 type Account = {
+  avatar_thumb_url: string | null;
   avatar_url: string | null;
   display_name: string | null;
   id: string;
@@ -125,7 +127,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
 
   return NextResponse.json({
     player: {
-      avatarUrl: record?.avatar_url ?? null,
+      ...avatarPhotos(record),
       games: played.slice(0, GAMES_SHOWN).map((game) => ({
         knockouts: game.knockouts,
         place: game.place,

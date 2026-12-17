@@ -123,6 +123,7 @@ export function RaffleStage({
   scene?: boolean;
   settled: boolean;
 }) {
+  const animation = settled ? toOwnOriginMediaUrl(raffle.winnerAnimationUrl) : undefined;
   return (
     <div className="raffle-overlay">
       <div className={scene ? "raffle-stage raffle-stage--scene" : "raffle-stage"}>
@@ -136,7 +137,18 @@ export function RaffleStage({
             <p className="raffle-result__number">{raffle.winnerNumber}</p>
           </div>
           <div className="raffle-result__who">
-            <p className="raffle-result__name">{raffle.winnerName}</p>
+            <p className="raffle-result__name">
+              {animation ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  alt=""
+                  className="mr-[0.3em] inline-block size-[1.4em] rounded-full align-middle motion-reduce:hidden"
+                  onError={(event) => { event.currentTarget.style.display = "none"; }}
+                  src={animation}
+                />
+              ) : null}
+              {raffle.winnerName}
+            </p>
             <p className="raffle-result__prize">Бесплатная проходка на следующую игру</p>
           </div>
         </div>
