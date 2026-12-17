@@ -14,7 +14,7 @@ export const clubDisplayFont = Unbounded({
 export const clubBodyFont = Manrope({
   subsets: ["cyrillic", "latin"],
   variable: "--font-club-body",
-  weight: ["400", "500", "600", "700", "800"],
+  weight: "variable",
   display: "swap",
 });
 
