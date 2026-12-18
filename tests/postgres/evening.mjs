@@ -124,6 +124,48 @@ export async function runEvening({ context,base,admin,password,sql,session,broad
   assert.equal((await call("timer",a)).timerState.status,"paused");
   assert.equal((await call("timer",b)).timerState.status,"running");
   await call("timer/start",a,{});
+  // One last pass, two simultaneous knockout requests on different victims.
+  const originalSettings = sql(`select data->'settings' from tournament_extras where tournament_id='${a}'`);
+  sql(`select patch_game_data('${a}','{"settings":{"isBounty":true,"bountyType":"mystery"}}')`);
+  await page.goto(base+"/admin/mystery-bounty?game="+a);
+  const toggle = page.getByRole("switch", {name:"Разыгрывать призы на экране"});
+  assert.equal(await toggle.isChecked(),false);
+  await toggle.check();
+  const weights = page.getByLabel("Вес",{exact:true});
+  assert.equal(await weights.count(),7);
+  for (let i=0; i<6; i++) await weights.nth(i).fill("0");
+  await page.getByRole("button",{name:"Сохранить",exact:true}).click();
+  await page.getByText("Настройки сохранены").waitFor();
+  assert.equal((await call("players",a)).mysteryScreen,true);
+  assert.ok(!(await call("players",b)).mysteryScreen);
+  const targets = (await roster(a)).filter(p=>["Anna","Lena"].includes(p.name));
+  const attempts = await Promise.all(targets.map(p=>context.request.post(base+"/api/tma/eliminations",{
+    headers:{cookie:deskCookie,"x-poker-game":a},data:{
+      eliminated_id:p.id, killers:[{id:resident.id,share:1}], mystery_screen:true, client_request_id:p.id,
+    },
+  })));
+  assert.deepEqual(attempts.map(r=>r.status()).sort(),[200,409]);
+  const win = (await attempts.find(r=>r.ok()).json()).elimination;
+  assert.equal(win.killers[0].screenCard.kind,"pass");
+  assert.equal(sql(`select free_entries from client_bot_users where id='${uid}'`),"1");
+  await page.reload();
+  await page.getByText("Resident",{exact:true}).waitFor();
+  await page.getByText("Призов не осталось.",{exact:false}).waitFor();
+  const hall = await context.newPage();
+  await hall.goto(new URL(firstScreen,base).href);
+  await hall.getByText("Проходка",{exact:true}).waitFor({timeout:15000});
+  await hall.getByText("Resident",{exact:true}).last().waitFor();
+  await hall.close();
+  await call("eliminations/"+win.id+"/cancel",a,{});
+  assert.equal(sql(`select free_entries from client_bot_users where id='${uid}'`),"0");
+  await page.reload();
+  await page.locator("strong").filter({hasText:"100%"}).waitFor();
+  await toggle.uncheck();
+  await page.getByRole("button",{name:"Сохранить",exact:true}).click();
+  await page.getByText("Настройки сохранены").waitFor();
+  assert.ok(!(await call("players",a)).mysteryScreen);
+  sql(`update tournament_extras set data=jsonb_set(data,'{settings}',$deck$${originalSettings}$deck$::jsonb) where tournament_id='${a}'`);
+  console.log("Mystery Bounty draw, quota race, hall announcement and pass rollback OK");
   const knockout = await call("eliminations",a,{eliminated_id:guest.id,killers:[],uses_reentry:false});
   assert.equal((await roster(a)).find(p=>p.id===guest.id).status,"eliminated");
   await call("players",b,{ name:"Guest",table:1,seat:2,sourcePlayer:guest.id,sourceGame:a });

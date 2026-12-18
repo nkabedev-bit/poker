@@ -1,3 +1,5 @@
+import { isScreenAward } from "@/lib/mystery/screen";
+import { undoScreenElimination } from "@/lib/mystery/undo";
 import { gameQuery, selectedGame } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { adjustFreeEntries } from "@/lib/free-entries/adjust";
@@ -113,33 +115,36 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const body = await request.json().catch(() => ({}));
 
     const linked = selectedGame(auth.supabase);
-    const { error: rpcError } = linked
-      ? await auth.supabase.rpc("undo_game_elimination", {
-          p_game: t.id, p_log: id, p_victim_progressive: getProgressiveKnockoutsBefore(typedLog),
-        })
-      : await auth.supabase.rpc(shotout ? "cancel_shotout_elimination" : "cancel_player_elimination", {
-          p_tournament_id: t.id,
-          p_eliminated_id: typedLog.eliminated_id,
-          p_finish_place: typedLog.finish_place,
-          p_killers: typedLog.killers,
-          p_mystery_points: typedLog.mystery_bounty_points ?? 0,
-          p_uses_reentry: typedLog.uses_reentry ?? false,
-          p_players_before: null,
-          p_reentry_double: typedLog.reentry_double ?? false,
-          p_progressive: isProgressiveBounty,
-          p_victim_progressive: getProgressiveKnockoutsBefore(typedLog),
-        });
+    const screenDraw = Array.isArray(typedLog.killers) && isScreenAward(typedLog.killers[0]);
+    const { error: rpcError } = screenDraw
+      ? await undoScreenElimination(auth.supabase, t.id, typedLog, "none")
+      : linked
+        ? await auth.supabase.rpc("undo_game_elimination", {
+            p_game: t.id, p_log: id, p_victim_progressive: getProgressiveKnockoutsBefore(typedLog),
+          })
+        : await auth.supabase.rpc(shotout ? "cancel_shotout_elimination" : "cancel_player_elimination", {
+            p_tournament_id: t.id,
+            p_eliminated_id: typedLog.eliminated_id,
+            p_finish_place: typedLog.finish_place,
+            p_killers: typedLog.killers,
+            p_mystery_points: typedLog.mystery_bounty_points ?? 0,
+            p_uses_reentry: typedLog.uses_reentry ?? false,
+            p_players_before: null,
+            p_reentry_double: typedLog.reentry_double ?? false,
+            p_progressive: isProgressiveBounty,
+            p_victim_progressive: getProgressiveKnockoutsBefore(typedLog),
+          });
 
     if (rpcError?.code === "PT409") return NextResponse.json({ error: rpcError.message }, { status: 409 });
     if (rpcError) throw rpcError;
 
     // A misclick takes the prize back; a knockout undone because the player is
     // re-entering leaves it with them.
-    if (body?.revoke_passes === true) {
+    if (!screenDraw && body?.revoke_passes === true) {
       await revokeMysteryPasses(auth.supabase, typedLog, extras.players);
     }
 
-    if (!linked) {
+    if (!screenDraw && !linked) {
       const { error: deleteError } = await auth.supabase
         .from("bounty_log")
         .delete()

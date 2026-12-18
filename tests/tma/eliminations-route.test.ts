@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { initialScreenDeck } from "@/lib/mystery/screen";
 import { mergeTournamentExtras } from "@/lib/tournament-extras-shared";
 import type { TimerState, TournamentPlayer } from "@/lib/timer/types";
 
@@ -86,6 +87,7 @@ function createSupabaseMock(options: {
   blindLevelRows?: Array<Record<string, unknown>>;
   clientBotAccount?: Record<string, number> | null;
   existingBountyLog?: unknown;
+  screenResult?: Record<string, unknown>;
   insertErrors?: Array<{ message: string }>;
   recentBountyLog?: unknown;
 } = {}) {
@@ -209,6 +211,7 @@ function createSupabaseMock(options: {
     passUpdates,
     timerUpdate,
     rpc: vi.fn(async (fnName: string, args: RecordPlayerEliminationArgs) => {
+      if (fnName === "record_screen_elimination") return { data: options.screenResult, error: null };
       if (fnName === "record_player_elimination") {
         const { recordPtsElimination } = await import("@/lib/pts-rating");
         const extras = await mocks.loadTournamentExtras("tournament-1", null);
@@ -805,6 +808,53 @@ describe("TMA eliminations route", () => {
     await expect(response.json()).resolves.toMatchObject({
       prizeWarning: expect.stringContaining("202609040005"),
     });
+  });
+
+  it("uses the committed card for the log, desk and hall without paying a second time", async () => {
+    const players = [player("out", "Out"), player("killer", "Killer"), player("third", "Third")];
+    const killer = { id: "killer", name: "Killer", share: 1, bountyChips: 0, mysteryPoints: 0,
+      screenCard: { id: "pass", kind: "pass", amount: 2, label: "Две проходки", session: "run", passAccountId: "private" } };
+    const elimination = { id: "prize-log", killers: [killer] };
+    const supabase = createSupabaseMock({ screenResult: { players, elimination, finishPlace: null } });
+    mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });
+    mocks.loadTournamentExtras.mockResolvedValue(mergeTournamentExtras({
+      players, settings: { isBounty: true, bountyType: "mystery", sheetsSessionStartedAt: "run",
+        mysteryScreen: { ...initialScreenDeck, enabled: true } },
+    }));
+    const { POST } = await import("@/app/api/tma/eliminations/route");
+    const response = await POST(new Request("http://localhost/api/tma/eliminations", {
+      method: "POST",
+      body: JSON.stringify({ eliminated_id: "out", mystery_screen: true, killers: [{ id: "killer", share: 1 }] }),
+    }));
+    expect(await response.json()).toMatchObject({ elimination, mysteryPasses: [{ granted: true, count: 2, nickname: "Killer" }] });
+    expect(supabase.rpc).toHaveBeenCalledWith("record_screen_elimination", expect.objectContaining({
+      winners: [{ id: "killer" }], deck: initialScreenDeck.prizes, session_start: "run",
+    }));
+    expect(supabase.insertPayloads).toEqual([]);
+    expect(supabase.passAdjustments).toEqual([]);
+    expect(mocks.appendFreeEntryGrant).toHaveBeenCalledExactlyOnceWith({ source: "mystery", count: 2, nickname: "Killer" });
+    await vi.waitFor(() => expect(supabase.rpc).toHaveBeenCalledWith("push_tournament_knockout", expect.objectContaining({
+      p_knockout: expect.objectContaining({
+        mysteryCards: [{ name: "Killer", chips: 0, kind: "pass", amount: 2, label: "Две проходки" }],
+      }),
+    })));
+  });
+
+  it("rejects stale manual cards when the screen draw is enabled", async () => {
+    const supabase = createSupabaseMock();
+    mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });
+    mocks.loadTournamentExtras.mockResolvedValue(mergeTournamentExtras({
+      players: [player("out", "Out"), player("killer", "Killer")],
+      settings: { isBounty: true, bountyType: "mystery", mysteryScreen: { ...initialScreenDeck, enabled: true } },
+    }));
+    const { POST } = await import("@/app/api/tma/eliminations/route");
+    const response = await POST(new Request("http://localhost/api/tma/eliminations", {
+      method: "POST",
+      body: JSON.stringify({ eliminated_id: "out", killers: [{ id: "killer", share: 1 }],
+        mystery_prizes: [{ killerId: "killer", prize: { kind: "pass" } }] }),
+    }));
+    expect(response.status).toBe(409);
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
   it("mystery mode: a pass card credits the profile and reaches the ledger", async () => {

@@ -1,3 +1,4 @@
+import { usesScreenDeck } from "@/lib/mystery/screen";
 import { gameConflict, verifyTransfer } from "@/lib/games/transfer";
 import { gameQuery } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
@@ -83,6 +84,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     isBounty: extras.settings.isBounty,
     bountyType: extras.settings.bountyType ?? "standard",
+    ...(usesScreenDeck(extras.settings) ? { mysteryScreen: true } : {}),
     addonChips: readAddonChips(extras.settings.addonChips),
     addonEnabled: extras.settings.addonEnabled && !extras.shotoutFinalStartedAt,
     maxAddons: extras.settings.maxAddons,

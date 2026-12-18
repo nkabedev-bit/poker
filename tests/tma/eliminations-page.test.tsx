@@ -738,7 +738,7 @@ describe("TMAEliminationsPage — Mystery Bounty Joker", () => {
   });
 
   /** Seats a victim and a killer, and walks the dealer to the prize deck. */
-  async function openPrizeDeck() {
+  async function openPrizeDeck(mysteryScreen = false) {
     let mainButtonClick: (() => void) | null = null;
     vi.mocked(window.Telegram!.WebApp!.MainButton.onClick).mockImplementation((callback) => {
       mainButtonClick = callback;
@@ -748,6 +748,7 @@ describe("TMAEliminationsPage — Mystery Bounty Joker", () => {
       if (String(input) === "/api/tma/players") {
         return Response.json({
           bountyType: "mystery",
+          mysteryScreen,
           isBounty: true,
           reentryAvailable: false,
           players: [
@@ -758,7 +759,9 @@ describe("TMAEliminationsPage — Mystery Bounty Joker", () => {
       }
 
       if (String(input) === "/api/tma/eliminations" && init?.method === "POST") {
-        return Response.json({ elimination: { id: "elim-1" } });
+        return Response.json({ elimination: { id: "elim-1", killers: mysteryScreen ? [{
+          name: "Киллер", bountyChips: 0, screenCard: { kind: "other", label: "Худи", amount: 1 },
+        }] : [] } });
       }
 
       return Response.json({ ok: true });
@@ -780,6 +783,16 @@ describe("TMAEliminationsPage — Mystery Bounty Joker", () => {
       },
     };
   }
+
+  it("skips card entry, submits no manual prize and shows the returned prize on the desk", async () => {
+    const { fetchMock, submit } = await openPrizeDeck(true);
+    expect(screen.getByText(/на экране откроется карта/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /джокер/i })).toBeNull();
+    await submit();
+    const call = fetchMock.mock.calls.find(([url]) => url === "/api/tma/eliminations");
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ mystery_screen: true, mystery_prizes: [] });
+    expect(await screen.findByText(/Киллер · Худи/)).toBeTruthy();
+  });
 
   it("asks the dealer to confirm before dealing a Joker", async () => {
     await openPrizeDeck();

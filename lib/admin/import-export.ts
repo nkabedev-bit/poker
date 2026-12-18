@@ -1,3 +1,4 @@
+import { mysteryScreenSchema } from "@/lib/mystery/screen";
 import { z } from "zod";
 import { normalizePtsPresetTemplates } from "@/lib/pts-rating";
 import { blindAlertSounds } from "@/lib/timer/blind-alert";
@@ -84,6 +85,7 @@ const settingsSchema = z.object({
   cardsEnabled: z.boolean().optional(),
   funGame: z.boolean().optional(),
   isBounty: z.boolean().optional(),
+  mysteryScreen: mysteryScreenSchema.optional(),
   maxPlayersPerTable: z.number().int().positive().optional(),
   maxAddons: z.number().int().min(1).optional(),
   maxReentries: z.number().int().min(1).optional(),

@@ -126,6 +126,25 @@ describe("TMA elimination cancellation route", () => {
     vi.resetModules();
   });
 
+  it("undoes all screen passes once, even after the physical deck was selected again", async () => {
+    const supabase = createSupabaseMock({ id: "elim-1", eliminated_id: "out", killers: [
+      { name: "Killer", screenCard: { kind: "pass", amount: 2 } },
+    ] });
+    mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });
+    mocks.loadTournamentExtras.mockResolvedValue(mergeTournamentExtras({ players: [player("out")] }));
+    const { POST } = await import("@/app/api/tma/eliminations/[id]/cancel/route");
+    const response = await POST(
+      new Request("http://localhost/api/tma/eliminations/elim-1/cancel", { method: "POST" }),
+      { params: Promise.resolve({ id: "elim-1" }) },
+    );
+    expect(response.status).toBe(200);
+    expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith("undo_screen_elimination", {
+      tid: "tournament-1", log_id: "elim-1", restore_mode: "none",
+    });
+    expect(supabase.bountyLogDelete).not.toHaveBeenCalled();
+    expect(mocks.appendFreeEntryGrant).toHaveBeenCalledWith({ nickname: "Killer", count: -2, source: "mystery" });
+  });
+
   it("restores the exact player snapshot and deletes the bounty log row", async () => {
     const beforePlayers = [
       player("killer", { bountyChipsTotal: 0, bountyCount: 0, stack: 1000 }),

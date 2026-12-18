@@ -1,3 +1,4 @@
+import { usesScreenDeck } from "@/lib/mystery/screen";
 import { resolveMedalKey, type MedalKey } from "@/lib/client/medals";
 import { calculateItp, countItpPlayers } from "@/lib/itp";
 import { getProgressiveHeadPoints, getTournamentPtsSettings, PROGRESSIVE_BASE_POINTS, PROGRESSIVE_STEP_POINTS } from "@/lib/pts-rating";
@@ -150,6 +151,7 @@ export function buildModeRules(state: PublicTournamentState): ModeRules | null {
     ...MODE_LOOKS[key],
     artSrc: `/modes/${key}.webp`,
     description: describeMode(key, {
+      mysteryScreen: usesScreenDeck(settings),
       addonEnabled: settings.addonEnabled && readAddonChips(settings.addonChips) > 0,
       maxReentries: getMaxReentries(settings),
       reentryEnabled: settings.reentryEnabled,
@@ -205,7 +207,7 @@ function getModeFeature(key: ModeRulesKey, bountyPoints: number): ModeRulesFeatu
 
 function describeMode(
   key: ModeRulesKey,
-  game: { addonEnabled: boolean; maxReentries: number; reentryEnabled: boolean; startingStack: number },
+  game: { mysteryScreen: boolean; addonEnabled: boolean; maxReentries: number; reentryEnabled: boolean; startingStack: number },
 ) {
   if (key === "phoenix") {
     return `Чистая турнирная игра — ${describeSingleBullets(game, false)}.`;
@@ -219,6 +221,7 @@ function describeMode(
 
   if (key === "progressive") return "Каждое выбивание делает твою голову дороже.";
   if (key === "bounty") return "За каждого выбитого игрока — очки в рейтинг и фишки в стек.";
+  if (key === "mystery" && game.mysteryScreen) return "За каждое выбивание на экране откроется карта с твоим призом.";
   if (key === "mystery") return "Каждое выбивание — секретная награда. Выбил игрока — тяни карточку.";
   if (key === "freeroll") {
     const extras = [game.reentryEnabled && "ре-энтри", game.addonEnabled && "аддон"].filter(Boolean);

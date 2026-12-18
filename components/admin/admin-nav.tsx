@@ -7,6 +7,7 @@ import { useCallback, useEffect } from "react";
 
 const items = [
   { href: "/admin/settings", label: "⚙️ Настройки" },
+  { href: "/admin/mystery-bounty", label: "🃏 Mystery Bounty" },
   { href: "/admin/events", label: "🗓️ Афиши" },
   { href: "/admin/seasons", label: "🗓 Сезоны" },
   { href: "/admin/results", label: "🏁 Результаты" },

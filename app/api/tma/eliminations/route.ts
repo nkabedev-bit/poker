@@ -1,3 +1,4 @@
+import { asReveal, isScreenAward, mysteryScreenSchema, usesScreenDeck, type ScreenAward } from "@/lib/mystery/screen";
 import { gameQuery, selectedGame } from "@/lib/games/scope";
 import { finishLinkedGame, finishRetry } from "@/lib/games/finish";
 import { after, NextResponse } from "next/server";
@@ -51,6 +52,7 @@ type KillerAward = Killer & {
   bountyChips: number;
   mysteryPoints: number;
   prize?: MysteryPrize;
+  screenCard?: ScreenAward["screenCard"];
   prizeLabel?: string;
 };
 
@@ -59,6 +61,7 @@ const SAME_PLAYER_DUPLICATE_WINDOW_SECONDS = 30;
 export type MysteryPassResult = {
   /** False when the player has no Telegram account to credit — the admin hands it over. */
   granted: boolean;
+  count?: number;
   nickname: string;
 };
 
@@ -161,6 +164,11 @@ export async function POST(request: Request) {
     }
 
     const isBounty = extras.settings.isBounty;
+    const screenDraw = usesScreenDeck(extras.settings);
+    if ((body.mystery_screen !== undefined && body.mystery_screen !== screenDraw) ||
+        (screenDraw && Array.isArray(mystery_prizes) && mystery_prizes.length)) {
+      return NextResponse.json({ error: "Способ розыгрыша изменился. Откройте вылет заново." }, { status: 409 });
+    }
     // Dealer Revenge: knockout points are computed server-side — a fixed award for
     // knocking out a player carrying the dealer label, nothing for anyone else. The
     // client-entered value is only trusted in Mystery mode, where the admin types in
@@ -195,6 +203,9 @@ export async function POST(request: Request) {
         }))
         .filter((killer) => killer.id && killer.share > 0)
       : [];
+    if (screenDraw && (!sanitizedKillers.length || sanitizedKillers.length !== killers.length)) {
+      return NextResponse.json({ error: "Выберите, кто выбил игрока" }, { status: 400 });
+    }
     const { blindLevels, eventId, timerState } = await loadTimerContext(auth.supabase, t.id);
     const now = new Date();
     const { reentryDouble, usesReentry } = resolveReentryEligibility({
@@ -212,8 +223,7 @@ export async function POST(request: Request) {
     // Progressive on top of the head points), in Wanted Bounty for every knockout (3 big
     // blinds for a wanted victim, 2 for a regular one, on top of the side points) and in
     // Dealer Revenge for knocking out the dealer (3 big blinds on top of the side
-    // points). In Mystery — and for non-dealer victims in Dealer Revenge — the knockout
-    // reward is the side points only, so the killer's stack is left untouched.
+    // points). In Mystery the individual cards determine the full award.
     const bountyChipAward =
       isBounty && sanitizedKillers.length > 0
         ? extras.settings.bountyType === "standard" || isProgressiveBounty
@@ -228,13 +238,13 @@ export async function POST(request: Request) {
     // instead of one number split by shares. Every other mode keeps the shared award,
     // written out per killer so the database never has to guess.
     const mysteryPrizeByKillerId = new Map(
-      (extras.settings.bountyType === "mystery"
+      (!screenDraw && extras.settings.bountyType === "mystery"
         ? parseMysteryPrizes(mystery_prizes, sanitizedKillers.map((killer) => killer.id))
         : []
       ).map((entry) => [entry.killerId, entry.prize]),
     );
     const mysteryBigBlind = resolveEffectiveBigBlind(blindLevels, currentTimerState.currentLevelIndex);
-    const killersWithBountyChips: KillerAward[] = sanitizedKillers.map((killer) => {
+    const manualAwards: KillerAward[] = sanitizedKillers.map((killer) => {
       const prize = mysteryPrizeByKillerId.get(killer.id);
 
       return {
@@ -250,25 +260,46 @@ export async function POST(request: Request) {
     });
     // What the evening's knockout paid in points, for the log and for the rollback.
     const recordedMysteryPoints = mysteryPrizeByKillerId.size > 0
-      ? Number(killersWithBountyChips.reduce((total, killer) => total + killer.mysteryPoints, 0).toFixed(2))
+      ? Number(manualAwards.reduce((total, killer) => total + killer.mysteryPoints, 0).toFixed(2))
       : mysteryBountyPoints;
 
     const shotout = extras.settings.tournamentFormat === "shotout";
-    const { data: rpcResult, error: rpcError } = await auth.supabase.rpc(shotout ? "record_shotout_elimination" : "record_player_elimination", {
-      p_tournament_id: t.id,
-      p_eliminated_id: eliminated_id,
-      p_killers: killersWithBountyChips,
-      p_bounty_chip_award: bountyChipAward,
-      p_mystery_points: recordedMysteryPoints,
-      p_uses_reentry: usesReentry,
-      p_is_bounty: isBounty,
-      p_reentry_double: reentryDouble,
-      p_progressive: isProgressiveBounty,
-    });
+    const deck = screenDraw ? mysteryScreenSchema.safeParse(extras.settings.mysteryScreen).data : null;
+    if (screenDraw && !deck) {
+      return NextResponse.json({ error: "Проверьте призы Mystery Bounty в админке" }, { status: 409 });
+    }
+    const { data: rpcResult, error: rpcError } = deck
+      ? await auth.supabase.rpc("record_screen_elimination", {
+          tid: t.id,
+          victim: eliminated_id,
+          winners: sanitizedKillers.map(({ id }) => ({ id })),
+          bb: mysteryBigBlind,
+          deck: deck.prizes,
+          session_start: extras.settings.sheetsSessionStartedAt,
+          request_id: clientRequestId || null,
+          admin_id: auth.userId,
+          reentry: usesReentry,
+          doubled: reentryDouble,
+        })
+      : await auth.supabase.rpc(shotout ? "record_shotout_elimination" : "record_player_elimination", {
+          p_tournament_id: t.id,
+          p_eliminated_id: eliminated_id,
+          p_killers: manualAwards,
+          p_bounty_chip_award: bountyChipAward,
+          p_mystery_points: recordedMysteryPoints,
+          p_uses_reentry: usesReentry,
+          p_is_bounty: isBounty,
+          p_reentry_double: reentryDouble,
+          p_progressive: isProgressiveBounty,
+        });
 
     if (rpcError?.code === "PT409") return NextResponse.json({ error: rpcError.message }, { status: 409 });
     if (rpcError) throw rpcError;
 
+    if (rpcResult?.duplicate) return NextResponse.json(rpcResult);
+    // The electronic draw already wrote the log and credited the players under one lock.
+    const screenRecord = screenDraw ? rpcResult.elimination : null;
+    const killersWithBountyChips: KillerAward[] = screenDraw ? screenRecord.killers : manualAwards;
     const { players: updatedPlayers, finishPlace, tournamentFinished } = rpcResult as {
       players: TournamentPlayer[];
       finishPlace: number | null;
@@ -359,13 +390,25 @@ export async function POST(request: Request) {
       return Math.abs(after - (before + killer.bountyChips)) > 0.5;
     });
 
-    // The passes are credited once the knockout itself is safely recorded.
+    // The database already credited screen passes. Physical cards are settled here.
     const mysteryPasses: MysteryPassResult[] = [];
     for (const killer of killersWithBountyChips) {
       // A Joker can turn up two passes, and both are the killer's — each is credited on
       // its own.
       const passes = killer.prize ? countMysteryPrizePasses(killer.prize) : 0;
       let credited = false;
+      if (killer.screenCard?.kind === "pass") {
+        const count = killer.screenCard.amount;
+        credited = Boolean(killer.screenCard.passAccountId);
+        mysteryPasses.push({ granted: credited, nickname: killer.name, count });
+        after(async () => {
+          try {
+            await appendFreeEntryGrant({ count, nickname: killer.name, source: "mystery" });
+          } catch (error) {
+            console.error("Failed to log Mystery Bounty passes", error);
+          }
+        });
+      }
       for (let pass = 0; pass < passes; pass += 1) {
         const result = await grantMysteryBountyPass(auth.supabase, killer, updatedPlayers);
         mysteryPasses.push(result);
@@ -385,7 +428,7 @@ export async function POST(request: Request) {
     }
 
     // Insert to bounty_log
-    const bountyRecord = await insertBountyLogRecord(auth.supabase, {
+    const bountyRecord = screenRecord ?? await insertBountyLogRecord(auth.supabase, {
       tournament_id: t.id,
       eliminated_id,
       eliminated_name: eliminatedPlayer.name,
@@ -443,6 +486,9 @@ export async function POST(request: Request) {
           reentryDouble,
           usesReentry,
         });
+        if (screenDraw) {
+          banner.mysteryCards = killersWithBountyChips.flatMap(killer => isScreenAward(killer) ? [asReveal(killer)] : []);
+        }
         if (pointsBubblePlaces !== null) banner.pointsBubblePlaces = pointsBubblePlaces;
 
         const { error: bannerError } = await auth.supabase.rpc("push_tournament_knockout", {

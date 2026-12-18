@@ -1,3 +1,5 @@
+import { isScreenAward } from "@/lib/mystery/screen";
+import { undoScreenElimination } from "@/lib/mystery/undo";
 import { gameQuery, selectedGame } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { syncTournamentToSheets } from "@/lib/google-sheets";
@@ -173,6 +175,19 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     const typedLog = log as BountyLog;
+
+    if (Array.isArray(typedLog.killers) && isScreenAward(typedLog.killers[0])) {
+      const result = await undoScreenElimination(auth.supabase, t.id, typedLog, reentryMode);
+      if (result.error) {
+        return NextResponse.json({ error: result.error.message }, { status: result.error.code === "PT409" ? 409 : 500 });
+      }
+      after(() => withdrawFinalTablePosts(typedLog.channel_message_ids));
+      after(async () => {
+        try { await syncTournamentToSheets(auth.supabase, t.id); }
+        catch (error) { console.error("Failed to sync Mystery Bounty restore", error); }
+      });
+      return NextResponse.json({ player: result.data.find(item => item.id === id) ?? null });
+    }
 
     // Claimed before anything is rolled back: two admins opening the same eliminated
     // player and both tapping "вернуть в игру" used to undo the knockout twice — every

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { MysteryCard, MYSTERY_CARD_SECONDS } from "@/components/public/mystery-card";
+import type { MysteryReveal } from "@/lib/mystery/screen";
 import { PointsBubbleOverlay } from "@/components/public/points-bubble-overlay";
 import { toOwnOriginMediaUrl } from "@/lib/media/own-origin-url";
 import {
@@ -16,7 +18,9 @@ const pointsFormat = new Intl.NumberFormat("ru-RU", { signDisplay: "always" });
 const pointsPlural = new Intl.PluralRules("ru-RU");
 const pointsLabels = { one: "очко", few: "очка", many: "очков", other: "очка", zero: "очков", two: "очка" };
 
-type Announcement = { banner: KnockoutBanner; kind: "knockout" | "points-bubble" };
+type Announcement =
+  | { banner: KnockoutBanner; kind: "knockout" | "points-bubble" }
+  | { banner: KnockoutBanner; kind: "card"; prize: MysteryReveal; index: number };
 
 function Face({ face }: { face: KnockoutFace }) {
   const src = toOwnOriginMediaUrl(face.avatarUrl ?? undefined);
@@ -60,6 +64,9 @@ export function KnockoutOverlay({ banners, suspended = false }: { banners: Knock
     for (const banner of fresh) {
       shown.current.add(banner.id);
       announcements.push({ banner, kind: "knockout" });
+      banner.mysteryCards?.forEach((prize, index) => {
+        announcements.push({ banner, kind: "card", prize, index });
+      });
       if (banner.pointsBubblePlaces) announcements.push({ banner, kind: "points-bubble" });
     }
     setQueue((waiting) => [...waiting, ...announcements]);
@@ -70,7 +77,8 @@ export function KnockoutOverlay({ banners, suspended = false }: { banners: Knock
   useEffect(() => {
     if (!current || suspended) return;
 
-    const duration = current.kind === "points-bubble" ? POINTS_BUBBLE_SECONDS : KNOCKOUT_BANNER_SECONDS;
+    const duration = current.kind === "card" ? MYSTERY_CARD_SECONDS
+      : current.kind === "points-bubble" ? POINTS_BUBBLE_SECONDS : KNOCKOUT_BANNER_SECONDS;
     const timer = window.setTimeout(
       () => setQueue((waiting) => waiting.slice(1)),
       duration * 1000,
@@ -82,6 +90,9 @@ export function KnockoutOverlay({ banners, suspended = false }: { banners: Knock
   if (!current || suspended) return null;
 
   const { banner } = current;
+  if (current.kind === "card") {
+    return <MysteryCard key={`${banner.id}-${current.index}`} prize={current.prize} />;
+  }
   if (current.kind === "points-bubble" && banner.pointsBubblePlaces) {
     return <PointsBubbleOverlay key={banner.id} places={banner.pointsBubblePlaces} />;
   }

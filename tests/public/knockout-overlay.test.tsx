@@ -3,6 +3,7 @@
  */
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MYSTERY_CARD_SECONDS } from "@/components/public/mystery-card";
 import { KnockoutOverlay } from "@/components/public/knockout-overlay";
 import { KNOCKOUT_BANNER_SECONDS, type KnockoutBanner } from "@/lib/knockouts/banner";
 
@@ -92,6 +93,27 @@ describe("KnockoutOverlay", () => {
 
     expect(screen.getByText("Второй")).toBeTruthy();
     expect(screen.queryByText("Чура")).toBeNull();
+  });
+
+  it("reveals every winner's own card once before the next announcement", () => {
+    const first = banner({ mysteryCards: [
+      { name: "Аня", kind: "bigBlinds", label: "3 ББ", amount: 3, chips: 150 },
+      { name: "Олег", kind: "other", label: "Худи", amount: 1, chips: 0 },
+    ] });
+    const { rerender } = render(<KnockoutOverlay banners={[first]} />);
+    expect(screen.queryByText("Mystery Bounty")).toBeNull();
+    runBanner();
+    expect(screen.getByText("Аня")).toBeTruthy();
+    expect(screen.getByText("3 ББ")).toBeTruthy();
+    expect(screen.getByText(/150/)).toBeTruthy();
+    rerender(<KnockoutOverlay banners={[first, banner({ id: "next", place: 8 })]} />);
+    act(() => vi.advanceTimersByTime(MYSTERY_CARD_SECONDS * 1000));
+    expect(screen.getByText("Олег")).toBeTruthy();
+    expect(screen.getByText("Худи")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(MYSTERY_CARD_SECONDS * 1000));
+    expect(screen.getByText("8 место")).toBeTruthy();
+    runBanner();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("plays the points bubble after the knockout that leaves the scoring players", () => {

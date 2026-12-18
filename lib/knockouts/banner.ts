@@ -1,3 +1,5 @@
+import type { MysteryReveal } from "@/lib/mystery/screen";
+
 /** A face on the knockout banner: how the room knows this player, and what they look like. */
 export type KnockoutFace = {
   avatarUrl: string | null;
@@ -16,6 +18,7 @@ export type KnockoutFace = {
 export type KnockoutBanner = {
   /** The players credited with it; empty in a game where the club records no killers. */
   killers: KnockoutFace[];
+  mysteryCards?: MysteryReveal[];
   id: string;
   /** Where they finished; null when they bought back in. */
   place: number | null;

@@ -199,6 +199,10 @@ export async function loadPublicState(
   if (eventError) console.error("Failed to read the screen's late registration stage", eventError);
 
   const merged = mergeTournamentExtras(extras?.data);
+  // Spectators need the rules and awarded cards, not the deck or its odds.
+  if (merged.settings.mysteryScreen) {
+    merged.settings.mysteryScreen = { enabled: merged.settings.mysteryScreen.enabled, prizes: [] };
+  }
 
   const now = new Date();
   let upcomingAnnouncements: UpcomingTournamentAnnouncement[] = [];

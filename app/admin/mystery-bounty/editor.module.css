@@ -1,0 +1,116 @@
+.editor, .history {
+  --hint: #a7aec6;
+  color-scheme: dark;
+  font-size: 14px;
+}
+.editor h2 { font-size: clamp(20px, 2.2vw, 28px); font-weight: 700; }
+.editor h3, .history h2 { font-size: 19px; font-weight: 700; }
+.editor p, .history p { color: var(--hint); line-height: 1.55; }
+.editor a { color: var(--poker-gold-soft); text-decoration: underline; }
+.editor button { gap: 7px; font-size: 14px; }
+.editor button:disabled { opacity: .48; cursor: default; }
+.heading, .subheading, .toggle, .note { display: flex; align-items: center; gap: 14px; }
+.heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--poker-panel);
+  padding-block: 10px;
+  margin-block: -10px;
+  flex-wrap: wrap;
+}
+.heading h2, .subheading h3 { margin-right: auto; }
+.heading span { color: var(--poker-gold-soft); }
+.heading span:empty { display: none; }
+.subheading { margin: 26px 0 8px; }
+.toggle {
+  cursor: pointer;
+  background: var(--poker-panel-2);
+  margin: 18px 0 10px;
+  padding: 18px;
+  border-radius: 8px;
+  font-size: 16px;
+}
+.toggle span span { display: block; font-size: 14px; font-weight: 400; color: var(--hint); margin-top: 3px; }
+.toggle input[type="checkbox"] {
+  flex: 0 0 48px;
+  appearance: none;
+  border: none;
+  background: #50576d;
+  height: 28px;
+  border-radius: 99px;
+  cursor: pointer;
+}
+.toggle input::before {
+  content: "";
+  display: block;
+  background: white;
+  width: 22px;
+  height: 22px;
+  margin: 3px;
+  border-radius: 50%;
+  transition: transform .18s;
+}
+.toggle input:checked { background: var(--poker-gold); }
+.toggle input:checked::before { transform: translateX(20px); }
+.toggle input:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.rows { min-width: 0; margin-top: 18px; }
+.rows:disabled { opacity: .6; }
+.columns, .row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(150px, 2fr) minmax(161px, 1.4fr) repeat(3, minmax(74px, .7fr)) 60px 74px 76px;
+  gap: 12px;
+}
+.columns, .row > * > span { color: var(--hint); font-size: 12px; font-weight: 600; }
+.columns { margin-bottom: 6px; }
+.row { padding: 8px 0; border-top: 1px solid #ffffff0f; font-variant-numeric: tabular-nums; }
+.row label { min-width: 0; }
+.row input, .row select { scroll-margin-block: 110px; min-width: 0; font-size: 14px; padding: 8px; }
+.row option { background: var(--poker-panel-2); }
+.row > * > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.count, .columns span:nth-child(6) { text-align: center; }
+.chance { color: var(--poker-gold-soft); }
+.actions { display: flex; }
+.actions button { color: var(--hint); padding: 11px 9px; cursor: pointer; border-radius: 6px; }
+.actions button:hover:enabled { color: white; background: #ffffff10; }
+.actions button:last-child:hover:enabled { color: #ff8c90; }
+.note { font-size: 13px; margin-top: 12px; gap: 8px; }
+.note svg { flex-shrink: 0; }
+.editor .warning { color: #ffc184; }
+.dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; background: #080510; }
+.dialog button { position: absolute; top: 16px; right: 16px; z-index: 32; padding: 9px; }
+.history h2 { margin-bottom: 14px; }
+.history div {
+  padding: 10px 0;
+  display: grid;
+  grid-template-columns: 90px 1fr 1fr 1fr;
+  gap: 12px;
+  border-top: 1px solid #ffffff10;
+  overflow-wrap: anywhere;
+}
+.history time, .history span:last-child { color: var(--hint); }
+@media (max-width: 940px) {
+  .columns { display: none; }
+  .row { grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 16px 0; gap: 12px 8px; }
+  .row > * > span { display: block; position: static; width: auto; height: auto; clip-path: none; }
+  .row label { grid-column: span 2; gap: 4px; }
+  .row label:first-child, .row label:nth-child(2) { grid-column: span 3; }
+  .count, .chance, .actions { grid-column: span 2; text-align: left; }
+  .actions { justify-content: end; }
+  .history div { grid-template-columns: 1fr 2fr; }
+  .heading span { order: 3; flex-basis: 100%; }
+}
+@media (max-width: 530px) {
+  .toggle { padding: 12px; align-items: start; font-size: 14px; }
+  .toggle span span, .editor p { font-size: 13px; }
+  .row label:first-child, .row label:nth-child(2) { grid-column: span 6; }
+  .heading { gap: 8px; }
+  .editor button { font-size: 13px; }
+}

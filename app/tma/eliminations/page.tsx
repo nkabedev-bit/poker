@@ -1,5 +1,6 @@
 "use client";
 
+import { awardDetails, asReveal, isScreenAward, type MysteryReveal } from "@/lib/mystery/screen";
 import { deskFetch, deskGame } from "@/lib/games/desk-fetch";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +23,7 @@ type Player = { id: string; name: string; progressiveKnockouts?: number; rebuys?
 type BountyType = "standard" | "mystery" | "dealer" | "wanted" | "progressive";
 type PlayersResponse = {
   bountyType?: BountyType;
+  mysteryScreen?: boolean;
   isBounty?: boolean;
   maxReentries?: number;
   players?: Player[];
@@ -84,6 +86,8 @@ export default function TMAEliminationsPage() {
   const { initData } = useTMA();
   const [players, setPlayers] = useState<Player[]>([]);
   const [isBounty, setIsBounty] = useState(false);
+  const [screenDraw, setScreenDraw] = useState(false);
+  const [lastCards, setLastCards] = useState<MysteryReveal[]>([]);
   const [bountyType, setBountyType] = useState<BountyType>("standard");
   const [reentryAvailable, setReentryAvailable] = useState(true);
   const [doubleReentryAvailable, setDoubleReentryAvailable] = useState(false);
@@ -118,6 +122,7 @@ export default function TMAEliminationsPage() {
 
   const applyPlayersResponse = useCallback((data: PlayersResponse) => {
     setIsBounty(Boolean(data.isBounty));
+    setScreenDraw(Boolean(data.mysteryScreen));
     setBountyType((data.bountyType as BountyType) || "standard");
     setMaxReentries(Number(data.maxReentries) || 1);
     setPtsBountyPoints(Math.max(0, Number(data.ptsBountyPoints) || 0));
@@ -151,6 +156,8 @@ export default function TMAEliminationsPage() {
       if (storedPlayerName) setLastElimPlayerName(storedPlayerName);
       try {
         const sheet = storedSheet && JSON.parse(storedSheet);
+        const cards = JSON.parse(readUndo("tma_mystery_cards") ?? "[]");
+        if (storedId && Array.isArray(cards)) setLastCards(cards);
         const passes = storedPasses && JSON.parse(storedPasses);
         if (sheet?.rowId && sheet?.sheetName) setLastSheetInfo(sheet);
         if (Array.isArray(passes)) setLastElimPasses(passes.filter(p => typeof p?.nickname === "string"));
@@ -247,12 +254,13 @@ export default function TMAEliminationsPage() {
     clientRequestIdRef.current = null;
   }, []);
 
+  const hasPrizeStep = isBounty && bountyType === "mystery" && !screenDraw;
   const toggleKiller = (p: Player) => {
     const tg = getTelegramWebApp();
     tg?.HapticFeedback?.impactOccurred?.("light");
     if (!isMulti) {
       setSelectedKillers([p]);
-      if (isBounty && bountyType === "mystery") {
+      if (hasPrizeStep) {
         setPrizeKillerIndex(0);
         setPrizeStage("kind");
         setJokerDraft(null);
@@ -281,7 +289,7 @@ export default function TMAEliminationsPage() {
       const share = selectedKillers.length > 0 ? 1 / selectedKillers.length : 0;
       clientRequestIdRef.current ||= createClientRequestId();
       
-      const prizeEntries = bountyType === "mystery"
+      const prizeEntries = hasPrizeStep
         ? selectedKillers.flatMap((killer) => {
           const prize = mysteryPrizes[killer.id];
           return prize ? [{ killerId: killer.id, prize }] : [];
@@ -294,6 +302,7 @@ export default function TMAEliminationsPage() {
         bounty_split: isBounty && selectedKillers.length > 1,
         killers: isBounty ? selectedKillers.map(k => ({ id: k.id, name: k.name, share })) : [],
         mystery_prizes: prizeEntries,
+        ...(bountyType === "mystery" ? { mystery_screen: screenDraw } : {}),
         uses_reentry: usesReentry,
         reentry_double: usesReentry && reentryDouble,
       };
@@ -319,6 +328,10 @@ export default function TMAEliminationsPage() {
           setLastSheetInfo(null);
         }
 
+        const awards: unknown[] = Array.isArray(data.elimination.killers) ? data.elimination.killers : [];
+        const cards = awards.filter(isScreenAward).map(asReveal);
+        setLastCards(cards);
+        saveUndo("tma_mystery_cards", JSON.stringify(cards));
         setLastElimId(data.elimination.id);
         setLastElimPlayerName(data.elimination.eliminated_name || eliminatedPlayer.name);
         setStep(0);
@@ -345,7 +358,15 @@ export default function TMAEliminationsPage() {
           notifyEliminationFailed(tg, `${data.prizeWarning}. Вылет записан, фишки выдайте вручную.`);
         }
 
-        if (passes.length > 0) {
+        if (cards.length) {
+          // A screen misclick always rolls the entire award back in the database.
+          saveUndo("tma_last_elim_passes");
+          setLastElimPasses([]);
+          const manual = awards.filter(isScreenAward).filter(({ screenCard }) =>
+            screenCard.kind === "pass" && !screenCard.passAccountId);
+          if (manual.length) tg?.showAlert?.(manual.map(({ name, screenCard }) =>
+            `Выдайте проходки вручную для ${name} (×${screenCard.amount}). Аккаунт не привязан.`).join("\n"));
+        } else if (passes.length > 0) {
           saveUndo("tma_last_elim_passes", JSON.stringify(passes));
           setLastElimPasses(passes);
           tg?.showAlert?.(
@@ -386,7 +407,7 @@ export default function TMAEliminationsPage() {
       tg?.MainButton?.hideProgress?.();
       tg?.MainButton?.hide?.();
     }
-  }, [eliminatedPlayer, fetchPlayers, initData, isBounty, bountyType, mysteryPrizes, selectedKillers]);
+  }, [eliminatedPlayer, fetchPlayers, initData, isBounty, bountyType, hasPrizeStep, screenDraw, mysteryPrizes, selectedKillers]);
 
   const confirmElimination = useCallback(async () => {
     if (confirmInFlightRef.current || submitInFlightRef.current) return;
@@ -405,6 +426,12 @@ export default function TMAEliminationsPage() {
         return;
       }
 
+      if (data && Boolean(data.mysteryScreen) !== screenDraw) {
+        notifyEliminationFailed(getTelegramWebApp(), "Способ розыгрыша изменился. Откройте вылет заново.");
+        returnToEliminationsList();
+        return;
+      }
+
       if (canPlayerUseReentry(latestPlayer, data)) {
         setEliminatedPlayer(latestPlayer);
         setStep(3);
@@ -416,7 +443,7 @@ export default function TMAEliminationsPage() {
       confirmInFlightRef.current = false;
       if (!submitInFlightRef.current) setIsSubmitting(false);
     }
-  }, [canPlayerUseReentry, eliminatedPlayer, fetchPlayers, returnToEliminationsList, submitElimination]);
+  }, [canPlayerUseReentry, eliminatedPlayer, fetchPlayers, returnToEliminationsList, screenDraw, submitElimination]);
 
   const cancelLastElimination = useCallback(async (revokePasses: boolean) => {
     if (!lastElimId) return;
@@ -437,6 +464,8 @@ export default function TMAEliminationsPage() {
     saveUndo("tma_last_elim_player_name");
     saveUndo("tma_last_elim_sheet");
     saveUndo("tma_last_elim_passes");
+    saveUndo("tma_mystery_cards");
+    setLastCards([]);
     setLastElimId(null);
     setLastElimPlayerName(null);
     setLastSheetInfo(null);
@@ -448,7 +477,8 @@ export default function TMAEliminationsPage() {
     const tg = getTelegramWebApp();
     const fallbackPlayerName = players.find((player) => player.status === "eliminated")?.name;
     const playerName = lastElimPlayerName || fallbackPlayerName || "выбранного игрока";
-    tg?.showConfirm(`Вы уверены, что хотите отменить выбивание игрока ${playerName}?`, async (confirmed: boolean) => {
+    const warning = lastCards.length ? " Призы будут отменены. При ре-энтри верните игрока через его профиль." : "";
+    tg?.showConfirm(`Вы уверены, что хотите отменить выбивание игрока ${playerName}?${warning}`, async (confirmed: boolean) => {
       if (!confirmed || !lastElimId) return;
 
       // A misclick takes the mystery pass back; a knockout undone because the player is
@@ -496,7 +526,7 @@ export default function TMAEliminationsPage() {
       }
       const onClick = () => {
         if (!isSubmitting && selectedKillers.length > 0) {
-          if (bountyType === "mystery") {
+          if (hasPrizeStep) {
             setPrizeKillerIndex(0);
             setPrizeStage("kind");
             setJokerDraft(null);
@@ -522,9 +552,8 @@ export default function TMAEliminationsPage() {
     }
 
     mainButton.hide();
-  }, [step, isBounty, bountyType, isMulti, selectedKillers, eliminatedPlayer, confirmElimination, isSubmitting]);
+  }, [step, isBounty, hasPrizeStep, isMulti, selectedKillers, eliminatedPlayer, confirmElimination, isSubmitting]);
 
-  const hasPrizeStep = isBounty && bountyType === "mystery";
   const flowSteps = [
     { key: "out", label: "Вылет" },
     ...(step === 1 || selectedKillers.length > 0 ? [{ key: "killer", label: "Выбил" }] : []),
@@ -559,6 +588,18 @@ export default function TMAEliminationsPage() {
     return (
       <div className="tma-screen">
         <ScreenHeader title="Кто вылетел?" />
+
+        {screenDraw && lastCards.length > 0 && (
+          <div className="tma-card" role="status">
+            <span className="tma-hint">Mystery Bounty · последний вылет</span>
+            {lastCards.map((card, index) => (
+              <div key={index}>
+                <strong>{card.name} · {card.label}</strong>
+                <div className="tma-hint">{awardDetails(card)}</div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <label className="tma-search">
           <Search size={18} />
@@ -797,7 +838,12 @@ export default function TMAEliminationsPage() {
                   ))}
                 </div>
               )}
-              {bountyType === "mystery" && selectedKillers.length > 0 && (
+              {screenDraw && selectedKillers.length > 0 && (
+                <PrizeLine label="Mystery Bounty">
+                  {selectedKillers.length > 1 ? "На экране откроется карта для каждого игрока" : "На экране откроется карта с призом"}
+                </PrizeLine>
+              )}
+              {hasPrizeStep && selectedKillers.length > 0 && (
                 <PrizeLine label="Что выпало">
                   {selectedKillers.map((killer) => (
                     <div key={killer.id}>

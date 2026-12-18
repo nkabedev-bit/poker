@@ -331,6 +331,14 @@ describe("buildModeRules", () => {
     expect(rulesFor("phoenix", { playerCount: 40 }).placePoints).toEqual([]);
   });
 
+  it("only asks for a physical card when the screen draw is off", () => {
+    const settings = { isBounty: true, bountyType: "mystery" as const };
+    expect(rulesFor("mystery", { settings }).description).toContain("тяни карточку");
+    expect(rulesFor("mystery", {
+      settings: { ...settings, mysteryScreen: { enabled: true, prizes: [] } },
+    }).description).toContain("на экране");
+  });
+
   it("colours Mystery violet and Last Chance gold", () => {
     expect(rulesFor("mystery").accent).toBe("violet");
     expect(rulesFor("lastchance").accent).toBe("gold");
