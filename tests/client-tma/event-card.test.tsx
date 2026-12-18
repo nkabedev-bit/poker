@@ -11,6 +11,7 @@ afterEach(cleanup);
 function event(overrides: Partial<EventCardData> = {}): EventCardData {
   return {
     badge: "Глубина 400BB",
+    buyIn: 1250,
     duoBuyIn: 2000,
     id: "e1",
     maxDuoTickets: 1,
@@ -25,6 +26,29 @@ function event(overrides: Partial<EventCardData> = {}): EventCardData {
 }
 
 describe("EventCard", () => {
+  it.each([
+    { duoBuyIn: 2000, maxDuoTickets: 0 },
+    { duoBuyIn: 2000, maxDuoTickets: 1 },
+    { duoBuyIn: null, maxDuoTickets: null },
+  ])("shows free regular entry on the featured poster with %o", (duo) => {
+    render(<EventCard event={event({ buyIn: 0, signedUp: true, ...duo })} featured />);
+
+    expect(screen.getByText("вход")).toBeTruthy();
+    expect(screen.getByText("0 ₽")).toBeTruthy();
+    expect(screen.queryByText("2 000 ₽")).toBeNull();
+  });
+
+  it("only includes the 1+1 price when the poster offers that ticket", () => {
+    const poster = event({ buyIn: 2500, duoBuyIn: 2000, maxDuoTickets: 0 });
+    const { rerender } = render(<EventCard event={poster} featured />);
+
+    expect(screen.getByText("вход от")).toBeTruthy();
+    expect(screen.getByText("2 500 ₽")).toBeTruthy();
+
+    rerender(<EventCard event={{ ...poster, maxDuoTickets: 1 }} featured />);
+    expect(screen.getByText("2 000 ₽")).toBeTruthy();
+  });
+
   it("shows a personalized zero price on the featured poster and calendar rows", () => {
     const poster = event({ buyIn: 1250, womenEntryWaived: true });
     const { rerender } = render(<EventCard event={poster} featured />);

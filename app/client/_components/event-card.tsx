@@ -3,7 +3,7 @@ import { describeLateEntry, type LateEntryWindow } from "@/lib/events/late-entry
 import { CalendarDays, ChevronRight, Clock, Crown, Plane, Users } from "lucide-react";
 import { Eyebrow, Pill, PrimaryLink, ProgressBar } from "./ui";
 import { PosterImage } from "./poster-image";
-import { countAnnouncedSeats, formatSeatsTaken } from "@/lib/events/seats";
+import { countAnnouncedSeats, formatSeatsTaken, offersDuoTicket } from "@/lib/events/seats";
 import { isSochiQualifier, SOCHI_QUALIFIER_LABEL } from "@/lib/events/sochi-qualifier";
 import {
   buildSeasonTopPill,
@@ -43,8 +43,9 @@ function lowestBuyIn(event: EventCardData) {
   if (event.entryPriceOverride != null) return event.entryPriceOverride;
   if (event.firstGame || event.womenEntryWaived) return 0;
 
-  const prices = [event.statusBuyIn ?? event.buyIn, event.duoBuyIn].filter(
-    (price): price is number => typeof price === "number" && price > 0,
+  const duoPrice = offersDuoTicket(event) ? event.duoBuyIn : null;
+  const prices = [event.statusBuyIn ?? event.buyIn, duoPrice].filter(
+    (price): price is number => typeof price === "number" && price >= 0,
   );
 
   return prices.length > 0 ? Math.min(...prices) : null;
@@ -125,6 +126,9 @@ function PosterFallback() {
 function FeaturedEventCard({ event }: { event: EventCardData }) {
   const seats = countAnnouncedSeats(event);
   const price = lowestBuyIn(event);
+  const priceLabel = event.entryPriceOverride != null || event.womenEntryWaived
+    ? "ваш вход"
+    : event.firstGame ? "первая игра" : price === 0 ? "вход" : "вход от";
   const listPrice = event.firstGame || event.womenEntryWaived || (price !== null && price === event.statusBuyIn)
     ? event.buyIn
     : null;
@@ -192,9 +196,7 @@ function FeaturedEventCard({ event }: { event: EventCardData }) {
           </PrimaryLink>
           {price !== null ? (
             <div className="flex flex-col items-end gap-0.5 px-1">
-              <span className="text-[11px] text-club-faint">
-                {event.entryPriceOverride != null || event.womenEntryWaived ? "ваш вход" : event.firstGame ? "первая игра" : "вход от"}
-              </span>
+              <span className="text-[11px] text-club-faint">{priceLabel}</span>
               <span className="font-display text-[16px] font-semibold md:text-[17px]">
                 {listPrice ? (
                   <s className="mr-1.5 text-[12px] font-normal text-club-faint">
