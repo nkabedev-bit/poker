@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -31,7 +31,7 @@ import { countWord } from "@/lib/raffle/raffle-scenes";
 import { PlayerAvatar } from "../_components/player-avatar";
 import { CountUp } from "../_components/count-up";
 import { FavoriteHandCard, FavoriteHandPicker } from "../_components/favorite-hand-picker";
-import { postFavoriteHand } from "../_components/profile-requests";
+import { postFavoriteHand, readProfileSection } from "../_components/profile-requests";
 import { AwardCelebration } from "../_components/award-celebration";
 import { useAwardNews } from "../_components/use-award-news";
 import { pickPlayerPhoto } from "@/lib/players/photo";
@@ -97,29 +97,22 @@ export default function ClientProfilePage() {
   // Set once a hand is picked here, so the new pair is dealt onto the face.
   const [handDealt, setHandDealt] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const [meRes, ratingRes, gamesRes] = await Promise.all([
-        fetch("/api/client-tma/me", { headers: { "X-Telegram-Init-Data": initData } }),
-        fetch("/api/client-tma/rating", { headers: { "X-Telegram-Init-Data": initData } }),
-        fetch("/api/client-tma/games", { headers: { "X-Telegram-Init-Data": initData } }),
-      ]);
-
-      if (meRes.ok) setMe(await meRes.json());
-      if (ratingRes.ok) setRating(await ratingRes.json());
-      if (gamesRes.ok) {
-        const data = await gamesRes.json();
-        setPlayed(data.games ?? []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [initData]);
-
   useEffect(() => {
-    const timeout = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(timeout);
-  }, [load]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    void readProfileSection<Me>("me", initData, signal).then((profile) => {
+      if (signal.aborted) return;
+      setMe(profile);
+      setLoading(false);
+    });
+    void readProfileSection<RatingResponse>("rating", initData, signal).then((data) => {
+      if (!signal.aborted) setRating(data);
+    });
+    void readProfileSection<{ games: PlayedGame[] }>("games", initData, signal).then((data) => {
+      if (!signal.aborted) setPlayed(data?.games ?? []);
+    });
+    return () => controller.abort();
+  }, [initData]);
 
   /**
    * Stores the player's favourite hand, or takes it off with null. The profile and its

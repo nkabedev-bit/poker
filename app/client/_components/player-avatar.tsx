@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toOwnOriginMediaUrl } from "@/lib/media/own-origin-url";
 import { HandCards } from "./hand-cards";
 
@@ -21,6 +21,40 @@ function faceColor(name: string) {
   let hash = 0;
   for (const char of name) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
   return FACE_COLORS[hash % FACE_COLORS.length];
+}
+
+const RETRY_DELAYS = [1_000, 3_000];
+
+function AvatarPhoto({ src, animation, initials }: { src: string; animation?: string; initials: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const [failedAnimation, setFailedAnimation] = useState(false);
+  const [failedStill, setFailedStill] = useState(false);
+
+  useEffect(() => {
+    if (!failedAnimation || attempt >= RETRY_DELAYS.length) return;
+    const timer = window.setTimeout(() => {
+      setAttempt(attempt + 1);
+      setFailedAnimation(false);
+    }, RETRY_DELAYS[attempt]);
+    return () => window.clearTimeout(timer);
+  }, [failedAnimation, attempt]);
+
+  const play = animation && !failedAnimation;
+  if (!play && failedStill) return initials;
+
+  // Give the browser a fresh cache key after an error. /media forwards only the upload version.
+  const retry = attempt ? `${animation?.includes("?") ? "&" : "?"}retry=${attempt}` : "";
+  return (
+    <picture className="contents">
+      {play ? <source media="(prefers-reduced-motion: no-preference)" srcSet={animation + retry} /> : null}
+      <img
+        alt=""
+        className="h-full w-full object-cover"
+        onError={() => play ? setFailedAnimation(true) : setFailedStill(true)}
+        src={src}
+      />
+    </picture>
+  );
 }
 
 export function PlayerAvatar({
@@ -47,11 +81,6 @@ export function PlayerAvatar({
   const initials = playerInitials(name);
   const src = toOwnOriginMediaUrl(photoUrl);
   const animation = toOwnOriginMediaUrl(animationUrl);
-  // A photo that will not load wears the letter, like a player with no photo at all,
-  // rather than an empty circle. Kept per address, so a new photo gets its own chance.
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const [failedAnimation, setFailedAnimation] = useState<string | null>(null);
-  const play = animation && animation !== failedAnimation;
 
   const face = (
     <span
@@ -66,16 +95,8 @@ export function PlayerAvatar({
         width: size,
       }}
     >
-      {src && src !== failedSrc ? (
-        <picture className="contents">
-          {play ? <source media="(prefers-reduced-motion: no-preference)" srcSet={animation} /> : null}
-          <img
-            alt=""
-            className="h-full w-full object-cover"
-            onError={() => play ? setFailedAnimation(animation) : setFailedSrc(src)}
-            src={src}
-          />
-        </picture>
+      {src ? (
+        <AvatarPhoto key={`${src}|${animation ?? ""}`} src={src} animation={animation} initials={initials} />
       ) : (
         initials
       )}

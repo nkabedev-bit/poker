@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Medal, Star, Trophy } from "lucide-react";
@@ -19,6 +19,7 @@ import {
   StatStrip,
 } from "../../_components/ui";
 import { PlayedGameRow } from "../../_components/played-game-row";
+import { readProfileSection } from "../../_components/profile-requests";
 import { countWord } from "@/lib/raffle/raffle-scenes";
 import { PlayerAvatar } from "../../_components/player-avatar";
 import { CountUp } from "../../_components/count-up";
@@ -65,34 +66,20 @@ export default function ClientPlayerPage() {
   const [rating, setRating] = useState<RatingPlayer[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    if (!playerKey) return;
-    try {
-      const [playerRes, ratingRes] = await Promise.all([
-        fetch(`/api/client-tma/players/${playerKey}`, {
-          headers: { "X-Telegram-Init-Data": initData },
-        }),
-        fetch("/api/client-tma/rating", { headers: { "X-Telegram-Init-Data": initData } }),
-      ]);
-
-      if (playerRes.ok) {
-        const data = await playerRes.json();
-        setPlayer(data.player as PublicPlayer);
-      }
-
-      if (ratingRes.ok) {
-        const data = await ratingRes.json();
-        setRating(data.players ?? []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [initData, playerKey]);
-
   useEffect(() => {
-    const timeout = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(timeout);
-  }, [load]);
+    if (!playerKey) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void readProfileSection<{ player: PublicPlayer }>(`players/${playerKey}`, initData, signal).then((data) => {
+      if (signal.aborted) return;
+      setPlayer(data?.player ?? null);
+      setLoading(false);
+    });
+    void readProfileSection<{ players: RatingPlayer[] }>("rating", initData, signal).then((data) => {
+      if (!signal.aborted) setRating(data?.players ?? []);
+    });
+    return () => controller.abort();
+  }, [initData, playerKey]);
 
   const stats = useMemo(
     () => ({ ...EMPTY_PLAYER_STATS, ...(player?.stats ?? {}) }),
