@@ -1794,8 +1794,6 @@ p {
   border-left: 1px solid rgba(100 100 120 / 0.4);
   background: #070000;
   padding: 6px 4px;
-  /* Lets the re-entry block size itself off the panel width (cqw units),
-     so it scales up proportionally on big TVs and stays readable on laptops. */
   container-type: inline-size;
 }
 
@@ -1804,13 +1802,13 @@ p {
   justify-content: center;
   gap: 12px;
   color: #9ca3af;
-  font-size: 9px;
+  font-size: min(3.2cqw, 1.3vh);
   text-transform: uppercase;
 }
 
 .public-players-counts strong {
   color: #fca5a5;
-  font-size: 14px;
+  font-size: min(4.5cqw, 1.8vh);
 }
 
 .public-final-table {
@@ -1820,18 +1818,43 @@ p {
   background: rgb(201 168 76 / 0.12);
   color: #c9a84c;
   padding: 3px 6px;
-  font-size: 9px;
+  font-size: min(4cqw, 1.6vh);
   font-weight: 900;
   text-align: center;
   text-transform: uppercase;
 }
 
+.public-chat {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3cqw;
+  padding: 1vh 0;
+  border-top: 1px solid rgb(201 168 76 / 0.35);
+  font-size: min(4.5cqw, 1.8vh);
+  line-height: 1.35;
+  color: #eee;
+}
+
+.public-chat img {
+  width: min(45cqw, 18vh);
+  aspect-ratio: 1;
+  border-radius: 1.5cqw;
+}
+
+.public-chat strong {
+  display: block;
+  color: var(--poker-gold);
+  font-size: 1.2em;
+}
+
 .public-player-mini-list {
   display: grid;
-  gap: 1px;
-  margin-top: 4px;
-  /* Shrink the rotating roster so the re-entry block below stays pinned and
-     never gets clipped by the panel's overflow. */
+  /* Share the space above the QR equally, capping sparse tables. */
+  grid-auto-rows: minmax(0, 8vh);
+  gap: 0.4vh;
+  margin: 0.7vh 0;
   flex: 1 1 0;
   min-height: 0;
   align-content: start;
@@ -1848,10 +1871,17 @@ p {
   border: 1px solid rgb(255 255 255 / 0.08);
   border-radius: 3px;
   background: rgb(255 255 255 / 0.04);
-  height: clamp(13px, 2vh, 20px);
+  container-type: size;
   /* The plate art carries a frame of its own, so the name starts inside it rather than
      against the edge. */
-  padding: 0 3px 0 8px;
+  padding: 0 4% 0 6%;
+}
+
+.public-player-mini-list > .tier-plate--core,
+.public-player-mini-list > .tier-plate--legend,
+.public-player-mini-list > .tier-plate--champion {
+  /* Leave the gem on the right visible even for long names. */
+  padding-right: 17%;
 }
 
 .public-player-mini-list > div.public-player-mini-list-item--name-only {
@@ -1865,7 +1895,7 @@ p {
 
 .public-player-mini-list span {
   color: var(--poker-gold);
-  font-size: clamp(7px, 0.9vh, 8px);
+  font-size: min(4cqw, 35cqh);
   font-weight: 900;
   line-height: 1;
 }
@@ -1941,63 +1971,11 @@ p {
   display: block;
   flex: 0 0 auto;
   color: #fff;
-  font-size: clamp(8px, 1.05vh, 10px);
+  font-size: min(9cqw, 52cqh);
   line-height: 1;
   max-width: none;
   transform-origin: left center;
   white-space: nowrap;
-}
-
-.public-player-mini-list--cozy {
-  gap: 2px;
-}
-
-.public-player-mini-list--cozy > div {
-  height: clamp(20px, 2.6vh, 28px);
-  padding: 0 4px 0 10px;
-}
-
-.public-player-mini-list--cozy span {
-  font-size: clamp(8px, 1.1vh, 10px);
-}
-
-.public-player-mini-list--cozy strong {
-  font-size: clamp(10px, 1.5vh, 14px);
-}
-
-.public-player-mini-list--roomy {
-  gap: 3px;
-}
-
-/* A full table of ten still has to fit above the re-entry prices. */
-.public-player-mini-list--roomy > div {
-  height: clamp(26px, 3.6vh, 38px);
-  padding: 0 5px 0 13px;
-}
-
-.public-player-mini-list--roomy span {
-  font-size: clamp(9px, 1.3vh, 12px);
-}
-
-.public-player-mini-list--roomy strong {
-  font-size: clamp(12px, 1.8vh, 17px);
-}
-
-.public-player-mini-list--hero {
-  gap: 4px;
-}
-
-.public-player-mini-list--hero > div {
-  height: clamp(36px, 5.2vh, 60px);
-  padding: 0 6px 0 18px;
-}
-
-.public-player-mini-list--hero span {
-  font-size: clamp(10px, 1.6vh, 14px);
-}
-
-.public-player-mini-list--hero strong {
-  font-size: clamp(16px, 3vh, 26px);
 }
 
 @media (max-width: 760px) {
@@ -2405,58 +2383,13 @@ p {
     grid-template-rows: minmax(0, 1fr) minmax(260px, 40vh);
   }
 
-  .public-player-mini-list > div {
-    height: clamp(12px, 1.8vh, 18px);
+  .public-chat {
+    padding: 0.5vh 0;
+    font-size: min(4cqw, 1.6vh);
   }
 
-  .public-player-mini-list span {
-    font-size: 8px;
-  }
-
-  .public-player-mini-list strong {
-    font-size: clamp(8px, 1.25vh, 10px);
-  }
-
-  .public-player-mini-list--cozy > div {
-    grid-template-columns: minmax(0, auto) minmax(46px, 1fr);
-    height: clamp(18px, 3.2vh, 28px);
-    padding: 0 5px;
-  }
-
-  .public-player-mini-list--cozy span {
-    font-size: clamp(8px, 1.6vh, 10px);
-  }
-
-  .public-player-mini-list--cozy strong {
-    font-size: clamp(10px, 2vh, 14px);
-  }
-
-  .public-player-mini-list--roomy > div {
-    grid-template-columns: minmax(0, auto) minmax(46px, 1fr);
-    height: clamp(28px, 5vh, 42px);
-    padding: 0 7px;
-  }
-
-  .public-player-mini-list--roomy span {
-    font-size: clamp(9px, 1.8vh, 12px);
-  }
-
-  .public-player-mini-list--roomy strong {
-    font-size: clamp(14px, 3vh, 20px);
-  }
-
-  .public-player-mini-list--hero > div {
-    grid-template-columns: minmax(0, auto) minmax(56px, 1fr);
-    height: clamp(38px, 7vh, 58px);
-    padding: 0 8px;
-  }
-
-  .public-player-mini-list--hero span {
-    font-size: clamp(10px, 2.2vh, 14px);
-  }
-
-  .public-player-mini-list--hero strong {
-    font-size: clamp(18px, 4.2vh, 28px);
+  .public-chat img {
+    width: min(32cqw, 10vh);
   }
 }
 
@@ -2571,25 +2504,6 @@ p {
 
   .public-player-mini-list {
     margin-top: 3px;
-  }
-
-  .public-player-mini-list > div {
-    height: clamp(11px, 2.2vh, 17px);
-  }
-
-  .public-player-mini-list--cozy > div {
-    grid-template-columns: minmax(0, auto) minmax(46px, 1fr);
-    height: clamp(17px, 3.2vh, 24px);
-  }
-
-  .public-player-mini-list--roomy > div {
-    grid-template-columns: minmax(0, auto) minmax(46px, 1fr);
-    height: clamp(24px, 3.8vh, 34px);
-  }
-
-  .public-player-mini-list--hero > div {
-    grid-template-columns: minmax(0, auto) minmax(56px, 1fr);
-    height: clamp(32px, 6.2vh, 48px);
   }
 }
 

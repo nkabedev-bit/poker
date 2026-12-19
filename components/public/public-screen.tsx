@@ -169,13 +169,6 @@ function getPublicPlayerLabelColor(label: string) {
   return `hsl(${hue} 65% 45%)`;
 }
 
-function getPublicPlayersDensity(count: number) {
-  if (count <= 6) return "hero";
-  if (count <= 13) return "roomy";
-  if (count <= 21) return "cozy";
-  return "compact";
-}
-
 function getPublicPlayerItemClassName({
   hasBadges,
   isEliminated,
@@ -805,7 +798,6 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
     state.extras.players,
     isFinalTableMode ? null : displayedTableNumber,
   ).slice(0, PUBLIC_PLAYERS_LIMIT);
-  const playersDensity = getPublicPlayersDensity(visiblePublicPlayers.length);
   const publicPlayersTitle = isFinalTableMode
     ? "🏆 ФИНАЛЬНЫЙ СТОЛ"
     : `НОМЕР СТОЛА ${displayedTableNumber}`;
@@ -1099,7 +1091,7 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
               <span>💀 Выбыли <strong>{eliminatedPlayers.length}</strong></span>
             </div>
             <div className="public-final-table">{publicPlayersTitle}</div>
-            <div className={`public-player-mini-list public-player-mini-list--${playersDensity}`}>
+            <div className="public-player-mini-list">
               {visiblePublicPlayers.map((player, index) => (
                 <PublicPlayerRow
                   bountyType={bountyType}
@@ -1109,6 +1101,11 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
                   sheenDelay={index % 7}
                 />
               ))}
+            </div>
+            <div className="public-chat">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/telegram-chat.svg" alt="QR-код для вступления в чат в Telegram" />
+              <div>Сканируйте QR-код,<br />чтобы вступить в <strong>чат в Telegram</strong></div>
             </div>
           </aside>
         </div>
