@@ -40,6 +40,7 @@ export type EventCardData = TournamentEvent & {
  * own price, where their status lowers it.
  */
 function lowestBuyIn(event: EventCardData) {
+  if (event.buyIn === 0) return 0;
   if (event.entryPriceOverride != null) return event.entryPriceOverride;
   if (event.firstGame || event.womenEntryWaived) return 0;
 
@@ -243,6 +244,7 @@ function EventRow({ event }: { event: EventCardData }) {
     event.seasonTopExcluded ||
     event.freePassExcluded ||
     opensLater(event) ||
+    event.buyIn === 0 ||
     event.womenEntryWaived;
 
   // A row on a phone; on a wider screen a card in a grid, its date tile on top and the
@@ -285,7 +287,9 @@ function EventRow({ event }: { event: EventCardData }) {
           ) : null}
           {sochiQualifier ? <SochiQualifierPill /> : null}
           <SignupGatePills event={event} />
-          {event.womenEntryWaived ? <Pill tone="mint">Вход для вас · 0 ₽</Pill> : null}
+          {event.buyIn === 0 || event.womenEntryWaived ? (
+            <Pill tone="mint">{event.buyIn === 0 ? "Вход" : "Вход для вас"} · 0 ₽</Pill>
+          ) : null}
         </div>
       </div>
 

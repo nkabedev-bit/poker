@@ -25,6 +25,15 @@ function event(overrides: Partial<EventCardData> = {}): EventCardData {
 }
 
 describe("EventCard", () => {
+  it.each([null, 1500])("keeps a freeroll free with a paid duo ticket and override %s", (entryPriceOverride) => {
+    const poster = event({ buyIn: 0, duoBuyIn: 2000, entryPriceOverride, badge: null });
+    const { rerender } = render(<EventCard event={poster} featured />);
+    expect(screen.getByText("0 ₽")).toBeTruthy();
+
+    rerender(<EventCard event={poster} />);
+    expect(screen.getByText("Вход · 0 ₽")).toBeTruthy();
+  });
+
   it("shows a personalized zero price on the featured poster and calendar rows", () => {
     const poster = event({ buyIn: 1250, womenEntryWaived: true });
     const { rerender } = render(<EventCard event={poster} featured />);
