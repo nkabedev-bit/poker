@@ -5,6 +5,7 @@ export type YandexTrack = {
 };
 
 const yandexMusic = "https://music.yandex.ru";
+const yandexMusicHosts = new Set(["music.yandex.ru", "next.music.yandex.ru", "music.yandex.com"]);
 const trackPath = /^(?:\/album\/(\d{1,20}))?\/track\/(\d{1,20})\/?$/;
 
 export const yandexPlaylistBatchSize = 3;
@@ -18,7 +19,7 @@ function yandexMusicPath(input: string) {
     const url = new URL(input.trim());
     if (
       url.protocol !== "https:" || url.port || url.username || url.password ||
-      (url.hostname !== "music.yandex.ru" && url.hostname !== "next.music.yandex.ru")
+      !yandexMusicHosts.has(url.hostname)
     ) return null;
 
     return decodeURIComponent(url.pathname);

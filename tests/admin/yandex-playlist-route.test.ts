@@ -51,6 +51,24 @@ it("reads personal and shared Yandex playlists only for a club admin", async () 
   expect(mocks.readPlaylist).toHaveBeenCalledTimes(2);
 });
 
+it("reads editorial playlists shared from music.yandex.com and ignores referral parameters", async () => {
+  const uuid = "ed.62a7da43-182d-be78-7d94-dfd279dad42d";
+  const url = `https://music.yandex.com/playlists/${uuid}?ref_id=30879934-004F`;
+  const playlist = { title: "Deep House", trackIds: ["11"] };
+  mocks.readPlaylist.mockResolvedValue(playlist);
+
+  const response = await POST(request({ action: "read", url }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(playlist);
+  expect(mocks.readPlaylist).toHaveBeenCalledWith({ uuid });
+});
+
+it("rejects lookalike domains before contacting Yandex", async () => {
+  const url = "https://music.yandex.com.example.org/playlists/ed.test";
+  expect((await POST(request({ action: "read", url }))).status).toBe(400);
+  expect(mocks.readPlaylist).not.toHaveBeenCalled();
+});
+
 it("adds tracks in order, reuses cached audio and can retry a partial import", async () => {
   const playlistId = "00000000-0000-4000-8000-000000000001";
   const otherPlaylistId = "00000000-0000-4000-8000-000000000002";
