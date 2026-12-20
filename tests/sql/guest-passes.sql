@@ -29,4 +29,43 @@ do $$ begin
   assert (select sum(free_entries) = 0 from client_bot_users);
   assert (select count(*) = 1 from guest_passes where credited_to is null);
 end $$;
+
+create table public.bounty_log (
+  id uuid primary key default gen_random_uuid(), recorded_at timestamptz default now(),
+  cancelled boolean default false, players_before jsonb, killers jsonb
+);
+\ir ../../supabase/migrations/20261220000200_guest_mystery_passes.sql
+do $$
+declare
+  draw uuid;
+  roster jsonb := '[{"id":"a","name":"Карсар5"},{"id":"b","name":"Member","accountId":"linked"}]';
+  cards jsonb := '[{"id":"a","screenCard":{"session":"test","kind":"pass","amount":2,"passAccountId":null}},
+                   {"id":"b","screenCard":{"session":"test","kind":"pass","amount":1,"passAccountId":"linked"}}]';
+  joker jsonb := '[{"id":"a","guestPassId":"physical","guestPassCount":2}]';
+begin
+  insert into bounty_log(players_before,killers) values(roster,cards) returning id into draw;
+  assert (select count(*)=2 from guest_passes where source='mystery' and credited_to is null);
+  delete from bounty_log where id=draw;
+  assert not exists(select from guest_passes where source='mystery');
+  insert into bounty_log(players_before,killers) values(roster,cards) returning id into draw;
+  perform public.save_guest_mystery_passes(b) from bounty_log b where id=draw;
+  insert into client_bot_users(display_name,profile_submitted_at) values ('карсар5',now());
+  assert (select free_entries=2 from client_bot_users where nickname_key='карсар5');
+  update client_bot_users set free_entries=1 where nickname_key='карсар5';
+  begin
+    delete from bounty_log where id=draw;
+    raise exception 'spent award was revoked';
+  exception when sqlstate 'PT409' then null;
+  end;
+  assert (select count(*)=2 from guest_passes where source='mystery');
+  update client_bot_users set free_entries=2 where nickname_key='карсар5';
+  delete from bounty_log where id=draw;
+  assert (select free_entries=0 from client_bot_users where nickname_key='карсар5');
+  insert into bounty_log(players_before,killers) values(roster,joker) returning id into draw;
+  delete from bounty_log where id=draw;
+  insert into bounty_log(players_before,killers) values(roster,joker);
+  assert (select free_entries=2 from client_bot_users where nickname_key='карсар5');
+  perform public.revoke_guest_mystery_passes('physical');
+  assert (select free_entries=0 from client_bot_users where nickname_key='карсар5');
+end $$;
 rollback;

@@ -344,8 +344,7 @@ export default function TMAEliminationsPage() {
         clientRequestIdRef.current = null;
         void fetchPlayers();
 
-        // A pass is money: the admin is told whether it landed in the profile or has to
-        // be handed over by name, and the knockout remembers it in case it is undone.
+        // Physical cards can be kept or revoked when undoing the knockout.
         const passes: MysteryPassNote[] = Array.isArray(data.mysteryPasses)
           ? data.mysteryPasses.map((pass: { granted?: boolean; nickname?: string }) => ({
             granted: Boolean(pass.granted),
@@ -362,26 +361,23 @@ export default function TMAEliminationsPage() {
           // A screen misclick always rolls the entire award back in the database.
           saveUndo("tma_last_elim_passes");
           setLastElimPasses([]);
-          const manual = awards.filter(isScreenAward).filter(({ screenCard }) =>
-            screenCard.kind === "pass" && !screenCard.passAccountId);
-          if (manual.length) tg?.showAlert?.(manual.map(({ name, screenCard }) =>
-            `Выдайте проходки вручную для ${name} (×${screenCard.amount}). Аккаунт не привязан.`).join("\n"));
         } else if (passes.length > 0) {
           saveUndo("tma_last_elim_passes", JSON.stringify(passes));
           setLastElimPasses(passes);
-          tg?.showAlert?.(
-            (data.mysteryPasses as Array<{ granted: boolean; nickname: string }>)
-              .map((pass) =>
-                pass.granted
-                  ? `Проходка начислена в профиль: ${pass.nickname}`
-                  : `Проходка для ${pass.nickname}: игрок не привязан к Telegram — выдайте командой /free ${pass.nickname}`,
-              )
-              .join("\n"),
-          );
         } else {
           saveUndo("tma_last_elim_passes");
           setLastElimPasses([]);
         }
+        const notices = (data.mysteryPasses ?? []) as Array<{
+          granted: boolean; saved?: boolean; nickname: string; count?: number;
+        }>;
+        const messages = notices.filter(pass => !cards.length || !pass.granted).map(pass => {
+          const label = `${pass.nickname} (×${pass.count ?? 1})`;
+          if (pass.granted) return `Проходка начислена в профиль — ${label}`;
+          if (pass.saved) return `Проходка сохранена за ником ${label}. Она появится в профиле после регистрации.`;
+          return `Не удалось начислить проходку для ${label}. Проверьте баланс игрока.`;
+        });
+        if (messages.length) tg?.showAlert?.(messages.join("\n"));
       } else {
         // The server says what went wrong; without it the admin only sees a number and
         // nobody can tell a full table from a broken database.

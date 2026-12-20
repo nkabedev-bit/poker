@@ -1,5 +1,5 @@
 import { isScreenAward } from "@/lib/mystery/screen";
-import { undoScreenElimination } from "@/lib/mystery/undo";
+import { revokeGuestMysteryPasses, undoScreenElimination } from "@/lib/mystery/undo";
 import { gameQuery, selectedGame } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { syncTournamentToSheets } from "@/lib/google-sheets";
@@ -230,6 +230,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     if (rpcError) throw rpcError;
 
+    if (reentryMode === "none") {
+      const guestError = await revokeGuestMysteryPasses(auth.supabase, typedLog.killers);
+      if (guestError) return NextResponse.json({ error: guestError.message }, { status: guestError.code === "PT409" ? 409 : 500 });
+    }
     const playersList = updatedPlayers as TournamentPlayer[];
     let updatedPlayer = playersList.find((item) => item.id === id) ?? null;
 

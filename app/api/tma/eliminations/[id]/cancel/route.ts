@@ -1,5 +1,5 @@
 import { isScreenAward } from "@/lib/mystery/screen";
-import { undoScreenElimination } from "@/lib/mystery/undo";
+import { revokeGuestMysteryPasses, undoScreenElimination } from "@/lib/mystery/undo";
 import { gameQuery, selectedGame } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { adjustFreeEntries } from "@/lib/free-entries/adjust";
@@ -43,7 +43,7 @@ async function revokeMysteryPasses(
   players: TournamentPlayer[],
 ) {
   for (const killer of Array.isArray(log.killers) ? log.killers : []) {
-    const item = killer as { id?: unknown; name?: unknown; prize?: unknown };
+    const item = killer as { id?: unknown; name?: unknown; guestPassId?: string; prize?: unknown };
     const prize = parseMysteryPrize(item.prize);
     const killerId = String(item.id ?? "");
     const nickname = String(item.name ?? "");
@@ -56,7 +56,7 @@ async function revokeMysteryPasses(
     for (let pass = 0; pass < passes; pass += 1) {
       // A player who joined through the web has no Telegram id, and the pass hangs on
       // their account like anybody else's.
-      if (accountId || telegramId) {
+      if (!item.guestPassId && (accountId || telegramId)) {
         try {
           await adjustFreeEntries(supabase, {
             delta: -1,
@@ -141,6 +141,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // A misclick takes the prize back; a knockout undone because the player is
     // re-entering leaves it with them.
     if (!screenDraw && body?.revoke_passes === true) {
+      const guestError = await revokeGuestMysteryPasses(auth.supabase, typedLog.killers);
+      if (guestError) return NextResponse.json({ error: guestError.message }, { status: guestError.code === "PT409" ? 409 : 500 });
       await revokeMysteryPasses(auth.supabase, typedLog, extras.players);
     }
 
