@@ -27,3 +27,13 @@ export async function undoScreenElimination(
   }
   return { data: data as TournamentPlayer[], error };
 }
+
+/** A physical Joker can pay twice. Revoke the whole draw once, even after registration. */
+export async function revokeGuestMysteryPasses(db: SupabaseClient, killers: unknown) {
+  if (!Array.isArray(killers)) return;
+  for (const award of killers) {
+    if (typeof award?.guestPassId !== "string") continue;
+    const { error } = await db.rpc("revoke_guest_mystery_passes", { prize_id: award.guestPassId });
+    if (error) return error;
+  }
+}

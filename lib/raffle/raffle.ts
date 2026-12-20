@@ -4,7 +4,7 @@ import type { RaffleMotion } from "@/lib/raffle/raffle-scenes";
 import type { TournamentPlayer } from "@/lib/timer/types";
 
 /** How the winner's prize ended up, so the admin knows whether to hand anything over. */
-export type RafflePrize = "granted" | "manual" | "none";
+export type RafflePrize = "granted" | "saved" | "manual" | "none";
 
 export type RaffleEntrant = {
   /** The club account behind the seat, which is what a prize is credited to. */

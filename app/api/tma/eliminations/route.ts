@@ -54,31 +54,26 @@ type KillerAward = Killer & {
   prize?: MysteryPrize;
   screenCard?: ScreenAward["screenCard"];
   prizeLabel?: string;
+  guestPassId?: string;
+  guestPassCount?: number;
 };
 
 const SAME_PLAYER_DUPLICATE_WINDOW_SECONDS = 30;
 
 export type MysteryPassResult = {
-  /** False when the player has no Telegram account to credit — the admin hands it over. */
+  saved?: boolean;
   granted: boolean;
   count?: number;
   nickname: string;
 };
 
-/**
- * A Mystery card can pay a free entry.
- *
- * The prize is real either way, so it always reaches the "Проходки" ledger; the profile
- * counter only moves for a player whose nickname is linked to a Telegram account.
- */
+/** The log trigger saves guest prizes. Existing accounts are credited directly. */
 async function grantMysteryBountyPass(
   supabase: SupabaseClient,
   killer: { id: string; name: string },
   players: TournamentPlayer[],
 ): Promise<MysteryPassResult> {
   const seat = players.find((player) => player.id === killer.id);
-  // The account behind the seat, whichever door its owner came through. A player the
-  // admin added by hand has neither, and the pass is handed over at the table.
   const by = seat?.accountId
     ? { column: "id", value: seat.accountId as string | number }
     : seat?.telegramId
@@ -246,9 +241,14 @@ export async function POST(request: Request) {
     const mysteryBigBlind = resolveEffectiveBigBlind(blindLevels, currentTimerState.currentLevelIndex);
     const manualAwards: KillerAward[] = sanitizedKillers.map((killer) => {
       const prize = mysteryPrizeByKillerId.get(killer.id);
+      const seat = extras.players.find(player => player.id === killer.id);
+      const passes = prize ? countMysteryPrizePasses(prize) : 0;
 
       return {
         ...killer,
+        ...(passes && seat && !seat.accountId && !seat.telegramId
+          ? { name: seat.name, guestPassId: crypto.randomUUID(), guestPassCount: passes }
+          : {}),
         bountyChips: prize
           ? getMysteryPrizeChips(prize, mysteryBigBlind)
           : Number((killer.share * bountyChipAward).toFixed(6)),
@@ -400,7 +400,9 @@ export async function POST(request: Request) {
       if (killer.screenCard?.kind === "pass") {
         const count = killer.screenCard.amount;
         credited = Boolean(killer.screenCard.passAccountId);
-        mysteryPasses.push({ granted: credited, nickname: killer.name, count });
+        const seat = extras.players.find(player => player.id === killer.id);
+        const saved = !credited && !!seat && !seat.accountId && !seat.telegramId;
+        mysteryPasses.push({ granted: credited, saved, nickname: killer.name, count });
         after(async () => {
           try {
             await appendFreeEntryGrant({ count, nickname: killer.name, source: "mystery" });
@@ -410,7 +412,8 @@ export async function POST(request: Request) {
         });
       }
       for (let pass = 0; pass < passes; pass += 1) {
-        const result = await grantMysteryBountyPass(auth.supabase, killer, updatedPlayers);
+        const result = await grantMysteryBountyPass(auth.supabase, killer, extras.players);
+        if (killer.guestPassId) result.saved = true;
         mysteryPasses.push(result);
         credited ||= result.granted;
       }

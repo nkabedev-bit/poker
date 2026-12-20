@@ -922,8 +922,11 @@ describe("TMA eliminations route", () => {
     expect(response.status).toBe(200);
     expect(supabase.passUpdates).toEqual([]);
     expect(mocks.appendFreeEntryGrant).toHaveBeenCalledTimes(1);
+    expect(supabase.insertPayloads).toMatchObject([{
+      killers: [{ name: "Killer", guestPassId: expect.any(String), guestPassCount: 1 }],
+    }]);
     await expect(response.json()).resolves.toMatchObject({
-      mysteryPasses: [{ granted: false, nickname: "Killer" }],
+      mysteryPasses: [{ granted: false, saved: true, nickname: "Killer" }],
     });
   });
 

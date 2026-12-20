@@ -5,6 +5,7 @@ import { getServerEnv } from "@/lib/env";
 import {
   exchangeCodeForToken,
   fetchYandexUser,
+  getRedirectUri,
   OAUTH_STATE_COOKIE,
 } from "@/lib/auth/yandex";
 import {
@@ -64,6 +65,13 @@ export async function GET(request: Request) {
     );
   }
 
+  // Behind Caddy, request.url can contain the container's bind address.
+  const redirectUri = getRedirectUri();
+  if (!redirectUri) {
+    return NextResponse.json({ error: "Не настроен адрес возврата Яндекса" }, { status: 503 });
+  }
+  const redirectToClub = (path: string) => NextResponse.redirect(new URL(path, redirectUri));
+
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
@@ -71,7 +79,7 @@ export async function GET(request: Request) {
   // Yandex reports a refusal in the query rather than by failing: the player pressed
   // "no", and there is nothing wrong to report to them.
   if (url.searchParams.get("error")) {
-    return NextResponse.redirect(new URL("/client", request.url));
+    return redirectToClub("/client");
   }
 
   const expectedState = readCookie(request, OAUTH_STATE_COOKIE);
@@ -110,8 +118,8 @@ export async function GET(request: Request) {
       yandexId: yandexUser.id,
     });
 
-    const response = NextResponse.redirect(
-      new URL(attached.error ? `/client/login?link_error=${attached.error}` : "/client", request.url),
+    const response = redirectToClub(
+      attached.error ? `/client/login?link_error=${attached.error}` : "/client",
     );
     if (attached.accountId) {
       response.cookies.set(SESSION_COOKIE, createSessionToken(attached.accountId, env.SESSION_SECRET), {
@@ -163,7 +171,7 @@ export async function GET(request: Request) {
     account = created as Account;
   }
 
-  const response = NextResponse.redirect(new URL(landingPath(account), request.url));
+  const response = redirectToClub(landingPath(account));
 
   response.cookies.set(SESSION_COOKIE, createSessionToken(account.id, env.SESSION_SECRET), {
     httpOnly: true,
