@@ -10,11 +10,7 @@ import type { TournamentPlayer } from "@/lib/timer/types";
 /**
  * The winner of every tournament takes a regular free pass home.
  *
- * Called once, at the finish, with the final standings — before the roster is wiped.
- * The pass reaches the profile of anyone seated from a sign-up; a player the admin added
- * by hand has no account behind the seat and is handed it at the table, which is why the
- * ledger line is written either way. The bot message goes out only once the pass is
- * actually in the profile, because it tells the player to look for it there.
+ * A guest seat has a unique UUID for this game. Keep its prize until registration.
  */
 export async function grantWinnerPass(supabase: SupabaseClient, players: TournamentPlayer[]) {
   const winner = findTournamentWinner(players);
@@ -31,6 +27,12 @@ export async function grantWinnerPass(supabase: SupabaseClient, players: Tournam
     } catch (error) {
       console.error("Failed to grant the winner pass", error);
     }
+  } else {
+    const { error } = await supabase.from("guest_passes").upsert(
+      { source: "win", source_id: winner.id, player_name: winner.name },
+      { onConflict: "source,source_id", ignoreDuplicates: true },
+    );
+    if (error) console.error("Failed to save the guest winner pass", error);
   }
 
   try {

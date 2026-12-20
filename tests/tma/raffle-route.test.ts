@@ -208,7 +208,9 @@ describe("POST /api/tma/raffle — telling the winner", () => {
   });
 
   it("stays quiet for a player the admin seated by hand", async () => {
-    await runDraw(player(23));
+    const { body } = await runDraw(player(23));
+    expect(body.raffle.prize).toBe("saved");
+    expect(mocks.adjustFreeEntries).not.toHaveBeenCalled();
     await waitAfterResponse(RAFFLE_WIN_NOTICE_DELAY_MS);
 
     expect(mocks.notifyClientUser).not.toHaveBeenCalled();

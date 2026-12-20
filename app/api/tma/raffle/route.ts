@@ -234,9 +234,7 @@ export async function POST(request: Request) {
     );
   }
 
-  // The win is remembered past tonight: the history above is wiped at the finish, and
-  // the next evening's draw needs to know who has already won. A failure costs only the
-  // weighting of later draws, never this one.
+  // The guest_raffle_win trigger saves a guest pass in this same transaction.
   const { error: winLogError } = await auth.supabase.from("raffle_winners").insert({
     account_id: winner.accountId,
     played_on: tonight,
@@ -246,9 +244,10 @@ export async function POST(request: Request) {
   });
   if (winLogError) console.error("Failed to remember the raffle winner", winLogError);
 
-  // The free entry goes to the winner's profile, which exists for anyone seated from a
-  // sign-up — through the bot or through the web. A player the admin added by hand has
-  // no account behind the seat, and the pass is handed over at the table instead.
+  if (!winner.accountId && !winner.telegramId && !winLogError && buildNicknameKey(winner.name)) {
+    raffle.prize = "saved";
+  }
+
   if (winner.accountId || winner.telegramId) {
     let granted = false;
     try {
@@ -262,27 +261,28 @@ export async function POST(request: Request) {
       console.error("Failed to grant the raffle pass", grantError);
     }
 
-    if (granted) {
-      raffle.prize = "granted";
-      // The ledger is bookkeeping: the pass is already in the profile, so a Sheets
-      // failure must not fail the draw.
-      try {
-        const { appendFreeEntryGrant } = await import("@/lib/google-sheets");
-        await appendFreeEntryGrant({
-          count: 1,
-          nickname: winner.name,
-          source: "raffle",
-        });
-      } catch (sheetError) {
-        console.error("Failed to log the raffle pass", sheetError);
-      }
-      // Writing the same draw again records the prize; the database allows it because
-      // the id matches the one already in the history.
-      await auth.supabase.rpc("set_tournament_raffle", {
-        p_tournament_id: t.id,
-        p_raffle: raffle,
+    if (granted) raffle.prize = "granted";
+  }
+
+  if (raffle.prize === "granted" || raffle.prize === "saved") {
+    // The ledger is bookkeeping: the prize is already saved, so a Sheets
+    // failure must not fail the draw.
+    try {
+      const { appendFreeEntryGrant } = await import("@/lib/google-sheets");
+      await appendFreeEntryGrant({
+        count: 1,
+        nickname: winner.name,
+        source: "raffle",
       });
+    } catch (sheetError) {
+      console.error("Failed to log the raffle pass", sheetError);
     }
+    // Writing the same draw again records the prize; the database allows it because
+    // the id matches the one already in the history.
+    await auth.supabase.rpc("set_tournament_raffle", {
+      p_tournament_id: t.id,
+      p_raffle: raffle,
+    });
   }
 
   // The winner hears it from the bot as well as from the screen: they may be at the bar
@@ -292,8 +292,7 @@ export async function POST(request: Request) {
   //
   // The pass is announced only once it has actually been credited — the message sends
   // the player to look for it in the app, and must not send them to an empty profile. A
-  // player seated by hand has no account and no chat to write to; the admin is told to
-  // hand the prize over instead.
+  // guest has no chat to write to.
   if (winner.accountId && raffle.prize === "granted") {
     const accountId = winner.accountId;
     const message = RAFFLE_WIN_MESSAGE;

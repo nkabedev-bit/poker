@@ -135,9 +135,11 @@ export default function TMAControlPage() {
       tg?.showAlert(
         raffle.prize === "granted"
           ? `${winner}\n\nПроходка начислена в профиль.`
-          : raffle.prize === "manual"
-            ? `${winner}\n\nИгрок не привязан к Telegram — начислите проходку вручную командой /free ${raffle.winnerName}`
-            : winner,
+          : raffle.prize === "saved"
+            ? `${winner}\n\nПроходка сохранена. Она появится в профиле с этим ником после регистрации.`
+            : raffle.prize === "manual"
+              ? `${winner}\n\nПроверьте баланс игрока и при необходимости начислите проходку вручную.`
+              : winner,
       );
 
       void fetchState();

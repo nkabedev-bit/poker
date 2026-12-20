@@ -29,7 +29,8 @@ function player(id: string, overrides: Partial<TournamentPlayer> = {}): Tourname
   } as TournamentPlayer;
 }
 
-const supabase = {} as never;
+const upsert = vi.fn().mockResolvedValue({ error: null });
+const supabase = { from: vi.fn(() => ({ upsert })) } as never;
 
 describe("findTournamentWinner", () => {
   it("picks the player in first place", () => {
@@ -56,6 +57,7 @@ describe("grantWinnerPass", () => {
       player("b", { accountId: "acc-2", finishPlace: 2 }),
     ]);
 
+    expect(upsert).not.toHaveBeenCalled();
     expect(mocks.adjustFreeEntries).toHaveBeenCalledTimes(1);
     expect(mocks.adjustFreeEntries).toHaveBeenCalledWith(supabase, {
       delta: 1,
@@ -85,6 +87,10 @@ describe("grantWinnerPass", () => {
     await grantWinnerPass(supabase, [player("a", { finishPlace: 1, name: "Гость" })]);
 
     expect(mocks.adjustFreeEntries).not.toHaveBeenCalled();
+    expect(upsert).toHaveBeenCalledWith(
+      { source: "win", source_id: "a", player_name: "Гость" },
+      { onConflict: "source,source_id", ignoreDuplicates: true },
+    );
     expect(mocks.appendFreeEntryGrant).toHaveBeenCalledWith(
       expect.objectContaining({ nickname: "Гость", source: "win" }),
     );
