@@ -1872,6 +1872,9 @@ p {
   border-radius: 3px;
   background: rgb(255 255 255 / 0.04);
   container-type: size;
+  /* Resolve against the panel before plate-specific padding narrows the row.
+     The standard plate previously used 9% of its 90% content width. */
+  font-size: 8.1cqw;
   /* The plate art carries a frame of its own, so the name starts inside it rather than
      against the edge. */
   padding: 0 4% 0 6%;
@@ -1958,7 +1961,8 @@ p {
   color: #9ca3af;
 }
 
-.public-player-name-frame {
+.public-player-mini-list .public-player-name-frame {
+  font-size: inherit;
   min-width: 0;
   height: 100%;
   display: flex;
@@ -1971,7 +1975,7 @@ p {
   display: block;
   flex: 0 0 auto;
   color: #fff;
-  font-size: min(9cqw, 52cqh);
+  font-size: min(1em, 52cqh);
   line-height: 1;
   max-width: none;
   transform-origin: left center;
