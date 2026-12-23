@@ -19,9 +19,11 @@ export type ClientBotProfileAnswers = {
   ratingConsent: boolean;
 };
 
-export const CLIENT_BOT_WELCOME_TEXT =
+export const CLIENT_BOT_GREETING =
   "Добро пожаловать!\n\n" +
-  "Турниры, рейтинг и сервис клуба — в приложении. Открой его кнопкой ниже.\n\n" +
+  "Турниры, рейтинг и сервис клуба — в приложении. Открой его кнопкой ниже.";
+
+export const CLIENT_BOT_WELCOME_TEXT = CLIENT_BOT_GREETING + "\n\n" +
   "Чтобы зайти на сайт в обычном браузере без Яндекса — нажми «Получить пароль» или отправь /password.";
 
 export const CLIENT_BOT_PROFILE_SHEET_HEADERS = [
@@ -131,7 +133,7 @@ export function buildGetPasswordReplyMarkup() {
  * The welcome's keyboard: open the mini-app, open the backup relay entry (if configured),
  * or get a personal browser password so the player can sign in without Yandex or a VPN.
  */
-export function buildClientWelcomeReplyMarkup() {
+export function buildClientWelcomeReplyMarkup(loginUrl?: string) {
   const { inline_keyboard: mainRows } = buildClientMiniAppReplyMarkup();
   if (mainRows.length === 0) return { inline_keyboard: [] };
 
@@ -140,6 +142,7 @@ export function buildClientWelcomeReplyMarkup() {
   return {
     inline_keyboard: [
       ...mainRows,
+      ...(loginUrl ? [[{ text: "🌐 Войти на сайт", url: loginUrl }]] : []),
       ...(backupUrl ? [[{ text: "Не открывается? Запасной вход", web_app: { url: backupUrl } }]] : []),
       [buildGetPasswordButton()],
     ],

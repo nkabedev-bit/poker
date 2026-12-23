@@ -60,7 +60,7 @@ vi.mock("@supabase/supabase-js", () => ({
           }),
         };
       }
-      if (table === "client_login_codes") {
+      if (table === "client_login_codes" || table === "client_login_links") {
         return {
           upsert: async (payload: Record<string, unknown>) => {
             mocks.storedHashes.push(payload);
@@ -92,6 +92,32 @@ describe("client bot webhook: get password button, /password & /start password",
     mocks.storedHashes.length = 0;
     vi.stubEnv("SESSION_SECRET", "client-bot-session-secret");
     vi.stubEnv("CLIENT_TMA_URL", "https://pokerptz.ru/client");
+  });
+
+  it.each(["private", "supergroup"])("issues a link only in a private /start chat (%s)", async (type) => {
+    await postUpdate({
+      update_id: 8,
+      message: {
+        message_id: 42, date: 0,
+        chat: { id: type === "private" ? 555 : -555, type },
+        from: { id: 555, is_bot: false, first_name: "Иван" },
+        text: "/start",
+        entities: [{ offset: 0, length: 6, type: "bot_command" }],
+      },
+    });
+    const sent = mocks.apiCalls[0].payload;
+    const buttons = (sent.reply_markup as { inline_keyboard: { url?: string }[][] }).inline_keyboard.flat();
+    const link = buttons.find(button => button.url);
+    if (type !== "private") {
+      expect(link).toBeUndefined();
+      expect(mocks.storedHashes).toHaveLength(0);
+      return;
+    }
+    expect(sent.protect_content).toBe(true);
+    expect(link?.url).toMatch(/^https:\/\/pokerptz\.ru\/enter#[\w-]{43}$/);
+    expect(mocks.storedHashes).toEqual([expect.objectContaining({
+      account_id: "account-1", token_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+    })]);
   });
 
   it("answers the callback and sends a password when the user taps Получить пароль", async () => {

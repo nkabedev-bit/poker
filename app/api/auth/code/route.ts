@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getServerEnv } from "@/lib/env";
 import { hashLoginCode, isAsciiLoginCode, normalizeLoginCode } from "@/lib/auth/login-code";
-import { createSessionToken, SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from "@/lib/auth/session";
+import { playerLoginResponse } from "@/lib/auth/player-login";
 
 export const dynamic = "force-dynamic";
 
@@ -108,34 +108,7 @@ export async function POST(request: Request) {
 
   const row = data as { account_id: string };
 
-  const { data: account, error: accountError } = await supabase
-    .from("client_bot_users")
-    .select("id, profile_submitted_at")
-    .eq("id", row.account_id)
-    .maybeSingle();
-
-  if (accountError) {
-    console.error("Failed to load account for login password:", accountError.message);
-    return NextResponse.json({ error: "Не удалось проверить пароль" }, { status: 500 });
-  }
-
-  if (!account) {
-    return NextResponse.json({ error: "Аккаунт не найден" }, { status: 403 });
-  }
-
-  failedAttempts.delete(address);
-
-  const typedAccount = account as { id: string; profile_submitted_at: string | null };
-  const landingPath = typedAccount.profile_submitted_at ? "/client" : "/client/onboarding";
-
-  const response = NextResponse.json({ redirect: landingPath });
-  response.cookies.set(SESSION_COOKIE, createSessionToken(typedAccount.id, env.SESSION_SECRET), {
-    httpOnly: true,
-    maxAge: SESSION_MAX_AGE_SECONDS,
-    path: "/",
-    sameSite: "lax",
-    secure: true,
-  });
-
+  const response = await playerLoginResponse(supabase, row.account_id, env.SESSION_SECRET);
+  if (response.ok) failedAttempts.delete(address);
   return response;
 }

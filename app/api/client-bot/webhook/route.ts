@@ -1,3 +1,4 @@
+import { issueLoginLink, LOGIN_LINK_MINUTES } from "@/lib/auth/one-time";
 import { answerStartAttendance, parseStartAttendance } from "@/lib/events/start-attendance";
 import { after } from "next/server";
 import { webhookCallback, type Context } from "grammy";
@@ -6,6 +7,7 @@ import { createClient } from "@supabase/supabase-js";
 import { notifyStaffAvailability } from "@/lib/admin-bot/staff-availability";
 import {
   buildClientWelcomeReplyMarkup,
+  CLIENT_BOT_GREETING,
   CLIENT_BOT_WELCOME_TEXT,
   GET_PASSWORD_CALLBACK_DATA,
 } from "@/lib/client-bot/registration";
@@ -83,7 +85,7 @@ async function upsertClientBotUser(ctx: Context) {
   // reply is sent: a slow download must never delay the bot.
   const { data } = await supabase
     .from("client_bot_users")
-    .select("avatar_synced_at, avatar_is_custom")
+    .select("id, avatar_synced_at, avatar_is_custom")
     .eq("telegram_id", telegramId)
     .maybeSingle();
 
@@ -96,11 +98,24 @@ async function upsertClientBotUser(ctx: Context) {
       }
     });
   }
+  return data?.id as string | undefined;
 }
 
-async function sendWelcome(ctx: Context) {
-  await ctx.reply(CLIENT_BOT_WELCOME_TEXT, {
-    reply_markup: buildClientWelcomeReplyMarkup(),
+async function sendWelcome(ctx: Context, accountId?: string) {
+  let loginUrl: string | undefined;
+  if (accountId && ctx.chat?.type === "private" && ctx.chat.id === ctx.from?.id) {
+    try {
+      loginUrl = await issueLoginLink(getAdminSupabase(), accountId);
+    } catch {
+      console.error("Could not issue login link for /start");
+    }
+  }
+  const welcome = loginUrl
+    ? `${CLIENT_BOT_GREETING}\n\n«Войти на сайт» откроет твой профиль без пароля. Ссылка одноразовая, действует ${LOGIN_LINK_MINUTES} минут. Не пересылай её. Для новой ссылки отправь /start.`
+    : CLIENT_BOT_WELCOME_TEXT;
+  await ctx.reply(welcome, {
+    protect_content: Boolean(loginUrl),
+    reply_markup: buildClientWelcomeReplyMarkup(loginUrl),
   });
 }
 
@@ -125,7 +140,7 @@ const DUO_INVITE_PREFIX = "duo_";
 const PASSWORD_START_PAYLOAD = "password";
 
 bot.command("start", async (ctx) => {
-  await upsertClientBotUser(ctx);
+  const accountId = await upsertClientBotUser(ctx);
 
   // Somebody arriving on a friend's link is here for one reason. The account exists by
   // now — upsert made it — so the ticket's second half is theirs before they are even
@@ -140,7 +155,7 @@ bot.command("start", async (ctx) => {
     await takeUpDuoInvite(ctx, payload.slice(DUO_INVITE_PREFIX.length));
   }
 
-  await sendWelcome(ctx);
+  await sendWelcome(ctx, accountId);
 });
 
 /**
