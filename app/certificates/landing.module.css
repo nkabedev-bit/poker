@@ -105,6 +105,8 @@ footer.bar {border-top: 1px solid var(--line)}
 .actions a:last-child:hover {text-decoration:underline}
 @media(max-width: 800px) {
   .page {padding:0 5vw; font-size:15px}
+}
+@container (max-width: 720px) {
   .bar, .content {max-width:480px}
   .bar {padding:16px 0; font-size:12px}
   .bar strong {font-size:14px; gap:4px}
@@ -125,7 +127,7 @@ footer.bar {border-top: 1px solid var(--line)}
 .order input::placeholder {color:var(--color-club-muted)}
 .card footer {flex-direction:row-reverse; justify-content:flex-end; max-width:58%}
 .card span:not(:empty) {border-left:1px solid #efcc83; padding-left:5%}
-@media(min-width:801px) {
+@container (min-width:721px) {
   .content {gap:22px 8%}
 }
 
@@ -136,7 +138,7 @@ footer.bar {border-top: 1px solid var(--line)}
 }
 .options button[aria-pressed=true]::before {content:"✓" / ""; margin-right:4px}
 .actions a:last-child {color:var(--color-club-text); text-decoration:underline; text-underline-offset:4px}
-@media(max-width:360px) {
+@container (max-width:324px) {
   .options button {font-size:13px}
   .bar strong {font-size:12px}
   .bar {font-size:11px}
