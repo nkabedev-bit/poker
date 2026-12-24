@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import CertificatesPage from "@/app/certificates/page";
 import {
@@ -28,50 +28,32 @@ describe("certificates landing page (/certificates)", () => {
     render(<CertificatesPage />);
 
     for (const tier of CERTIFICATE_TIERS) {
-      const card = screen.getByTestId(`tier-card-${tier.games}`);
-      expect(within(card).getByText(tier.gamesLabel)).toBeTruthy();
-      expect(card.textContent).toContain(formatRub(tier.priceRub));
+      const button = screen.getByRole("button", { name: new RegExp(tier.gamesLabel) });
+      expect(button.textContent).toContain(formatRub(tier.priceRub));
+      fireEvent.click(button);
+      expect(button.getAttribute("aria-pressed")).toBe("true");
     }
   });
 
-  it("opens the VK group vs Telegram choice modal when clicking Оплатить on any nominal", () => {
+  it("offers direct contact with no photo or extra checkout step", () => {
     render(<CertificatesPage />);
-
-    expect(screen.queryByTestId("payment-choice-modal")).toBeNull();
-
-    fireEvent.click(screen.getByTestId("pay-button-5"));
-
-    const modal = screen.getByTestId("payment-choice-modal");
-    expect(modal).toBeTruthy();
-
-    const vkLink = within(modal).getByTestId("checkout-vk-link") as HTMLAnchorElement;
-    const tgLink = within(modal).getByTestId("checkout-telegram-link") as HTMLAnchorElement;
-
-    expect(vkLink.href).toBe(CLUB_VK_GROUP_URL);
-    expect(tgLink.href.startsWith(`${CLUB_TELEGRAM_ADMIN_URL}?text=`)).toBe(true);
-    expect(decodeURIComponent(tgLink.href)).toContain("5 игр");
-    expect(decodeURIComponent(tgLink.href)).toContain(formatRub(6250));
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByRole("link", { name: /ВК/ }).getAttribute("href")).toBe(CLUB_VK_GROUP_URL);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("updates live certificate preview and pre-filled Telegram order text with recipient name and nominal", () => {
+  it("updates the preview and Telegram order with the selected options", () => {
     render(<CertificatesPage />);
-
-    const input = screen.getByLabelText(/Примерьте имя на сертификате/i);
-    fireEvent.change(input, { target: { value: "Дмитрию" } });
-
-    expect(screen.getByText("Дмитрию")).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId("pay-button-1"));
-
-    const modal = screen.getByTestId("payment-choice-modal");
-    const tgLink = within(modal).getByTestId("checkout-telegram-link") as HTMLAnchorElement;
-    const decoded = decodeURIComponent(tgLink.href);
-
-    expect(decoded).toContain("1 игру");
-    expect(decoded).toContain(formatRub(1250));
-    expect(decoded).toContain("Имя получателя: Дмитрию");
-
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByTestId("payment-choice-modal")).toBeNull();
+    const link = screen.getByRole("link", { name: /Telegram/ }) as HTMLAnchorElement;
+    expect(link.href.startsWith(CLUB_TELEGRAM_ADMIN_URL + "?text=")).toBe(true);
+    expect(decodeURIComponent(link.href)).toContain("1 игру");
+    fireEvent.click(screen.getByRole("button", { name: /5 игр/ }));
+    fireEvent.click(screen.getByText("Печатный"));
+    fireEvent.change(screen.getByLabelText(/Имя получателя/), { target: { value: "Анне" } });
+    expect(screen.getByText("Анне")).toBeTruthy();
+    const text = decodeURIComponent(link.href);
+    for (const part of ["Анне", "5 игр", formatRub(6250), "печатный"]) {
+      expect(text).toContain(part);
+    }
   });
 });

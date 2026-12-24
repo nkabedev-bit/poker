@@ -1,0 +1,131 @@
+.page {
+  --wine: #79172e;
+  --line: #ded5cb;
+  background: #faf7f1;
+  color: #2e1c20;
+  font: 500 16px/1.5 var(--font-club-body), sans-serif;
+  min-height: 100svh;
+  padding: 0 6vw;
+  display: flex;
+  flex-direction: column;
+}
+.bar {
+  width: min(1120px,100%);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 24px 0;
+  color: #71635f;
+  font-size: 14px;
+}
+header.bar {border-bottom: 1px solid var(--line)}
+.bar strong, .card strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 600 18px var(--font-club-display);
+  letter-spacing: .05em;
+  color: var(--wine);
+}
+footer.bar {border-top: 1px solid var(--line)}
+.bar a {text-decoration: underline; text-underline-offset: 4px; white-space: nowrap}
+.content {
+  width: min(1080px,100%);
+  margin: auto;
+  padding: 56px 0;
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 28px 8%;
+}
+.content section {grid-column: 2; min-width: 0}
+.page h1 {
+  font: 400 clamp(42px,4.35vw,62px)/1.01 Georgia,serif;
+  letter-spacing: -.042em;
+  text-wrap: balance;
+  margin-bottom: 14px;
+}
+.page p, .order label span {color: #70625e}
+.card {
+  grid-area: 1 / 1 / 3 / 2;
+  align-self: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: inline-size;
+  aspect-ratio: 1.64;
+  border-radius: 4% / 6.56%;
+  background: linear-gradient(125deg,#571023,#971f3c 55%,#54091e);
+  box-shadow: 0 28px 35px -22px #50132266, inset 0 1px 2px #ffcfa555;
+  color: #fff1d3;
+  transform: rotate(-5deg);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 3.5% 2.15%;
+  border-radius: 2% / 3.3%;
+  border: 1px solid #efcc8366;
+}
+.card svg {position:absolute; width: 62%; right:-14%; top:-4%; fill:none; stroke:#f3c978; stroke-width:.43; z-index:-1}
+.card strong {margin: 6% 7% 0; color:#f5d399; font-size: 3cqw}
+.card div {margin-left:7%; font: 400 8cqw/.98 Georgia,serif; letter-spacing:-.035em}
+.card footer {margin: 0 7% 6%; display:flex; align-items:center; justify-content:space-between; font-size:3.6cqw; gap:5%}
+.card span {white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.card b {flex:none}
+.order {display:grid; gap:20px; font-size:15px; font-weight:700}
+.order fieldset {min-width:0}
+.options {display:flex; gap:8px; margin-top:8px}
+.options button, .order input {
+  border-radius: 12px;
+  background:#fffdf9;
+  border:1px solid var(--line);
+  padding:12px 4px;
+}
+.options button {flex:1; cursor:pointer}
+.options small {display:block; font-size:14px; font-weight:500}
+.options button:hover, .order input:focus {border-color:var(--wine)}
+.options button[aria-pressed=true] {
+  background:#faeae9;
+  color:var(--wine);
+  border-color:currentColor;
+  box-shadow: inset 0 0 0 .5px currentColor;
+}
+.order p, .order label span {font-size:14px; font-weight:500; margin-top:7px}
+.order label span {margin-left:5px}
+.order input {margin-top:8px; padding-inline:15px; font-size:16px; font-weight:500}
+.actions {text-align:center; color:var(--wine)}
+.actions a {display:flex; align-items:center; justify-content:center; gap:8px; padding:12px}
+.actions a:first-child {background:var(--wine); color:white; padding:16px; border-radius:12px; font-size:16px}
+.actions a:first-child:hover {background:#590c20}
+.actions a:last-child:hover {text-decoration:underline}
+@media(max-width: 800px) {
+  .page {padding:0 5vw; font-size:15px}
+  .bar, .content {max-width:480px}
+  .bar {padding:16px 0; font-size:12px}
+  .bar strong {font-size:14px; gap:4px}
+  .bar svg {width:18px}
+  .content {display:flex; flex-direction:column; gap:22px; padding:24px 0 12px}
+  .page h1 {font-size:clamp(32px,9vw,44px); margin-bottom:8px}
+  .card {width:88%; transform:rotate(-3deg); margin:5px 0 10px}
+  .order {gap:16px; font-size:14px}
+  .order p {font-size:13px}
+  footer.bar {align-items:start; flex-direction:column}
+}
+.order label {
+  display:block;
+  color:inherit;
+  font:inherit;
+}
+.order input {color:#2e1c20; display:block}
+.order input::placeholder {color:#827573}
+.card footer {flex-direction:row-reverse; justify-content:flex-end; max-width:58%}
+.card span:not(:empty) {border-left:1px solid #efcc83; padding-left:5%}
+@media(min-width:801px) {
+  .page h1 {font-size:clamp(34px,3.55vw,48px)}
+  .content {padding:36px 0}
+}
