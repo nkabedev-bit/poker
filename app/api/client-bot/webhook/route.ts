@@ -1,4 +1,5 @@
 import { issueLoginLink, LOGIN_LINK_MINUTES } from "@/lib/auth/one-time";
+import { dispatchDecemberInvitations, parseDecemberAnswer } from "@/lib/events/december-final";
 import { answerStartAttendance, parseStartAttendance } from "@/lib/events/start-attendance";
 import { after } from "next/server";
 import { webhookCallback, type Context } from "grammy";
@@ -370,6 +371,34 @@ bot.on("callback_query", async (ctx) => {
     }
     await safeAnswerCallbackQuery(ctx, reply ?? "Вопрос больше не актуален.");
     if (reply) await safeEditMessageText(ctx, reply);
+    return;
+  }
+
+  const december = parseDecemberAnswer(ctx.callbackQuery.data);
+  if (december && ctx.from) {
+    await safeAnswerCallbackQuery(ctx);
+    const db = getAdminSupabase();
+    try {
+      const { data, error } = await db.rpc("answer_december_invite", {
+        p_rank: december.rank, p_telegram: ctx.from.id, p_accept: december.accept,
+      });
+      if (error?.message === "Other game booked") {
+        await ctx.reply("Вы уже записаны на другой турнир в воскресенье. Чтобы перейти в турнир топ-10, отмените прежнюю запись и снова нажмите «Да».");
+        return;
+      }
+      if (error) throw error;
+      if (data === "full") {
+        await ctx.reply("Все места заняты. Обратитесь к администратору.");
+        return;
+      }
+      if (data === "no") after(() => dispatchDecemberInvitations(db));
+      await safeEditMessageText(ctx, data === "yes"
+        ? "Вы записаны на воскресный турнир с повышенной гарантией очков."
+        : data === "no" ? "Спасибо, записали ваш отказ." : "Это приглашение больше не действует.");
+    } catch (error) {
+      console.error("December invitation answer failed", error);
+      await ctx.reply("Не удалось подтвердить ответ. Нажмите кнопку ещё раз чуть позже.");
+    }
     return;
   }
 

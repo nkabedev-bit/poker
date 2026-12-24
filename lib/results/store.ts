@@ -1,3 +1,4 @@
+import { dispatchDecemberInvitations, isDecemberSaturday } from "@/lib/events/december-final";
 import { after } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { dispatchMoscowInvitations, MOSCOW_QUALIFIER_SOURCE } from "@/lib/events/moscow-final";
@@ -176,6 +177,9 @@ export async function saveTournamentResults({
       { onConflict: "started_at,player_name" },
     );
     if (!error) {
+      if (!extras.settings.funGame && isDecemberSaturday(startedAt)) {
+        after(() => dispatchDecemberInvitations(createSupabaseAdminClient()));
+      }
       if (eventId === MOSCOW_QUALIFIER_SOURCE) {
         after(async () => {
           try {
