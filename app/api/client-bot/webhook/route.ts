@@ -103,6 +103,8 @@ async function upsertClientBotUser(ctx: Context) {
 }
 
 async function sendWelcome(ctx: Context, accountId?: string) {
+  // Telegram rejects web_app buttons in groups and keeps retrying the update.
+  if (ctx.chat?.type && ctx.chat.type !== "private") return;
   let loginUrl: string | undefined;
   if (accountId && ctx.chat?.type === "private" && ctx.chat.id === ctx.from?.id) {
     try {

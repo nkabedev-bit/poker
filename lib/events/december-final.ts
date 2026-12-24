@@ -101,10 +101,11 @@ async function dispatch(db: SupabaseClient, now: Date) {
   if (claimed.error) throw claimed.error;
   const results = await Promise.allSettled((claimed.data ?? []).map(async row => {
     const { text, reply_markup } = decemberInvitation(row.rank);
-    let failed = !row.chat_id || !row.telegram_id;
+    // Some historical chat IDs point to groups. Always address the player privately.
+    let failed = !(Number(row.telegram_id) > 0);
     if (!failed) {
       try {
-        await bot.api.sendMessage(row.chat_id, text, { reply_markup });
+        await bot.api.sendMessage(row.telegram_id, text, { reply_markup });
       } catch (err) {
         const code = (err as { error_code?: number })?.error_code;
         if (code !== 403 && code !== 400) throw err;
