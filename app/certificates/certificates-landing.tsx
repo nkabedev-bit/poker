@@ -35,7 +35,7 @@ export function CertificatesLanding() {
     <main className={`${CLUB_FONT_CLASSES} ${styles.page}`}>
       <header className={styles.bar}>
         <strong><Spade fill="currentColor" size={23}/> MAJESTIC</strong>
-        <span>Петрозаводск · 18+</span>
+        <span>Петрозаводск, 18+</span>
       </header>
       <div className={styles.content}>
         <section>
@@ -60,7 +60,7 @@ export function CertificatesLanding() {
               <button aria-pressed={format === "digital"} onClick={() => setFormat("digital")}>Электронный</button>
               <button aria-pressed={format === "printed"} onClick={() => setFormat("printed")}>Печатный</button>
             </div>
-            <p>{format === "digital" ? "Пришлём в чат через 5–15 минут после оплаты." : "Заберите в клубе в Петрозаводске по договорённости."}</p>
+            <p aria-live="polite">{format === "digital" ? "Пришлём в чат через 5–15 минут после оплаты." : "Время выдачи в клубе согласуем в чате."}</p>
           </fieldset>
           <label>Имя получателя <span>по желанию</span>
             <input maxLength={36} placeholder="Например, Анне" value={recipientName} onChange={e => setName(e.target.value)}/>
@@ -74,7 +74,7 @@ export function CertificatesLanding() {
         </section>
       </div>
       <footer className={styles.bar}>
-        <span>Срок действия — 6 месяцев. Дату игры выбирает получатель.</span>
+        <span>Сертификат действует 6 месяцев. Дату игры выбирает получатель.</span>
         <a href={CLUB_RULES_URL}>Правила клуба</a>
       </footer>
     </main>
