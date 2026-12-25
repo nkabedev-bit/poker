@@ -75,6 +75,32 @@ afterEach(() => {
 });
 
 describe("the rating", () => {
+  it("separates the archive and returns to the main season", async () => {
+    const seasons = [
+      { id: "winter", status: "open", title: "WINTER SERIES" },
+      { id: "dec", status: "open", title: "Декабрь" },
+      { id: "apc", status: "closed", title: "APC" },
+    ];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const id = new URL(url, window.location.href).searchParams.get("season");
+      const season = seasons.find((item) => item.id === id) ?? seasons[0];
+      return Response.json({ season, seasons, players: [], me: null });
+    });
+    render(<ClientRatingPage />);
+    const button = (name: string) => screen.findByRole("button", { name });
+    await button("WINTER SERIES");
+    expect(screen.queryByRole("button", { name: "APC" })).toBeNull();
+    fireEvent.click(await button("Декабрь"));
+    await screen.findByRole("button", { name: "Декабрь", pressed: true });
+    fireEvent.click(await button("Архивные"));
+    await button("APC");
+    expect(screen.queryByRole("button", { name: "Декабрь" })).toBeNull();
+    expect(window.location.search).toBe("?season=apc");
+    fireEvent.click(await button("Актуальные сезоны"));
+    await screen.findByRole("button", { name: "WINTER SERIES", pressed: true });
+    expect(window.location.search).toBe("?season=winter");
+  });
+
   it("marks the player's own row as found once the table is in", async () => {
     serve();
     const { container } = render(<ClientRatingPage />);

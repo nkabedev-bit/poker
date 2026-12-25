@@ -65,24 +65,30 @@ export default function ClientRatingPage() {
   // Back from a game or a profile: the table stands under the same player's sheet again.
   const returningTo = useRef(openPlayerKey);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal: AbortSignal) => {
     try {
       const query = seasonId ? `?season=${encodeURIComponent(seasonId)}` : "";
       const res = await fetch(`/api/client-tma/rating${query}`, {
         headers: { "X-Telegram-Init-Data": initData },
       });
       if (res.ok) {
-        setData(await res.json());
+        const next = await res.json();
+        if (signal.aborted) return;
+        setData(next);
         if (!returningTo.current) setFindMe((count) => count + 1);
       }
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [initData, seasonId]);
 
   useEffect(() => {
-    const timeout = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(timeout);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => void load(controller.signal), 0);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
   }, [load]);
 
   const players = useMemo(() => {
@@ -136,6 +142,18 @@ export default function ClientRatingPage() {
   const seasons = data?.seasons ?? [];
   const selected = data?.season ?? null;
 
+  const groups = {
+    open: seasons.filter((season) => season.status === "open"),
+    closed: seasons.filter((season) => season.status === "closed"),
+  };
+  const status = selected?.status ?? "open";
+  const selectSeason = (season: RatingSeason) => {
+    if (season.id === selected?.id && (!seasonId || seasonId === season.id)) return;
+    tickClientSelection();
+    setSeasonId(season.id);
+    writeRatingAddress(season.id, null);
+  };
+
   const me = data?.me ? withOwnPhoto([data.me], telegramUser?.photo_url)[0] : undefined;
   // The top three stand on a podium above the table; searched, the table is simply a
   // list again.
@@ -169,24 +187,43 @@ export default function ClientRatingPage() {
       <PageHeading
         actions={
           seasons.length > 1 ? (
-            <div className="-mx-4 min-w-0 flex-1 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:max-w-[560px] md:flex-none md:px-0">
-              <div className="flex w-max gap-2">
-                {seasons.map((season) => (
+            <div className="flex min-w-0 flex-1 flex-col gap-3 md:w-[min(50vw,560px)] md:flex-none">
+              {groups.open.length > 0 && groups.closed.length > 0 && (
+                <div className="flex gap-5 border-b border-club-line">
+                  {(["open", "closed"] as const).map((group) => (
+                    <button
+                      key={group}
+                      type="button"
+                      aria-pressed={group === status}
+                      className={`-mb-px min-h-11 border-b-2 text-sm font-semibold transition-colors ${
+                        group === status
+                          ? "border-club-crimson text-white"
+                          : "border-transparent text-club-muted"
+                      }`}
+                      onClick={() => {
+                        if (group !== status) selectSeason(groups[group][0]);
+                      }}
+                    >
+                      {group === "open" ? "Актуальные сезоны" : "Архивные"}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div
+                key={status}
+                className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0"
+              >
+                {groups[status].map((season) => (
                   <button
                     key={season.id}
+                    aria-pressed={season.id === selected?.id}
                     className={`h-10 shrink-0 rounded-full border px-4 text-[13px] font-semibold transition ${
                       season.id === selected?.id
                         ? "border-transparent bg-club-crimson text-white"
                         : "border-club-line bg-white/[0.05] text-club-muted"
                     }`}
                     type="button"
-                    onClick={() => {
-                      if (season.id === selected?.id) return;
-
-                      tickClientSelection();
-                      setSeasonId(season.id);
-                      writeRatingAddress(season.id, null);
-                    }}
+                    onClick={() => selectSeason(season)}
                   >
                     {season.title}
                   </button>
