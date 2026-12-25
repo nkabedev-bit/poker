@@ -90,10 +90,14 @@ function supabaseSpy(
       if (operator === "in") accountLookups.push(value);
     },
   );
-  const bonusesTable = tableSpy({ data: bonuses, error: null }, () => {});
+  const bonusFilters: Filter[] = [];
+  const bonusesTable = tableSpy({ data: bonuses, error: null }, (filter) => {
+    if (filter[0] !== "order") bonusFilters.push(filter);
+  });
 
   return {
     accountLookups,
+    bonusFilters,
     filters,
     orderedBy,
     supabase: {
@@ -159,6 +163,30 @@ describe("computeSeasonStandings", () => {
     ], { bonuses: [{ player_name: "Alice", telegram_id: 7 }] });
 
     expect(await computeSeasonStandings(supabase, apc)).toMatchObject([{ playerName: "Alice", points: 90 }]);
+  });
+
+  it("counts all Winter games and December Battle Pass rewards in the linked side season", async () => {
+    const december = mapSeasonRow({
+      id: "dec", parallel: true, rating_source_id: "winter",
+      starts_on: "2026-12-01", ends_on: "2026-12-31", counted_games: null,
+    });
+    const { filters, bonusFilters, supabase } = supabaseSpy(
+      Array.from({ length: 11 }, () => ({ player_name: "Alice", telegram_id: 7, points: 10 })),
+      { bonuses: [{ player_name: "Alice", telegram_id: 7 }] },
+    );
+    expect(await computeSeasonStandings(supabase, december)).toMatchObject([{ games: 11, points: 125 }]);
+    expect(filters).toEqual([
+      ["eq", "counts_for_rating", true],
+      ["eq", "season_id", "winter"],
+      ["gte", "played_on", "2026-12-01"],
+      ["lte", "played_on", "2026-12-31"],
+    ]);
+    expect(bonusFilters).toEqual([
+      ["eq", "season_id", "winter"],
+      ["eq", "milestone", 6],
+      ["gte", "created_at", "2026-12-01T00:00:00+03:00"],
+      ["lte", "created_at", "2026-12-31T23:59:59.999999+03:00"],
+    ]);
   });
 
   // The qualifier's games are stamped with the regular season, so it has to find them by

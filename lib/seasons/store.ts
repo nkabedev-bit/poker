@@ -106,9 +106,10 @@ async function readSeasonGameRows(
     if (season.parallel) {
       // played_on comes from the moment a game started, so an evening that runs past
       // midnight stays on the day it was played.
-      query = query
-        .eq("counts_for_parallel_rating", true)
-        .gte("played_on", season.startsOn);
+      query = season.ratingSourceId
+        ? query.eq("season_id", season.ratingSourceId)
+        : query.eq("counts_for_parallel_rating", true);
+      query = query.gte("played_on", season.startsOn);
       if (season.endsOn) query = query.lte("played_on", season.endsOn);
     } else {
       query = query.eq("season_id", season.id);
@@ -144,17 +145,23 @@ async function readSeasonBattlePassBonuses(
   supabase: SupabaseClient,
   season: Season,
 ): Promise<Array<{ player_name: string; telegram_id: number | string | null }>> {
-  if (season.parallel) return [];
+  const source = season.parallel ? season.ratingSourceId : season.id;
+  if (!source) return [];
 
   try {
-    return await readAllPages((from, to) => supabase
-      .from("battle_pass_rewards")
-      .select("player_name, telegram_id")
-      .eq("season_id", season.id)
-      .eq("milestone", battlePassRatingMilestone)
-      .order("player_name")
-      .order("telegram_id")
-      .range(from, to));
+    return await readAllPages((from, to) => {
+      let query = supabase
+        .from("battle_pass_rewards")
+        .select("player_name, telegram_id")
+        .eq("season_id", source)
+        .eq("milestone", battlePassRatingMilestone);
+      if (season.parallel) {
+        // Keep January rewards out of December, including when reopening a player's games.
+        query = query.gte("created_at", `${season.startsOn}T00:00:00+03:00`);
+        if (season.endsOn) query = query.lte("created_at", `${season.endsOn}T23:59:59.999999+03:00`);
+      }
+      return query.order("player_name").order("telegram_id").range(from, to);
+    });
   } catch (error) {
     // The rating also runs while the Battle Pass migration is waiting to be applied.
     const code = (error as { code?: string } | null)?.code;

@@ -12,6 +12,8 @@ export type Season = {
    * its own dates.
    */
   parallel: boolean;
+  /** Use this regular season's games and Battle Pass rewards within the side season's dates. */
+  ratingSourceId?: string;
   startsOn: string;
   status: SeasonStatus;
   title: string;
@@ -54,6 +56,7 @@ export function mapSeasonRow(row: Record<string, unknown>): Season {
     id: String(row.id),
     // Missing until migration 202609140001 is applied, which leaves every season regular.
     parallel: row.parallel === true,
+    ...(row.parallel && row.rating_source_id ? { ratingSourceId: String(row.rating_source_id) } : {}),
     startsOn: String(row.starts_on),
     status: row.status === "closed" ? "closed" : "open",
     title: String(row.title ?? ""),

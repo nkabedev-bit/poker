@@ -80,9 +80,11 @@ export default async function SeasonsPage({
         .from("tournament_results")
         .select("started_at")
         .eq("counts_for_rating", true)
-        .eq("counts_for_parallel_rating", true)
         .gte("played_on", season.startsOn);
 
+      query = season.ratingSourceId
+        ? query.eq("season_id", season.ratingSourceId)
+        : query.eq("counts_for_parallel_rating", true);
       if (season.endsOn) query = query.lte("played_on", season.endsOn);
       return query.order("id").range(from, to);
     });
