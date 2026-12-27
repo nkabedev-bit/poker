@@ -1,4 +1,5 @@
 import { mysteryScreenSchema } from "@/lib/mystery/screen";
+import { bountySpecialSchema } from "@/lib/timer/bounty-special";
 import { z } from "zod";
 import { normalizePtsPresetTemplates } from "@/lib/pts-rating";
 import { blindAlertSounds } from "@/lib/timer/blind-alert";
@@ -79,6 +80,7 @@ const settingsSchema = z.object({
   blindAlertSeconds: z.number().int().min(1).max(300).optional(),
   blindAlertSound: blindAlertSoundSchema.optional(),
   bountyType: z.enum(["standard", "mystery", "dealer", "wanted", "progressive"]).optional(),
+  bountySpecial: bountySpecialSchema.nullable().optional(),
   buyIn: z.number().int().min(0).optional(),
   duoBuyIn: z.number().int().min(0).optional(),
   doubleRebuyPrice: z.number().int().min(0).optional(),

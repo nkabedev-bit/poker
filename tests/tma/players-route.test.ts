@@ -314,6 +314,24 @@ describe("TMA players route", () => {
     vi.resetModules();
   });
 
+  it("returns a special price for the selected nickname even after a re-entry", async () => {
+    const supabase = createSupabaseMock();
+    mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });
+    mocks.loadTournamentExtras.mockResolvedValue(mergeTournamentExtras({
+      settings: { isBounty: true, bountyType: "standard", bountySpecial: { nicknames: ["Ace_High"], points: 50 } },
+      pts: { bountyPoints: 10 },
+      players: [
+        { id: "a", name: "Ace High", rebuys: 1, status: "active" },
+        { id: "b", name: "Ace", status: "active" },
+      ],
+    }));
+    const { GET } = await import("@/app/api/tma/players/route");
+    const data = await (await GET(new Request("http://localhost/api/tma/players"))).json();
+    expect(data.ptsBountyPoints).toBe(10);
+    expect(data.players[0].specialBountyPoints).toBe(50);
+    expect(data.players[1].specialBountyPoints).toBeUndefined();
+  });
+
   it("returns table count from tournament settings", async () => {
     const supabase = createSupabaseMock();
     mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });

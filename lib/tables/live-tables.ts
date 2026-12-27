@@ -1,4 +1,5 @@
 import type { TournamentPlayer } from "@/lib/timer/types";
+import { activeBountyBadge, type BountySpecial } from "@/lib/timer/bounty-special";
 
 /** One player as the club's phones see them: a face, a name, a number and a fate. */
 export type LiveTablePlayer = {
@@ -8,6 +9,7 @@ export type LiveTablePlayer = {
    * so 2.5 is possible. Null when the evening pays no bounties: there is nothing to count.
    */
   bounties: number | null;
+  specialBountyPoints?: number;
   /** Where they came in the finishing order; null while they are still playing. */
   finishPlace: number | null;
   /** Their favourite hand ("QsTs"), drawn on the avatar; null when they have none. */
@@ -83,12 +85,14 @@ export function buildLiveRoom(
     findAvatar,
     findHand,
     isBounty = false,
+    bountySpecial,
     isMe,
   }: {
     findAvatar?: (player: RosterPlayer) => string | null;
     findHand?: (player: RosterPlayer) => string | null;
     /** Whether tonight pays bounties — only then is a player's count worth showing. */
     isBounty?: boolean;
+    bountySpecial?: BountySpecial | null;
     isMe?: (player: RosterPlayer) => boolean;
   } = {},
 ): LiveRoom {
@@ -101,6 +105,7 @@ export function buildLiveRoom(
 
     const playing = player.status === "active";
     const listed: LiveTablePlayer = {
+      ...activeBountyBadge(bountySpecial, player),
       avatarUrl: findAvatar?.(player) ?? null,
       // Two decimals are enough for a three-way split.
       bounties: isBounty

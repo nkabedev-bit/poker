@@ -41,6 +41,11 @@ function PlayerRow({ justOut = false, player }: { justOut?: boolean; player: Liv
           {player.registrationNumber ? `#${player.registrationNumber}` : null}
           {player.registrationNumber && player.seat ? " · " : null}
           {player.seat ? `место ${player.seat}` : null}
+          {player.specialBountyPoints ? (
+            <span className="ml-2 inline-flex items-center gap-1 font-bold text-club-gold">
+              <Crosshair size={12} /> За выбивание {player.specialBountyPoints} PTS
+            </span>
+          ) : null}
         </p>
       </div>
 

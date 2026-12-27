@@ -1,4 +1,5 @@
 import { defaultBlindAlertSettings } from "@/lib/timer/blind-alert";
+import { bountySpecialSchema } from "@/lib/timer/bounty-special";
 import {
   createDefaultPlacePoints,
   normalizePlacePoints,
@@ -71,6 +72,7 @@ export const defaultTournamentExtras: TournamentExtras = {
     blindAlertSeconds: defaultBlindAlertSettings.warningSeconds,
     blindAlertSound: defaultBlindAlertSettings.sound,
     bountyType: "standard",
+    bountySpecial: null,
     buyIn: 1250,
     duoBuyIn: 2000,
     doubleRebuyPrice: 2000,
@@ -131,6 +133,9 @@ export function mergeTournamentExtras(value: unknown): TournamentExtras {
     settings: {
       ...defaultTournamentExtras.settings,
       ...(typeof input.settings === "object" && input.settings ? input.settings : {}),
+      bountySpecial: input.settings?.isBounty && input.settings.bountyType === "standard" && input.settings.bountySpecial
+        ? bountySpecialSchema.safeParse(input.settings.bountySpecial).data ?? null
+        : null,
       pointsGuarantee: Number.isSafeInteger(pointsGuarantee) && pointsGuarantee >= 0 ? pointsGuarantee : 0,
     },
     blindTemplates: Array.isArray(input.blindTemplates) ? input.blindTemplates : [],

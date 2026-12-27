@@ -1,5 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { initialScreenDeck } from "@/lib/mystery/screen";
+import { getTargetedEliminationRollbackPlayers } from "@/lib/tma/elimination-rollback";
+import { buildPtsStandingsRows, getTournamentPtsSettings } from "@/lib/pts-rating";
+import { getFinishTournamentExtrasPatch } from "@/lib/timer/lifecycle";
+import { buildTournamentResultRows } from "@/lib/results/tournament-results";
 import { mergeTournamentExtras } from "@/lib/tournament-extras-shared";
 import type { TimerState, TournamentPlayer } from "@/lib/timer/types";
 
@@ -928,6 +932,77 @@ describe("TMA eliminations route", () => {
     await expect(response.json()).resolves.toMatchObject({
       mysteryPasses: [{ granted: false, saved: true, nickname: "Killer" }],
     });
+  });
+
+  it("Bounty special prices each knockout, including repeats, splits and undo, without double counting", async () => {
+    const supabase = createSupabaseMock({ blindLevelRows: bigBlindLevelRows });
+    mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });
+    const extras = mergeTournamentExtras({
+      players: [player("a", "Alpha"), player("b", "Beta"), player("c", "Ace High"), player("d", "ТУЗ"), player("e", "Other")],
+      settings: {
+        isBounty: true, bountyType: "standard", bountySpecial: { nicknames: ["ace_high", "Туз"], points: 50 },
+        reentryEnabled: true, maxReentries: 3,
+      },
+      pts: { bountyPoints: 10 },
+    });
+    mocks.loadTournamentExtras.mockResolvedValue(extras);
+    const { POST } = await import("@/app/api/tma/eliminations/route");
+    const knockOut = async (id: string, split = false, reentry = false) => {
+      const response = await POST(new Request("http://localhost/api/tma/eliminations", {
+        method: "POST",
+        body: JSON.stringify({
+          eliminated_id: id, bounty_split: split, uses_reentry: reentry, mystery_bounty_points: 999,
+          killers: [
+            { id: "a", name: "Alpha", share: split ? 0.5 : 1, mysteryPoints: 999 },
+            ...(split ? [{ id: "b", name: "Beta", share: 0.5 }] : []),
+          ],
+        }),
+      }));
+      expect(response.status).toBe(200);
+      const log = supabase.insertPayloads.at(-1) as Parameters<typeof getTargetedEliminationRollbackPlayers>[0] & {
+        players_after: TournamentPlayer[];
+      };
+      extras.players = log.players_after;
+      return log;
+    };
+
+    expect((await knockOut("c", false, true)).mystery_bounty_points).toBe(50);
+    expect(extras.players[2]).toMatchObject({ status: "active", rebuys: 1 });
+    const split = await knockOut("c", true);
+    expect(split.killers).toMatchObject([
+      { id: "a", share: 0.5, mysteryPoints: 25, bountyChips: 100 },
+      { id: "b", share: 0.5, mysteryPoints: 25, bountyChips: 100 },
+    ]);
+    expect((await knockOut("e")).mystery_bounty_points).toBe(10);
+    const undo = await knockOut("d");
+    expect(extras.players[0]).toMatchObject({ mysteryBountyPoints: 135, bountyCount: 3.5 });
+    const restored = getTargetedEliminationRollbackPlayers(undo, extras.players);
+    expect(restored[0]).toMatchObject({ mysteryBountyPoints: 85, bountyCount: 2.5, stack: 1500 });
+    expect(restored[3].status).toBe("active");
+    const placed = restored.map((p, index) => ({ ...p, finishPlace: index + 1 }));
+    const scoring = getTournamentPtsSettings(extras);
+    const rows = buildTournamentResultRows(placed, scoring);
+    expect(rows[0]).toMatchObject({ points: 85, knockouts: 2.5 });
+    expect(rows[1]).toMatchObject({ points: 25, knockouts: 0.5 });
+    const finished = getFinishTournamentExtrasPatch(placed, new Date(), extras).settling!;
+    expect(buildPtsStandingsRows(finished.players, finished.scoring!)[0])
+      .toMatchObject({ points: 85, bountyCount: 2.5, mysteryPoints: null });
+  });
+
+  it("asks the desk to refresh a stale special price before writing a knockout", async () => {
+    const supabase = createSupabaseMock();
+    mocks.requireTmaAuth.mockResolvedValue({ supabase, userId: 42 });
+    mocks.loadTournamentExtras.mockResolvedValue(mergeTournamentExtras({
+      players: [player("a", "Alpha"), player("b", "Beta")],
+      settings: { isBounty: true, bountyType: "standard", bountySpecial: { nicknames: ["Beta"], points: 50 } },
+    }));
+    const { POST } = await import("@/app/api/tma/eliminations/route");
+    const response = await POST(new Request("http://localhost/api/tma/eliminations", {
+      method: "POST",
+      body: JSON.stringify({ eliminated_id: "b", expected_special_points: 30, killers: [{ id: "a", share: 1 }] }),
+    }));
+    expect(response.status).toBe(409);
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
   it("standard bounty: awards the 2-big-blind stack reward to the killer", async () => {

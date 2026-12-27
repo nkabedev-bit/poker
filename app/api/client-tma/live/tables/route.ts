@@ -8,6 +8,7 @@ import { loadFavoriteHands } from "@/lib/players/favorite-hand";
 import { buildLiveRoom } from "@/lib/tables/live-tables";
 import { isSameTelegramAccount } from "@/lib/players/same-account";
 import { buildNicknameKey } from "@/lib/players/nickname-key";
+import { getBountySpecial } from "@/lib/timer/bounty-special";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,7 @@ export async function GET(request: Request) {
       avatars.find({ name: player.name, telegramId: player.telegramId }).thumbUrl,
     findHand: (player) => hands.find({ name: player.name, telegramId: player.telegramId }),
     isBounty: context.extras.settings.isBounty,
+    bountySpecial: getBountySpecial(context.extras.settings),
     isMe: (player) =>
       isSameTelegramAccount(auth.user.telegram_id, player.telegramId) ||
       (Boolean(myNicknameKey) && buildNicknameKey(player.name) === myNicknameKey),

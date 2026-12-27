@@ -26,6 +26,7 @@ import { getPersistedPlayerLabel, isDealerLabel } from "@/lib/player-labels";
 import { calculateItp, countItpPlayers } from "@/lib/itp";
 import { DEALER_KNOCKOUT_POINTS, getProgressiveHeadPoints, WANTED_KNOCKOUT_POINTS } from "@/lib/pts-rating";
 import { resolveReentryEligibility } from "@/lib/tma/reentry-eligibility";
+import { getBountySpecial, specialBountyPoints } from "@/lib/timer/bounty-special";
 import { loadTimerContext } from "@/lib/tma/timer-context";
 import { tryStartShotoutFinal } from "@/lib/tma/shotout";
 import { getShotoutScoring } from "@/lib/timer/shotout";
@@ -182,13 +183,20 @@ export async function POST(request: Request) {
     // every knockout they scored on this bullet — computed server-side from the stored
     // cycle counter, never from the client.
     const isProgressiveBounty = extras.settings.bountyType === "progressive";
+    // In Bounty special the count alone cannot price a player's knockouts. Record
+    // the full price of every head in the existing per-knockout points ledger.
+    const special = getBountySpecial(extras.settings);
+    const specialPoints = specialBountyPoints(special, eliminatedPlayer.name);
+    if (body.expected_special_points !== undefined && body.expected_special_points !== specialPoints) {
+      return NextResponse.json({ error: "Награда изменилась. Откройте вылет заново." }, { status: 409 });
+    }
     const mysteryBountyPoints = isDealerRevenge
       ? (eliminatedIsDealer ? DEALER_KNOCKOUT_POINTS : 0)
       : isWantedBounty
         ? (eliminatedIsWanted ? WANTED_KNOCKOUT_POINTS : 0)
         : isProgressiveBounty
           ? getProgressiveHeadPoints(eliminatedPlayer.progressiveKnockouts)
-          : 0;
+          : special ? specialPoints ?? Math.max(0, extras.pts.bountyPoints) : 0;
     const sanitizedKillers: Killer[] = isBounty && Array.isArray(killers)
       ? killers
         .map((killer: Partial<Killer>) => ({
@@ -198,6 +206,14 @@ export async function POST(request: Request) {
         }))
         .filter((killer) => killer.id && killer.share > 0)
       : [];
+    if (special && sanitizedKillers.length > 0) {
+      const ids = new Set(sanitizedKillers.map(killer => killer.id));
+      const shares = sanitizedKillers.reduce((sum, killer) => sum + killer.share, 0);
+      if (ids.has(eliminated_id) || ids.size !== sanitizedKillers.length || Math.abs(shares - 1) > 0.000001 ||
+          sanitizedKillers.some(killer => !extras.players.some(p => p.id === killer.id && p.status === "active"))) {
+        return NextResponse.json({ error: "Проверьте игроков и доли баунти" }, { status: 400 });
+      }
+    }
     if (screenDraw && (!sanitizedKillers.length || sanitizedKillers.length !== killers.length)) {
       return NextResponse.json({ error: "Выберите, кто выбил игрока" }, { status: 400 });
     }

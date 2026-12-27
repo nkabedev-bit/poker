@@ -14,6 +14,7 @@ import {
 } from "@/lib/pts-rating";
 import { calculateItp, countItpPlayers } from "@/lib/itp";
 import { getShotoutScoring } from "@/lib/timer/shotout";
+import { getBountySpecial } from "@/lib/timer/bounty-special";
 import {
   TOURNAMENT_PRESET_LABELS,
   TOURNAMENT_PRESET_NAMES,
@@ -31,6 +32,9 @@ export function PtsManager({ extras }: { extras: TournamentExtras }) {
     normalizePlacePoints(extras.pts.placePoints).map(formatNumberInput),
   );
   const [bountyPoints, setBountyPoints] = useState(() => formatNumberInput(extras.pts.bountyPoints));
+  const special = getBountySpecial(extras.settings);
+  const standardPoints = Number(bountyPoints.replace(",", "."));
+  const invalidPrice = !!special && (standardPoints < 0 || standardPoints >= special.points);
   const [presetTemplates, setPresetTemplates] = useState(extras.pts.presetTemplates);
   const [templateDialog, setTemplateDialog] = useState<"places" | "bounty" | null>(null);
   const [templateName, setTemplateName] = useState("");
@@ -197,12 +201,14 @@ export function PtsManager({ extras }: { extras: TournamentExtras }) {
             Очки за нокаут в обычном баунти
             <input
               name="bountyPoints"
+              ref={input => { input?.setCustomValidity(invalidPrice ? "Обычная награда должна быть меньше особой и не ниже нуля." : ""); }}
               inputMode="decimal"
               pattern="-?[0-9]*[.,]?[0-9]*"
               type="text"
               value={bountyPoints}
               onChange={(event) => setBountyPoints(event.target.value)}
             />
+            {special && <span className="field-help">Обычная награда должна быть меньше {special.points} PTS за Bounty special.</span>}
           </label>
           <button
             className="ghost-button"

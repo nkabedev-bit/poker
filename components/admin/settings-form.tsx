@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import { CopyPublicLinkButton } from "@/components/admin/copy-public-link-button";
+import { BountySpecialFields } from "@/components/admin/bounty-special-fields";
+import { getBountySpecial, hasBountyAwards } from "@/lib/timer/bounty-special";
 import { findPresetPtsTemplates } from "@/lib/pts-rating";
 import { TABLE_FORMATS } from "@/lib/tables/seating";
 import { MAX_ADDON_CHIPS } from "@/lib/timer/addons";
@@ -359,6 +361,14 @@ export function SettingsForm({
             <option value="wanted">Wanted Bounty</option>
           </select>
         </label>
+        {bountyMode === "standard" && (
+          <BountySpecialFields
+            basePoints={presetBounty?.bountyPoints ?? extras.pts.bountyPoints}
+            initial={getBountySpecial(settings)}
+            locked={hasBountyAwards(extras.players)}
+            players={extras.players}
+          />
+        )}
         <label>
           Количество столов
           {isShotout ? (

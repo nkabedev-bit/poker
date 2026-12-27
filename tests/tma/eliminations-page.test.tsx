@@ -379,6 +379,22 @@ describe("TMAEliminationsPage", () => {
     await screen.findByText(/кто выбил/i);
   });
 
+  it("shows the Bounty special price instead of the ordinary award at confirmation", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      isBounty: true, bountyType: "standard", ptsBountyPoints: 10,
+      players: [
+        { id: "a", name: "Target", specialBountyPoints: 50, status: "active", rebuys: 2 },
+        { id: "b", name: "Killer", status: "active" },
+      ],
+    })));
+    render(<TMAEliminationsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /target.*50 PTS/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /killer/i }));
+    expect(await screen.findByText("Bounty special")).toBeTruthy();
+    expect(screen.getByText("+50 PTS")).toBeTruthy();
+    expect(screen.queryByText("+10 PTS")).toBeNull();
+  });
+
   it("wanted bounty: asks for the killer on a first-bullet knockout and shows the chip award", async () => {
     vi.stubGlobal(
       "fetch",

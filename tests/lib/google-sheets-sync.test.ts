@@ -328,6 +328,18 @@ describe("syncTournamentToSheets block layout", () => {
     expect(raw?.ranges?.[2]).toStrictEqual(expect.stringContaining(`'${SHEET}'!K1:O`));
   });
 
+  it("writes Bounty special points once and keeps real knockout shares in the standard column", async () => {
+    const players = [player(1, { finishPlace: 1, bountyCount: 1.5, mysteryBountyPoints: 55 })];
+    const extras = extrasWith(players);
+    await syncTournamentToSheets(fakeSupabase({
+      ...extras,
+      settings: { ...extras.settings, isBounty: true, bountySpecial: { nicknames: ["Ace"], points: 50 } },
+      pts: { bountyPoints: 10 },
+    }, []), "t1");
+    const standings = valuesApi.batchUpdate.mock.calls[0]?.[0].requestBody.data[1]?.values;
+    expect(standings?.[1]).toEqual([1, "Игрок 1", 55, 1.5]);
+  });
+
   it("shifts the player order block to L:P in side-bounty modes", async () => {
     await syncTournamentToSheets(fakeSupabase(extrasWith(roster, "mystery"), []), "t1");
 

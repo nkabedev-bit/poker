@@ -86,6 +86,16 @@ describe("the room as a player sees it", () => {
     expect(room.tables[0].players[0]).toMatchObject({ hand: "QsTs", name: "Chura" });
   });
 
+  it("marks the increased price on active tables only", async () => {
+    const context = tonight(true);
+    context.extras.settings.bountySpecial = { nicknames: ["CHURA", "Out"], points: 50 };
+    context.extras.players.push({ ...context.extras.players[0], id: "p2", name: "Out", status: "eliminated", registrationNumber: 8 });
+    mocks.loadCurrentTournamentContext.mockResolvedValue(context);
+    const room = await readTables();
+    expect(room.tables[0].players[0]).toMatchObject({ bounties: 2.5, specialBountyPoints: 50 });
+    expect(room.eliminated[0].specialBountyPoints).toBeUndefined();
+  });
+
   it("carries each player's bounties when tonight pays them", async () => {
     mocks.loadCurrentTournamentContext.mockResolvedValue(tonight(true));
 

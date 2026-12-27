@@ -2,6 +2,7 @@ import type { EventTemplate } from "@/lib/events/templates";
 import type { PaymentMethod } from "@/lib/finance/payment-method";
 import type { KnockoutBanner } from "@/lib/knockouts/banner";
 import type { ScreenDeck } from "@/lib/mystery/screen";
+import type { BountySpecial } from "@/lib/timer/bounty-special";
 import type { PlateChoice } from "@/lib/players/plates";
 import type { Raffle } from "@/lib/raffle/raffle";
 import type { UpcomingTournamentAnnouncement } from "@/lib/timer/upcoming-announcements";
@@ -264,6 +265,7 @@ export type TournamentExtras = {
     // Price of the double (x2) re-entry; a single re-entry costs `rebuyPrice`.
     doubleRebuyPrice: number;
     bountyType: BountyType;
+    bountySpecial?: BountySpecial | null;
     mysteryScreen?: ScreenDeck;
     /**
      * Whether the club hands out its printed QR cards tonight.
@@ -306,6 +308,7 @@ export type TournamentExtras = {
     players: TournamentPlayer[];
     scoring?: {
       bountyPoints: number;
+      bountySpecial?: boolean;
       bountyType: BountyType;
       pointsGuarantee: number;
       shotoutTables?: number;

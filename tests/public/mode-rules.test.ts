@@ -312,6 +312,16 @@ describe("buildModeRules", () => {
     expect(rulesFor("bounty", { settings: { isBounty: true } }).feature).toEqual({ bigBlinds: 2, kind: "bounty", points: 30 });
   });
 
+  it("uses the Bounty special rules for standard bounty only", () => {
+    const bountySpecial = { nicknames: ["Ace", "Туз"], points: 50 };
+    const settings = { isBounty: true, bountySpecial };
+    expect(rulesFor("bounty", { settings })).toMatchObject({
+      title: "BOUNTY SPECIAL", feature: { kind: "bounty", points: 30, special: bountySpecial },
+    });
+    expect(rulesFor("progressive", { settings: { ...settings, bountyType: "progressive" } }).title)
+      .toBe("PROGRESSIVE");
+  });
+
   it("builds the Progressive ladder from the head price", () => {
     const feature = rulesFor("progressive").feature;
     if (feature?.kind !== "progressive") throw new Error("no ladder");

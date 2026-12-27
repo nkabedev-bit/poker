@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { isSideBountyPoints } from "@/lib/pts-rating";
+import { getBountySpecial } from "@/lib/timer/bounty-special";
 import type { TournamentExtras, TournamentPlayer } from "@/lib/timer/types";
 
 type PlayersManagerProps = {
@@ -28,11 +29,11 @@ function newPlayer(startingStack: number): TournamentPlayer {
 
 export function PlayersManager({ extras, saveAction, startingStack }: PlayersManagerProps) {
   const [players, setPlayers] = useState<TournamentPlayer[]>(extras.players);
-  // Mystery prizes, Dealer Revenge and Wanted Bounty knockout points share the
-  // mysteryBountyPoints field, so these modes get the extra points column.
-  const isMystery = isSideBountyPoints(extras.settings.bountyType) && extras.settings.isBounty;
-  const sidePointsLabel =
-    extras.settings.bountyType === "dealer"
+  const special = getBountySpecial(extras.settings);
+  const showPoints = special || (isSideBountyPoints(extras.settings.bountyType) && extras.settings.isBounty);
+  const grid = showPoints ? "players-grid players-grid--points" : "players-grid";
+  const sidePointsLabel = special ? "Баунти PTS"
+    : extras.settings.bountyType === "dealer"
       ? "Очки за дилера"
       : extras.settings.bountyType === "wanted"
         ? "Wanted PTS"
@@ -75,7 +76,7 @@ export function PlayersManager({ extras, saveAction, startingStack }: PlayersMan
           + Добавить игрока
         </button>
       </div>
-      <div className="players-grid players-header">
+      <div className={`${grid} players-header`}>
         <span>Имя</span>
         <span>Стек</span>
         <span>Стол</span>
@@ -83,7 +84,7 @@ export function PlayersManager({ extras, saveAction, startingStack }: PlayersMan
         <span>Ребаи</span>
         <span>Аддоны</span>
         <span>Баунти</span>
-        {isMystery ? <span>{sidePointsLabel}</span> : null}
+        {showPoints ? <span>{sidePointsLabel}</span> : null}
         <span>Статус</span>
         <span />
       </div>
@@ -91,7 +92,7 @@ export function PlayersManager({ extras, saveAction, startingStack }: PlayersMan
         <p className="muted">Игроков пока нет. Добавьте игрока и нажмите сохранить.</p>
       ) : (
         players.map((player, index) => (
-          <div className="players-grid" key={player.id}>
+          <div className={grid} key={player.id}>
             <input
               aria-label="Имя игрока"
               placeholder="Имя"
@@ -145,7 +146,7 @@ export function PlayersManager({ extras, saveAction, startingStack }: PlayersMan
               value={player.bountyCount}
               onChange={(event) => updatePlayer(index, { bountyCount: Number(event.target.value) })}
             />
-            {isMystery ? (
+            {showPoints ? (
               <input
                 aria-label={`${sidePointsLabel} игрока`}
                 min={0}

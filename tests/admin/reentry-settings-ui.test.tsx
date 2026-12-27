@@ -33,6 +33,62 @@ const blindLevel: BlindLevel = {
 describe("re-entry settings UI", () => {
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("offers Bounty special only for standard bounty, with manual nicknames, suggestions and a higher price", async () => {
+    const fetchNicknames = vi.fn(async () => Response.json(["Ace High"]));
+    vi.stubGlobal("fetch", fetchNicknames);
+    const { container } = render(<SettingsForm
+      action={vi.fn()} tournament={tournament} publicUrl="/screen/demo"
+      extras={mergeTournamentExtras({ pts: {
+        bountyPoints: 5, bountyTemplates: [{ id: "ten", name: "Обычный", bountyPoints: 10 }],
+        presetTemplates: { bounty: { bounty: "Обычный", places: null } },
+      } })}
+    />);
+    const form = container.querySelector("form")!;
+    expect(screen.queryByLabelText("Bounty special")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Тип турнира"), { target: { value: "bounty" } });
+    const toggle = screen.getByLabelText("Bounty special");
+    expect(screen.queryByLabelText("Ники игроков")).toBeNull();
+    fireEvent.click(toggle);
+    const names = screen.getByLabelText<HTMLInputElement>("Ники игроков");
+    const points = screen.getByLabelText<HTMLInputElement>(/Награда за выбивание/);
+    expect(names.checkValidity()).toBe(false);
+    expect(points.checkValidity()).toBe(false);
+    fireEvent.change(names, { target: { value: "!!!" } });
+    expect(names.checkValidity()).toBe(false);
+    fireEvent.change(names, { target: { value: "Новый гость, ace" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Ace High" }));
+    expect(names.value).toBe("Новый гость, Ace High, ");
+    expect(names.checkValidity()).toBe(true);
+    fireEvent.change(points, { target: { value: "10" } });
+    expect(points.checkValidity()).toBe(false);
+    fireEvent.change(points, { target: { value: "50" } });
+    expect(points.checkValidity()).toBe(true);
+    expect(new FormData(form).get("bountySpecial")).toBe("yes");
+    fireEvent.click(toggle);
+    expect(new FormData(form).has("bountySpecialPoints")).toBe(false);
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByLabelText("Тип баунти"), { target: { value: "progressive" } });
+    expect(screen.queryByLabelText("Bounty special")).toBeNull();
+    expect(new FormData(form).has("bountySpecialNicknames")).toBe(false);
+  });
+
+  it("keeps the scoring method after an award but lets the desk reprice the next knockout", () => {
+    const { container } = render(<SettingsForm
+      action={vi.fn()} tournament={tournament} publicUrl="/screen/demo"
+      extras={mergeTournamentExtras({
+        settings: { isBounty: true, bountyType: "standard", bountySpecial: { nicknames: ["Ace"], points: 50 } },
+        players: [{ name: "Winner", bountyCount: 1, mysteryBountyPoints: 50 }],
+      })}
+    />);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /Bounty special/ }).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Награда за выбивание/), { target: { value: "75" } });
+    const data = new FormData(container.querySelector("form")!);
+    expect(data.get("bountySpecial")).toBe("yes");
+    expect(data.get("bountySpecialPoints")).toBe("75");
+    expect(data.get("bountySpecialNicknames")).toBe("Ace");
   });
 
   it("loads the saved fun game setting and allows it to be cleared", () => {

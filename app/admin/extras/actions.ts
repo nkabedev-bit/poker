@@ -5,6 +5,7 @@ import { gamePath } from "@/lib/games/admin";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { loadAdminExtras } from "@/lib/admin-state";
+import { getBountySpecial } from "@/lib/timer/bounty-special";
 import { loadDemoPublicState, saveDemoExtras } from "@/lib/demo-overrides";
 import { hasPublicEnv } from "@/lib/env";
 import {
@@ -197,6 +198,12 @@ async function saveExtras(
   patch: Parameters<typeof saveTournamentExtras>[0],
   path: string,
 ) {
+  if (patch.pts?.bountyPoints !== undefined) {
+    const special = getBountySpecial((await loadAdminExtras()).settings);
+    if (special && (patch.pts.bountyPoints < 0 || patch.pts.bountyPoints >= special.points)) {
+      redirect(await gamePath("/admin/pts?error=bounty_special"));
+    }
+  }
   if (!hasPublicEnv()) {
     await saveDemoExtras(patch);
     revalidatePath(path);

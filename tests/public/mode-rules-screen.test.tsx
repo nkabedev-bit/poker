@@ -32,6 +32,15 @@ const BOUNTY_RULES: ModeRules = {
 };
 
 describe("ModeRulesScreen", () => {
+  it("shows both prices and all selected names in Bounty special", () => {
+    const special = { nicknames: ["Ace High", "Туз"], points: 50 };
+    const rules: ModeRules = { ...BOUNTY_RULES, title: "BOUNTY SPECIAL",
+      feature: { kind: "bounty", special, bigBlinds: 2, points: 10 } };
+    render(<ModeRulesScreen isFullscreen={false} rules={rules} onToggleFullscreen={vi.fn()} />);
+    expect(screen.getByText("Ace High · Туз")).toBeTruthy();
+    expect(screen.getByText("+50 PTS")).toBeTruthy();
+    expect(screen.getByText("За остальных — 10 PTS")).toBeTruthy();
+  });
   it("puts the game's name, its numbers and the knockout reward on the slide", () => {
     render(<ModeRulesScreen isFullscreen={false} rules={BOUNTY_RULES} onToggleFullscreen={vi.fn()} />);
 

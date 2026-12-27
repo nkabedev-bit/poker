@@ -19,7 +19,7 @@ import { useVisiblePolling } from "../use-visible-polling";
 import { Check, Search, Skull, Undo2, Users } from "lucide-react";
 import { ScreenHeader, SectionLabel, TableChips } from "../ui";
 
-type Player = { id: string; name: string; progressiveKnockouts?: number; rebuys?: number; doubleRebuys?: number; status: "active" | "eliminated"; table?: number | null; label?: string | null };
+type Player = { id: string; name: string; specialBountyPoints?: number; progressiveKnockouts?: number; rebuys?: number; doubleRebuys?: number; status: "active" | "eliminated"; table?: number | null; label?: string | null };
 type BountyType = "standard" | "mystery" | "dealer" | "wanted" | "progressive";
 type PlayersResponse = {
   bountyType?: BountyType;
@@ -302,6 +302,7 @@ export default function TMAEliminationsPage() {
         bounty_split: isBounty && selectedKillers.length > 1,
         killers: isBounty ? selectedKillers.map(k => ({ id: k.id, name: k.name, share })) : [],
         mystery_prizes: prizeEntries,
+        ...(bountyType === "standard" ? { expected_special_points: eliminatedPlayer.specialBountyPoints ?? null } : {}),
         ...(bountyType === "mystery" ? { mystery_screen: screenDraw } : {}),
         uses_reentry: usesReentry,
         reentry_double: usesReentry && reentryDouble,
@@ -550,6 +551,8 @@ export default function TMAEliminationsPage() {
     mainButton.hide();
   }, [step, isBounty, hasPrizeStep, isMulti, selectedKillers, eliminatedPlayer, confirmElimination, isSubmitting]);
 
+  const specialPoints = eliminatedPlayer?.specialBountyPoints;
+  const headPoints = specialPoints ?? ptsBountyPoints;
   const flowSteps = [
     { key: "out", label: "Вылет" },
     ...(step === 1 || selectedKillers.length > 0 ? [{ key: "killer", label: "Выбил" }] : []),
@@ -632,9 +635,10 @@ export default function TMAEliminationsPage() {
                 >
                   <span className="tma-row__body">
                     <span className="tma-row__title">{p.name}</span>
-                    {(p.rebuys ?? 0) > 0 || isDealerLabel(p.label) ? (
+                    {(p.rebuys ?? 0) > 0 || isDealerLabel(p.label) || p.specialBountyPoints ? (
                       <span className="tma-row__sub">
                         {[
+                          p.specialBountyPoints ? `🎯 ${p.specialBountyPoints} PTS` : "",
                           isDealerLabel(p.label) ? "дилер" : "",
                           (p.rebuys ?? 0) > 0 ? `ре-энтри: ${p.rebuys}` : "",
                         ]
@@ -865,10 +869,10 @@ export default function TMAEliminationsPage() {
                 </PrizeLine>
               )}
               {bountyType === "standard" && selectedKillers.length > 0 && (
-                <PrizeLine label="Обычный баунти">
+                <PrizeLine label={specialPoints ? "Bounty special" : "Обычный баунти"}>
                   {selectedKillers.length > 1
-                    ? `по ${Number((ptsBountyPoints / selectedKillers.length).toFixed(2))} PTS каждому`
-                    : `+${ptsBountyPoints} PTS`}
+                    ? `по ${Number((headPoints / selectedKillers.length).toFixed(2))} PTS каждому`
+                    : `+${headPoints} PTS`}
                 </PrizeLine>
               )}
               {bountyType === "wanted" && selectedKillers.length > 0 && (

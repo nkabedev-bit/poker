@@ -22,6 +22,7 @@ import {
   type PlayerTier,
 } from "@/lib/players/tier";
 import { getProgressiveHeadPoints, isSideBountyPoints } from "@/lib/pts-rating";
+import { activeBountyBadge, getBountySpecial } from "@/lib/timer/bounty-special";
 import type { BlindAlertSound, PublicTournamentState, TournamentPlayer } from "@/lib/timer/types";
 import { getBreakChipRemovalNotice } from "@/lib/timer/break-chip-removal";
 import { getPublicChipBankTotal } from "@/lib/timer/chip-bank";
@@ -195,11 +196,13 @@ function getPublicPlayerItemClassName({
  */
 function PublicPlayerRow({
   bountyType,
+  specialBountyPoints,
   isBounty,
   player,
   sheenDelay,
 }: {
   bountyType: Parameters<typeof getPublicPlayerBadges>[2];
+  specialBountyPoints?: number;
   isBounty: boolean;
   player: TournamentPlayer;
   sheenDelay: number;
@@ -208,7 +211,7 @@ function PublicPlayerRow({
   const plate = isActive ? (player.plate ?? null) : null;
   const { drawing, ref } = usePlateDrawing<HTMLDivElement>(plate);
   const badges = getPublicPlayerBadges(player, isBounty, bountyType);
-  const headPrice = isBounty ? getPublicPlayerHeadPrice(player, bountyType) : null;
+  const headPrice = specialBountyPoints ?? (isBounty ? getPublicPlayerHeadPrice(player, bountyType) : null);
   const labelKind = getPublicPlayerLabelKind(player.label);
   const labelText = (player.label ?? "").trim();
   // What the player has earned by turning up, unless the club said otherwise.
@@ -248,7 +251,7 @@ function PublicPlayerRow({
           ) : null}
           {headPrice !== null ? (
             <span className="public-player-head-price" title="Столько PTS даст выбивание сейчас">
-              🎯 {formatBountyCount(headPrice)}
+              🎯 {formatBountyCount(headPrice)}{specialBountyPoints ? " PTS" : ""}
             </span>
           ) : null}
           {badges.length > 0 ? <span>{badges.join(" | ")} |</span> : null}
@@ -1094,6 +1097,7 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
             <div className="public-player-mini-list">
               {visiblePublicPlayers.map((player, index) => (
                 <PublicPlayerRow
+                  {...activeBountyBadge(getBountySpecial(state.extras.settings), player)}
                   bountyType={bountyType}
                   isBounty={isBounty}
                   key={player.id}
@@ -1137,6 +1141,7 @@ export function PublicScreen({ initialState, serverNowIso, token }: PublicScreen
         />
       ) : modeRules ? (
         <ModeRulesScreen
+          cycle={Math.floor(announcementTick / 2)}
           hasAnnouncements
           isFullscreen={isFullscreen}
           rules={modeRules}

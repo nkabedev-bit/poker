@@ -99,6 +99,7 @@ const baseState: PublicTournamentState = {
       blindAlertSeconds: 15,
       blindAlertSound: "custom",
       buyIn: 300,
+      bountySpecial: { nicknames: ["Ракета", "Ace High"], points: 50 },
       funGame: true,
       isBounty: true,
       maxAddons: 2,

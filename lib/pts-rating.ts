@@ -8,6 +8,7 @@ import { calculateItp, countItpPlayers } from "@/lib/itp";
 import { REGISTRATION_NUMBERS_PER_EVENING } from "@/lib/player-registration-number";
 import { isTournamentPresetName } from "@/lib/timer/tournament-presets";
 import { getShotoutScoring } from "@/lib/timer/shotout";
+import { getBountySpecial } from "@/lib/timer/bounty-special";
 
 /** Size of the saved PTS place templates. Live ITP standings can be longer. */
 export const PTS_PLACE_COUNT = 40;
@@ -60,6 +61,7 @@ export type PtsBountyTemplate = {
 };
 
 export type PtsSettings = Pick<TournamentExtras["pts"], "bountyPoints" | "placePoints"> & {
+  bountySpecial?: boolean;
   bountyType?: TournamentExtras["settings"]["bountyType"];
   pointsGuarantee?: number;
   shotoutTables?: number;
@@ -68,6 +70,7 @@ export type PtsSettings = Pick<TournamentExtras["pts"], "bountyPoints" | "placeP
 export function getTournamentPtsSettings({ settings, pts }: Pick<TournamentExtras, "settings" | "pts">) {
   return {
     bountyPoints: settings.isBounty && settings.bountyType === "standard" ? pts.bountyPoints : 0,
+    ...(getBountySpecial(settings) ? { bountySpecial: true } : {}),
     bountyType: settings.bountyType,
     pointsGuarantee: settings.pointsGuarantee,
     ...(settings.tournamentFormat === "shotout" ? { shotoutTables: settings.tablesCount } : {}),
@@ -233,7 +236,7 @@ export function recordPtsElimination(input: {
   bountyChipAward?: number;
   eliminatedId: string;
   isBounty: boolean;
-  killers: KillerShare[];
+  killers: (KillerShare & { mysteryPoints?: number })[];
   mysteryPoints?: number;
   players: TournamentPlayer[];
   progressive?: boolean;
@@ -243,11 +246,14 @@ export function recordPtsElimination(input: {
   const finishPlace = input.usesReentry ? null : getNextFinishPlace(input.players, activePlayers.length);
   const tournamentFinished = !input.usesReentry && activePlayers.length === 2;
   const bountyByPlayerId = new Map<string, number>();
+  const pointsByPlayerId = new Map<string, number>();
 
   if (input.isBounty) {
     for (const killer of input.killers) {
       if (!killer.id || killer.share <= 0) continue;
       bountyByPlayerId.set(killer.id, (bountyByPlayerId.get(killer.id) ?? 0) + killer.share);
+      const points = killer.mysteryPoints ?? killer.share * (input.mysteryPoints ?? 0);
+      pointsByPlayerId.set(killer.id, (pointsByPlayerId.get(killer.id) ?? 0) + points);
     }
   }
 
@@ -285,10 +291,12 @@ export function recordPtsElimination(input: {
     const bountyShare = bountyByPlayerId.get(player.id);
     if (bountyShare) {
       const bountyChips = roundChipCount(bountyShare * Math.max(0, input.bountyChipAward ?? 0));
+      const points = pointsByPlayerId.get(player.id) ?? 0;
       next = {
         ...next,
         bountyChipsTotal: roundChipCount((next.bountyChipsTotal || 0) + bountyChips),
         bountyCount: roundBountyCount((next.bountyCount || 0) + bountyShare),
+        ...(points > 0 ? { mysteryBountyPoints: Number(((next.mysteryBountyPoints ?? 0) + points).toFixed(2)) } : {}),
         stack: roundChipCount((next.stack || 0) + bountyChips),
         // Progressive Bounty: every knockout raises the killer's own head by one step,
         // counted in shares so a split knockout raises each head by half a step.
@@ -345,8 +353,9 @@ export function buildPtsStandingsRows(
   });
   const playerRow = (player: TournamentPlayer, place: number) => {
     const placePts = (groupedPoints ? groupedPoints.get(place) : placePoints[place - 1]) ?? 0;
-    const bountyPts = Number(((player.bountyCount || 0) * bountyPoints).toFixed(2));
     const mysteryPts = Number((player.mysteryBountyPoints || 0).toFixed(2));
+    // Special uses the ordinary sheet layout, but each knockout was priced at the table.
+    const bountyPts = pts.bountySpecial ? mysteryPts : Number(((player.bountyCount || 0) * bountyPoints).toFixed(2));
     return {
       bountyCount: Number((player.bountyCount || 0).toFixed(2)),
       mysteryPoints: isMystery ? mysteryPts : null,

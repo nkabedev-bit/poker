@@ -58,7 +58,8 @@ export function buildTournamentResultRows(
         playerName: player.name || "Без имени",
         points: Number(
           (
-            (place ? (pointsByPlayerOrPlace.get(pts.shotoutTables ? player.id : place) ?? 0) : 0) +
+            ((place ? pointsByPlayerOrPlace.get(pts.shotoutTables ? player.id : place) : undefined)
+              ?? (pts.bountySpecial ? player.mysteryBountyPoints ?? 0 : 0)) +
             (addsSidePoints ? Number(player.mysteryBountyPoints) || 0 : 0)
           ).toFixed(2),
         ),

@@ -3,6 +3,7 @@ import { resolveMedalKey, type MedalKey } from "@/lib/client/medals";
 import { calculateItp, countItpPlayers } from "@/lib/itp";
 import { getProgressiveHeadPoints, getTournamentPtsSettings, PROGRESSIVE_BASE_POINTS, PROGRESSIVE_STEP_POINTS } from "@/lib/pts-rating";
 import { readAddonChips } from "@/lib/timer/addons";
+import { getBountySpecial, type BountySpecial } from "@/lib/timer/bounty-special";
 import { BOUNTY_CHIP_AWARD_BIG_BLINDS, resolveEffectiveBigBlind } from "@/lib/timer/calculate";
 import { hasUnlimitedReentries, isDoubleReentryBannedByFormat } from "@/lib/tma/reentry-eligibility";
 import type {
@@ -33,7 +34,7 @@ export type ModeRulesStat = {
 };
 
 export type ModeRulesFeature =
-  | { kind: "bounty"; points: number; bigBlinds: number }
+  | { kind: "bounty"; points: number; bigBlinds: number; special?: BountySpecial }
   | {
       kind: "progressive";
       basePoints: number;
@@ -140,7 +141,8 @@ export function resolveModeRulesKey(
 
 export function buildModeRules(state: PublicTournamentState): ModeRules | null {
   const { settings, players } = state.extras;
-  const key = resolveModeRulesKey(settings);
+  const special = getBountySpecial(settings);
+  const key = special && settings.tournamentFormat !== "shotout" ? "bounty" : resolveModeRulesKey(settings);
   if (!key) return null;
 
   const levels = state.blindLevels;
@@ -149,15 +151,16 @@ export function buildModeRules(state: PublicTournamentState): ModeRules | null {
 
   return {
     ...MODE_LOOKS[key],
+    ...(special ? { title: "BOUNTY SPECIAL", tag: "SPECIAL" as const, kicker: "MTT · BOUNTY" } : {}),
     artSrc: `/modes/${key}.webp`,
-    description: describeMode(key, {
+    description: special ? "Награда за каждое выбивание, в том числе после ре-энтри." : describeMode(key, {
       mysteryScreen: usesScreenDeck(settings),
       addonEnabled: settings.addonEnabled && readAddonChips(settings.addonChips) > 0,
       maxReentries: getMaxReentries(settings),
       reentryEnabled: settings.reentryEnabled,
       startingStack,
     }),
-    feature: getModeFeature(key, getTournamentPtsSettings(state.extras).bountyPoints),
+    feature: getModeFeature(key, getTournamentPtsSettings(state.extras).bountyPoints, special),
     key,
     placePoints: settings.pointsGuarantee > 0
       ? placePoints.map((points, index) => ({ place: index + 1, points }))
@@ -177,11 +180,12 @@ function getMaxReentries(settings: Pick<TournamentExtras["settings"], "maxReentr
   return Math.max(1, Math.trunc(Number(settings.maxReentries ?? 1)));
 }
 
-function getModeFeature(key: ModeRulesKey, bountyPoints: number): ModeRulesFeature | null {
+function getModeFeature(key: ModeRulesKey, bountyPoints: number, special: BountySpecial | null): ModeRulesFeature | null {
   if (key === "bounty") {
     return {
       bigBlinds: BOUNTY_CHIP_AWARD_BIG_BLINDS,
       kind: "bounty",
+      ...(special ? { special } : {}),
       points: Math.max(0, Number(bountyPoints) || 0),
     };
   }

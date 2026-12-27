@@ -3,6 +3,7 @@ import { gameConflict, verifyTransfer } from "@/lib/games/transfer";
 import { gameQuery } from "@/lib/games/scope";
 import { after, NextResponse } from "next/server";
 import { getTournamentPtsSettings } from "@/lib/pts-rating";
+import { activeBountyBadge, getBountySpecial } from "@/lib/timer/bounty-special";
 import { isDoubleReentryBannedByFormat } from "@/lib/tma/reentry-eligibility";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { loadTournamentExtras } from "@/lib/tournament-extras";
@@ -81,6 +82,7 @@ export async function GET(request: Request) {
     !isDoubleReentryBannedByFormat(extras.settings.tournamentFormat) &&
     Boolean(currentLevel?.doubleReentryAvailable);
 
+  const special = getBountySpecial(extras.settings);
   return NextResponse.json({
     isBounty: extras.settings.isBounty,
     bountyType: extras.settings.bountyType ?? "standard",
@@ -89,7 +91,9 @@ export async function GET(request: Request) {
     addonEnabled: extras.settings.addonEnabled && !extras.shotoutFinalStartedAt,
     maxAddons: extras.settings.maxAddons,
     maxReentries: extras.settings.maxReentries,
-    players: extras.players || [],
+    players: special
+      ? extras.players.map(player => ({ ...player, ...activeBountyBadge(special, player) }))
+      : extras.players || [],
     ptsBountyPoints: Math.max(0, Number(getTournamentPtsSettings(extras).bountyPoints) || 0),
     // The plan has to be drawn with the chairs that are actually at each table tonight:
     // the settings' format, and whatever the desk brought over or took away since.

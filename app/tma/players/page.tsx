@@ -66,6 +66,7 @@ type Player = {
   addonChipsTotal?: number;
   /** Knockouts this player made; a knockout split between killers counts as a share. */
   bountyCount?: number;
+  specialBountyPoints?: number;
   /** Double re-entries (x2) — counted in `rebuys` too. */
   doubleRebuys?: number;
   earlySeatingBonusChips?: number;
@@ -1094,8 +1095,9 @@ function PlayerRow({
       </span>
       <span className="tma-row__body">
         <PlayerName player={player} />
-        {addons + rebuys + doubles > 0 || out ? (
+        {addons + rebuys + doubles > 0 || out || player.specialBountyPoints ? (
           <span className="tma-row__badges">
+            {player.specialBountyPoints ? <span className="tma-badge">🎯 {player.specialBountyPoints} PTS</span> : null}
             {out ? <span className="tma-badge tma-badge--red">выбыл</span> : null}
             {addons > 0 ? <span className="tma-badge">A{addons}</span> : null}
             {rebuys > 0 ? <span className="tma-badge">R{rebuys}</span> : null}

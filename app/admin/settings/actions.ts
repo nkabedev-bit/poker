@@ -19,6 +19,7 @@ import { loadTournamentExtras } from "@/lib/tournament-extras";
 import { MAX_ADDON_CHIPS } from "@/lib/timer/addons";
 import { templateLevelsWithAntes } from "@/lib/timer/ante";
 import { blindAlertSounds } from "@/lib/timer/blind-alert";
+import { bountySpecialSchema, getBountySpecial, hasBountyAwards, splitNicknames } from "@/lib/timer/bounty-special";
 import { isTournamentUnderway } from "@/lib/timer/calculate";
 import { validateUnderwayShotoutChange } from "@/lib/timer/shotout";
 import { tryStartShotoutFinal } from "@/lib/tma/shotout";
@@ -101,16 +102,29 @@ type SoundUpload = {
   type: string;
 };
 
-function readPresetBounty(
+async function readBountySettings(
   formData: FormData,
   extras: TournamentExtras,
   preset: TournamentPresetName | null,
   bountyMode: string,
 ) {
-  if (bountyMode !== "standard" || formData.get("applyPresetPts") !== "yes" || !preset) return {};
+  const template = bountyMode === "standard" && formData.get("applyPresetPts") === "yes" && preset
+    ? findPresetPtsTemplates(extras.pts, preset).bounty : null;
+  const pts = template ? { bountyPoints: template.bountyPoints } : {};
+  const enabled = bountyMode === "standard" && formData.get("bountySpecial") === "yes";
+  if (enabled !== Boolean(getBountySpecial(extras.settings)) && hasBountyAwards(extras.players)) {
+    redirect(await gamePath("/admin/settings?error=bounty_special_started"));
+  }
+  if (!enabled) return { bountySpecial: null, pts };
 
-  const { bounty } = findPresetPtsTemplates(extras.pts, preset);
-  return bounty ? { pts: { bountyPoints: bounty.bountyPoints } } : {};
+  const result = bountySpecialSchema.safeParse({
+    nicknames: splitNicknames(String(formData.get("bountySpecialNicknames") ?? "")),
+    points: Number(String(formData.get("bountySpecialPoints") ?? "").replace(",", ".")),
+  });
+  if (!result.success || result.data.points <= (template?.bountyPoints ?? extras.pts.bountyPoints)) {
+    redirect(await gamePath("/admin/settings?error=bounty_special"));
+  }
+  return { bountySpecial: result.data, pts };
 }
 
 function cleanFileName(name: string) {
@@ -210,6 +224,7 @@ export async function updateTournamentSettings(formData: FormData) {
 
   if (!hasPublicEnv()) {
     const { extras: existingExtras, timerState } = await loadDemoPublicState();
+    const bounty = await readBountySettings(formData, existingExtras, parsed.data.tournamentPreset, parsed.data.bountyMode);
     if (isTournamentUnderway(timerState.status)) {
       const shotoutError = validateUnderwayShotoutChange(parsed.data, existingExtras);
       if (shotoutError) redirect(await gamePath(`/admin/settings?error=${shotoutError}`));
@@ -259,6 +274,7 @@ export async function updateTournamentSettings(formData: FormData) {
         duoBuyIn: parsed.data.duoBuyIn,
         doubleRebuyPrice: parsed.data.doubleRebuyPrice,
         bountyType: parsed.data.bountyMode === "off" ? "standard" : parsed.data.bountyMode,
+        bountySpecial: bounty.bountySpecial,
         funGame: parsed.data.funGame,
         isBounty: parsed.data.bountyMode !== "off",
         maxAddons: parsed.data.maxAddons,
@@ -278,7 +294,7 @@ export async function updateTournamentSettings(formData: FormData) {
           blindAlertCustomSoundName: finalSoundName,
         } : {}),
       },
-      ...readPresetBounty(formData, existingExtras, parsed.data.tournamentPreset, parsed.data.bountyMode),
+      pts: bounty.pts,
     });
     revalidatePath("/admin/settings");
     revalidatePath("/screen/demo");
@@ -294,6 +310,7 @@ export async function updateTournamentSettings(formData: FormData) {
   }
 
   const existingExtras = await loadTournamentExtras(tournament.id, supabase);
+  const bounty = await readBountySettings(formData, existingExtras, parsed.data.tournamentPreset, parsed.data.bountyMode);
   if (selectedGame(supabase) && (
     parsed.data.name !== tournament.name || parsed.data.startingStack !== tournament.starting_stack ||
     parsed.data.buyIn !== existingExtras.settings.buyIn || parsed.data.duoBuyIn !== existingExtras.settings.duoBuyIn
@@ -372,6 +389,7 @@ export async function updateTournamentSettings(formData: FormData) {
       ...(!selectedGame(supabase) ? { buyIn: parsed.data.buyIn, duoBuyIn: parsed.data.duoBuyIn } : {}),
       doubleRebuyPrice: parsed.data.doubleRebuyPrice,
       bountyType: parsed.data.bountyMode === "off" ? "standard" : parsed.data.bountyMode,
+      bountySpecial: bounty.bountySpecial,
       funGame: parsed.data.funGame,
       isBounty: parsed.data.bountyMode !== "off",
       maxAddons: parsed.data.maxAddons,
@@ -391,7 +409,7 @@ export async function updateTournamentSettings(formData: FormData) {
         blindAlertCustomSoundName: finalSoundName,
       } : {}),
     },
-    p_pts: readPresetBounty(formData, existingExtras, parsed.data.tournamentPreset, parsed.data.bountyMode).pts ?? {},
+    p_pts: bounty.pts,
   });
   if (settingsError) throw settingsError;
 

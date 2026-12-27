@@ -1,8 +1,9 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Database, Gift, Star, Ticket, type LucideIcon } from "lucide-react";
 import { MODE_RULES_FONT_CLASSES } from "@/components/public/mode-rules-fonts";
+import { ANNOUNCEMENT_ROTATION_MS } from "@/lib/timer/upcoming-announcements";
 import type { ModeRules, ModeRulesFeature, MysteryPrizeIcon } from "@/lib/timer/mode-rules";
 
 /** The slide is laid out on the club deck's own canvas and scaled to whatever screen it is on. */
@@ -20,6 +21,7 @@ const MYSTERY_PRIZE_ICONS: Record<MysteryPrizeIcon, LucideIcon> = {
 };
 
 type ModeRulesScreenProps = {
+  cycle?: number;
   hasAnnouncements?: boolean;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -33,6 +35,7 @@ type ModeRulesScreenProps = {
  * that is not quite 16:9 gets dark margins rather than a slide pulled out of shape.
  */
 export function ModeRulesScreen({
+  cycle = 0,
   hasAnnouncements = false,
   isFullscreen,
   onToggleFullscreen,
@@ -64,7 +67,7 @@ export function ModeRulesScreen({
             <div className="mode-rules__kicker">{rules.kicker}</div>
             <ModeRulesTitle title={rules.title} />
             <div className="mode-rules__description">{rules.description}</div>
-            {rules.feature ? <ModeRulesFeatureBlock feature={rules.feature} /> : null}
+            {rules.feature ? <ModeRulesFeatureBlock feature={rules.feature} cycle={cycle} /> : null}
           </div>
 
           <div className="mode-rules__stats">
@@ -199,7 +202,36 @@ function ModeRulesTitle({ title }: { title: string }) {
   );
 }
 
-function ModeRulesFeatureBlock({ feature }: { feature: ModeRulesFeature }) {
+function SpecialNames({ names, cycle }: { names: string[]; cycle: number }) {
+  const pages: string[] = [];
+  for (const name of names) {
+    const last = pages.at(-1);
+    if (!last || last.length + name.length > 42) pages.push(name);
+    else pages[pages.length - 1] = `${last} · ${name}`;
+  }
+  // The rules unmount while posters are shown. Resume where the last slide left off.
+  const [page, setPage] = useState(cycle * Math.ceil(ANNOUNCEMENT_ROTATION_MS / 4000));
+  useEffect(() => {
+    if (pages.length <= 1) return;
+    const timer = setInterval(() => setPage(current => (current + 1) % pages.length), 4000);
+    return () => clearInterval(timer);
+  }, [pages.length]);
+  return <strong className="mode-rules__targets">{pages[page % pages.length]}</strong>;
+}
+
+function ModeRulesFeatureBlock({ feature, cycle }: { feature: ModeRulesFeature; cycle: number }) {
+  if (feature.kind === "bounty" && feature.special) {
+    return (
+      <div className="mode-rules__special">
+        <div className="mode-rules__special-award">
+          <strong className="mode-rules__accent">+{feature.special.points.toLocaleString("ru-RU")} PTS</strong>
+          <SpecialNames names={feature.special.nicknames} cycle={cycle} />
+        </div>
+        <div>За остальных — {feature.points.toLocaleString("ru-RU")} PTS</div>
+        <div>За выбивание — {feature.bigBlinds} ББ в стек, после последней паузы — 1 ББ</div>
+      </div>
+    );
+  }
   if (feature.kind === "bounty") {
     return (
       <div className="mode-rules__bounty">

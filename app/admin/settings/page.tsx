@@ -27,6 +27,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="settings-stack">
+      {error === "bounty_special" && (
+        <p role="alert" className="poker-panel">Укажите хотя бы один ник и награду Bounty special выше обычного баунти.</p>
+      )}
+      {error === "bounty_special_started" && (
+        <p role="alert" className="poker-panel">В этом турнире уже есть выбивания. Чтобы сохранить выданные очки, включать и выключать Bounty special можно до первого начисления. Ники и награду можно менять для следующих вылетов.</p>
+      )}
       {error === "shotout_template" && (
         <p role="alert" className="poker-panel">Выберите шаблон финала, который начинается с игрового уровня.</p>
       )}
