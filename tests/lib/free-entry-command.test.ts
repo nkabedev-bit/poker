@@ -67,18 +67,19 @@ describe("describeFreeEntries", () => {
   });
 });
 
-describe("who may hand out a free entry", () => {
-  const manager = 384428007;
-
-  it("lets the one admin the club named", () => {
-    expect(canManageFreeEntries(manager)).toBe(true);
+describe("canManageFreeEntries", () => {
+  it("allows the manager to issue and revoke passes", () => {
+    expect(canManageFreeEntries(384428007, 1)).toBe(true);
+    expect(canManageFreeEntries(384428007, -1)).toBe(true);
   });
 
-  // Passes are money, and the owner asked to be taken off the list: an owner who cannot
-  // give one away cannot be talked into it either.
-  it("refuses everybody else, the club owner included", () => {
-    expect(canManageFreeEntries(1)).toBe(false);
-    expect(canManageFreeEntries(0)).toBe(false);
-    expect(canManageFreeEntries(undefined)).toBe(false);
+  it("allows Nikita to issue passes only", () => {
+    expect(canManageFreeEntries(511564749, 1)).toBe(true);
+    expect(canManageFreeEntries(511564749, -1)).toBe(false);
+  });
+
+  it.each([1, 0, undefined])("denies both commands for %s", (id) => {
+    expect(canManageFreeEntries(id, 1)).toBe(false);
+    expect(canManageFreeEntries(id, -1)).toBe(false);
   });
 });

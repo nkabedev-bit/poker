@@ -836,8 +836,8 @@ bot.command("givecolor", async (ctx) => {
 });
 
 async function changeFreeEntries(ctx: Context, direction: 1 | -1) {
-  if (!canManageFreeEntries(ctx.from?.id)) {
-    return ctx.reply("Нет прав: проходки выдаёт и снимает только назначенный админ.");
+  if (!canManageFreeEntries(ctx.from?.id, direction)) {
+    return ctx.reply("Нет прав на эту команду.");
   }
 
   const parsed = parseFreeEntryCommand(ctx.message?.text || "");
