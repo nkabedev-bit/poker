@@ -5,6 +5,8 @@ import {
   isValidWeekMonday,
   loadSchedulableStaff,
   loadStaffSchedule,
+  resolveScheduleWeekMonday,
+  shiftScheduleWeekMonday,
   StaffNotOnRosterError,
   syncStaffAvailabilitySummaryPhoto,
   updateStaffAvailabilityFromApp,
@@ -22,14 +24,14 @@ function addDaysToIsoDate(isoDate: string, offset: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-async function loadWeekEventTitles(
+async function loadPeriodEventTitles(
   supabase: SupabaseClient,
-  weekOf: string,
+  firstIsoDate: string,
+  lastIsoDate: string,
 ): Promise<Map<string, string[]>> {
-  const wednesday = addDaysToIsoDate(weekOf, 2);
-  const nextMonday = addDaysToIsoDate(weekOf, 7);
-  const startIso = moscowLocalToUtcISO(`${wednesday}T00:00`);
-  const endIso = moscowLocalToUtcISO(`${nextMonday}T00:00`);
+  const endExclusive = addDaysToIsoDate(lastIsoDate, 1);
+  const startIso = moscowLocalToUtcISO(`${firstIsoDate}T00:00`);
+  const endIso = moscowLocalToUtcISO(`${endExclusive}T00:00`);
 
   const { data } = await supabase
     .from("tournament_events")
@@ -56,25 +58,31 @@ async function loadWeekEventTitles(
 
 async function buildScheduleResponse(
   supabase: SupabaseClient,
-  weekOf: string,
+  rawWeekOf: string,
   viewer: { userId: number | null; role: TmaRole },
   preloaded?: Awaited<ReturnType<typeof loadStaffSchedule>>,
 ) {
-  const [staff, eventTitles] = await Promise.all([
-    loadSchedulableStaff(supabase),
-    loadWeekEventTitles(supabase, weekOf).catch(() => new Map<string, string[]>()),
-  ]);
+  const weekOf = resolveScheduleWeekMonday(rawWeekOf);
+  const staff = await loadSchedulableStaff(supabase);
   const schedule = preloaded ?? (await loadStaffSchedule(supabase, weekOf, staff));
+  const firstDayIso = schedule.days[0]?.isoDate ?? addDaysToIsoDate(schedule.weekOf, 2);
+  const lastDayIso =
+    schedule.days[schedule.days.length - 1]?.isoDate ?? addDaysToIsoDate(schedule.weekOf, 6);
+  const eventTitles = await loadPeriodEventTitles(supabase, firstDayIso, lastDayIso).catch(
+    () => new Map<string, string[]>(),
+  );
   const roles = new Map<number, TmaRole>(staff.map((member) => [member.telegramId, member.role]));
 
-  const currentWeekOf = getMoscowWeekMonday(new Date());
+  const currentWeekOf = resolveScheduleWeekMonday(getMoscowWeekMonday(new Date()));
 
   return {
     weekOf: schedule.weekOf,
     currentWeekOf,
+    prevWeekOf: shiftScheduleWeekMonday(schedule.weekOf, -1),
+    nextWeekOf: shiftScheduleWeekMonday(schedule.weekOf, 1),
     datesRange: schedule.datesRange,
     days: schedule.days.map((day, index) => {
-      const isoDate = addDaysToIsoDate(schedule.weekOf, index + 2);
+      const isoDate = day.isoDate ?? addDaysToIsoDate(schedule.weekOf, index + 2);
       return {
         index,
         full: day.full,
@@ -103,11 +111,11 @@ export async function GET(request: Request) {
   if (auth.error) return auth.error;
 
   const url = new URL(request.url);
-  const requestedWeek = url.searchParams.get("weekOf");
-  const weekOf = requestedWeek ?? getMoscowWeekMonday(new Date());
-  if (!isValidWeekMonday(weekOf)) {
+  const requestedWeek = url.searchParams.get("weekOf") ?? getMoscowWeekMonday(new Date());
+  if (!isValidWeekMonday(requestedWeek)) {
     return NextResponse.json({ error: "Некорректная неделя" }, { status: 400 });
   }
+  const weekOf = resolveScheduleWeekMonday(requestedWeek);
 
   try {
     const payload = await buildScheduleResponse(auth.supabase, weekOf, auth);
@@ -136,13 +144,14 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "Неверный формат запроса" }, { status: 400 });
   }
 
-  const weekOf =
+  const rawWeekOf =
     typeof body.weekOf === "string" && body.weekOf.trim()
       ? body.weekOf.trim()
       : getMoscowWeekMonday(new Date());
-  if (!isValidWeekMonday(weekOf)) {
+  if (!isValidWeekMonday(rawWeekOf)) {
     return NextResponse.json({ error: "Некорректная неделя" }, { status: 400 });
   }
+  const weekOf = resolveScheduleWeekMonday(rawWeekOf);
 
   if (!Array.isArray(body.selectedDays) || !body.selectedDays.every((item) => typeof item === "number")) {
     return NextResponse.json({ error: "Укажите список выбранных дней" }, { status: 400 });

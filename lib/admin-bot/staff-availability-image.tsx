@@ -14,7 +14,7 @@ export type StaffScheduleRow = {
 export type StaffScheduleData = {
   weekOf: string;
   datesRange: string;
-  days: readonly { short: string; full: string; date: string }[];
+  days: readonly { short: string; full: string; date: string; isoDate?: string }[];
   rows: StaffScheduleRow[];
   answeredCount: number;
   totalCount: number;
@@ -51,7 +51,7 @@ export async function renderStaffAvailabilityImage(schedule: StaffScheduleData):
   const tableHeaderHeight = 66;
   const totalsRowHeight = 58;
   const paddingY = 64;
-  const width = 920;
+  const width = Math.max(920, 304 + schedule.days.length * 96);
   const height = paddingY + headerBlockHeight + tableHeaderHeight + schedule.rows.length * rowHeight + totalsRowHeight + 16;
 
   const dayTotals = schedule.days.map((_, dayIndex) =>

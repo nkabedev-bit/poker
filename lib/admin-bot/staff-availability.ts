@@ -36,9 +36,25 @@ export async function loadSchedulableStaff(supabase: SupabaseClient): Promise<St
     })
     .sort((a, b) => a.name.localeCompare(b.name, "ru"));
 }
-const question = "Добрый день! Отметьте, пожалуйста, в какие дни на этой неделе вы готовы выйти на смену?";
-const days = ["Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"];
-const shortDays = ["Ср", "Чт", "Пт", "Сб", "Вс"];
+const defaultQuestion = "Добрый день! Отметьте, пожалуйста, в какие дни на этой неделе вы готовы выйти на смену?";
+const defaultDays = ["Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"] as const;
+const defaultShortDays = ["Ср", "Чт", "Пт", "Сб", "Вс"] as const;
+const NEW_YEAR_HOLIDAY_WEEK = "2026-12-28";
+const NEW_YEAR_ABSORBED_WEEK = "2027-01-04";
+const NEW_YEAR_HOLIDAY_QUESTION =
+  "Добрый день! Отметьте, пожалуйста, в какие дни со 2 по 10 января вы готовы выйти на смену?";
+const NEW_YEAR_HOLIDAY_DAYS = [
+  { isoDate: "2027-01-02", date: "02.01", full: "Суббота", short: "Сб", pollOption: "Суббота, 2 января", changeLabel: "2 января (сб)" },
+  { isoDate: "2027-01-03", date: "03.01", full: "Воскресенье", short: "Вс", pollOption: "Воскресенье, 3 января", changeLabel: "3 января (вс)" },
+  { isoDate: "2027-01-04", date: "04.01", full: "Понедельник", short: "Пн", pollOption: "Понедельник, 4 января", changeLabel: "4 января (пн)" },
+  { isoDate: "2027-01-05", date: "05.01", full: "Вторник", short: "Вт", pollOption: "Вторник, 5 января", changeLabel: "5 января (вт)" },
+  { isoDate: "2027-01-06", date: "06.01", full: "Среда", short: "Ср", pollOption: "Среда, 6 января", changeLabel: "6 января (ср)" },
+  { isoDate: "2027-01-07", date: "07.01", full: "Четверг", short: "Чт", pollOption: "Четверг, 7 января", changeLabel: "7 января (чт)" },
+  { isoDate: "2027-01-08", date: "08.01", full: "Пятница", short: "Пт", pollOption: "Пятница, 8 января", changeLabel: "8 января (пт)" },
+  { isoDate: "2027-01-09", date: "09.01", full: "Суббота", short: "Сб", pollOption: "Суббота, 9 января", changeLabel: "9 января (сб)" },
+  { isoDate: "2027-01-10", date: "10.01", full: "Воскресенье", short: "Вс", pollOption: "Воскресенье, 10 января", changeLabel: "10 января (вс)" },
+] as const;
+
 const pollsTable = "staff_availability_polls";
 const summariesTable = "staff_availability_summaries";
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
@@ -51,14 +67,78 @@ type PollApi = Pick<Api, "sendPoll">;
 export type SendPhotoAdmin = (chatId: number, photo: InputFile, caption: string) => Promise<unknown>;
 export type RenderScheduleImage = (schedule: StaffScheduleData) => Promise<Uint8Array>;
 
+type ScheduleDaySpec = {
+  isoDate: string;
+  date: string;
+  full: string;
+  short: string;
+  pollOption: string;
+  changeLabel: string;
+};
+
+type SchedulePeriodSpec = {
+  weekOf: string;
+  question: string;
+  datesRange: string;
+  closeAtLocal: string;
+  days: readonly ScheduleDaySpec[];
+};
+
 function dateInWeek(week: string, offset: number) {
-  const date = new Date(week);
+  const date = new Date(`${week}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + offset);
   return date;
 }
 
-function formatWeekRange(week: string) {
-  return `${dateFormat.format(dateInWeek(week, 2))}–${dateFormat.format(dateInWeek(week, 6))}`;
+export function isAbsorbedScheduleMonday(weekOf: string): boolean {
+  return weekOf === NEW_YEAR_ABSORBED_WEEK;
+}
+
+export function resolveScheduleWeekMonday(weekOf: string): string {
+  return weekOf === NEW_YEAR_ABSORBED_WEEK ? NEW_YEAR_HOLIDAY_WEEK : weekOf;
+}
+
+export function shiftScheduleWeekMonday(weekOf: string, deltaWeeks: -1 | 1): string {
+  const canonical = resolveScheduleWeekMonday(weekOf);
+  let next = dateInWeek(canonical, deltaWeeks * 7).toISOString().slice(0, 10);
+  while (isAbsorbedScheduleMonday(next)) {
+    next = dateInWeek(next, deltaWeeks * 7).toISOString().slice(0, 10);
+  }
+  return next;
+}
+
+function getSchedulePeriod(rawWeekOf: string): SchedulePeriodSpec {
+  const weekOf = resolveScheduleWeekMonday(rawWeekOf);
+  if (weekOf === NEW_YEAR_HOLIDAY_WEEK) {
+    return {
+      weekOf,
+      question: NEW_YEAR_HOLIDAY_QUESTION,
+      datesRange: "02.01–10.01",
+      closeAtLocal: "2027-01-11T00:00",
+      days: NEW_YEAR_HOLIDAY_DAYS,
+    };
+  }
+
+  const periodDays: ScheduleDaySpec[] = defaultDays.map((full, index) => {
+    const dayDate = dateInWeek(weekOf, index + 2);
+    return {
+      isoDate: dayDate.toISOString().slice(0, 10),
+      date: dateFormat.format(dayDate),
+      full,
+      short: defaultShortDays[index],
+      pollOption: full,
+      changeLabel: full.toLowerCase(),
+    };
+  });
+  const nextMonday = dateInWeek(weekOf, 7).toISOString().slice(0, 10);
+
+  return {
+    weekOf,
+    question: defaultQuestion,
+    datesRange: `${periodDays[0].date}–${periodDays[periodDays.length - 1].date}`,
+    closeAtLocal: `${nextMonday}T00:00`,
+    days: periodDays,
+  };
 }
 
 export function getMoscowWeekMonday(now: Date = new Date()): string {
@@ -84,17 +164,19 @@ function canUseClientBot(error: unknown) {
   );
 }
 
-function normalizeSelectedDays(optionIds: number[]) {
+function normalizeSelectedDays(optionIds: number[], dayCount: number) {
   return [...new Set(optionIds)]
-    .filter((index) => Number.isInteger(index) && index >= 0 && index < days.length)
+    .filter((index) => Number.isInteger(index) && index >= 0 && index < dayCount)
     .sort((a, b) => a - b);
 }
 
 export async function loadStaffSchedule(
   supabase: SupabaseClient,
-  weekOf: string,
+  rawWeekOf: string,
   preloadedStaff?: StaffMember[],
 ): Promise<StaffScheduleData> {
+  const period = getSchedulePeriod(rawWeekOf);
+  const { weekOf } = period;
   const staff = preloadedStaff ?? (await loadSchedulableStaff(supabase));
   const staffIds = staff.map((member) => member.telegramId);
 
@@ -125,7 +207,7 @@ export async function loadStaffSchedule(
     if (poll.selected_days === null) {
       return { telegramId: member.telegramId, name: member.name, status: "unknown", selectedDays: [] };
     }
-    const selectedDays = normalizeSelectedDays(poll.selected_days);
+    const selectedDays = normalizeSelectedDays(poll.selected_days, period.days.length);
     return {
       telegramId: member.telegramId,
       name: member.name,
@@ -135,15 +217,16 @@ export async function loadStaffSchedule(
   });
 
   const answeredCount = rows.filter((row) => row.status !== "pending").length;
-  const scheduleDays = days.map((full, index) => ({
+  const scheduleDays = period.days.map(({ full, short, date, isoDate }) => ({
     full,
-    short: shortDays[index],
-    date: dateFormat.format(dateInWeek(weekOf, index + 2)),
+    short,
+    date,
+    isoDate,
   }));
 
   return {
     weekOf,
-    datesRange: formatWeekRange(weekOf),
+    datesRange: period.datesRange,
     days: scheduleDays,
     rows,
     answeredCount,
@@ -163,13 +246,14 @@ export async function dispatchStaffAvailability(
   const week = local.slice(0, 10);
   const time = local.slice(11);
   const result = { sent: 0, skipped: 0, failed: 0, summarySent: false };
-  if (new Date(week).getUTCDay() !== 1 || time < "12:00") return result;
+  if (new Date(week).getUTCDay() !== 1 || time < "12:00" || isAbsorbedScheduleMonday(week)) return result;
 
-  const nextMonday = dateInWeek(week, 7).toISOString().slice(0, 10);
+  const period = getSchedulePeriod(week);
+  const pollOptions = period.days.map((day) => day.pollOption);
   const options = {
     is_anonymous: false,
     allows_multiple_answers: true,
-    close_date: Date.parse(moscowLocalToUtcISO(`${nextMonday}T00:00`)) / 1000,
+    close_date: Date.parse(moscowLocalToUtcISO(period.closeAtLocal)) / 1000,
   };
 
   const staff = await loadSchedulableStaff(supabase);
@@ -189,10 +273,10 @@ export async function dispatchStaffAvailability(
 
       const send = async () => {
         try {
-          return await adminBot.sendPoll(telegramId, question, days, options);
+          return await adminBot.sendPoll(telegramId, period.question, pollOptions, options);
         } catch (error) {
           if (!clientBot || !canUseClientBot(error)) throw error;
-          return clientBot.sendPoll(telegramId, question, days, options);
+          return clientBot.sendPoll(telegramId, period.question, pollOptions, options);
         }
       };
 
@@ -271,7 +355,8 @@ export async function notifyStaffAvailability(
 
   const staff = await loadSchedulableStaff(supabase);
   if (!staff.some((member) => member.telegramId === user.id)) return;
-  const selectedDays = normalizeSelectedDays(answer.option_ids);
+  const period = getSchedulePeriod(poll.week_of);
+  const selectedDays = normalizeSelectedDays(answer.option_ids, period.days.length);
 
   const { data: claimed, error: claimError } = await supabase.from(pollsTable)
     .update({ last_update_id: updateId, selected_days: selectedDays })
@@ -300,9 +385,11 @@ export async function notifyStaffAvailability(
     if (existingSummary) {
       const row = schedule.rows.find((entry) => entry.telegramId === user.id);
       const name = row?.name || [user.first_name, user.last_name].filter(Boolean).join(" ");
-      const selectedLabels = days.filter((_, index) => selectedDays.includes(index));
+      const selectedLabels = period.days
+        .filter((_, index) => selectedDays.includes(index))
+        .map((day) => day.changeLabel);
       const availability = selectedLabels.length
-        ? `Может выйти — ${selectedLabels.join(", ").toLowerCase()}.`
+        ? `Может выйти — ${selectedLabels.join(", ")}.`
         : "Все отметки сняты.";
       const png = await renderImage(schedule);
       await sendPhoto(
@@ -347,16 +434,18 @@ export async function updateStaffAvailabilityFromApp(
     selectedDays: number[];
   },
 ): Promise<{ schedule: StaffScheduleData; selectedDays: number[] }> {
-  const { telegramId, weekOf } = params;
-  if (!isValidWeekMonday(weekOf)) {
+  const { telegramId } = params;
+  if (!isValidWeekMonday(params.weekOf)) {
     throw new Error("Invalid weekOf: expected Monday YYYY-MM-DD");
   }
+  const period = getSchedulePeriod(params.weekOf);
+  const { weekOf } = period;
   const staff = await loadSchedulableStaff(supabase);
   if (!staff.some((member) => member.telegramId === telegramId)) {
     throw new StaffNotOnRosterError("Employee is not in the shift schedule roster");
   }
 
-  const selectedDays = normalizeSelectedDays(params.selectedDays);
+  const selectedDays = normalizeSelectedDays(params.selectedDays, period.days.length);
 
   const { data: existing, error: readError } = await supabase
     .from(pollsTable)
@@ -404,8 +493,10 @@ export async function syncStaffAvailabilitySummaryPhoto(
   sendPhoto: SendPhotoAdmin,
   renderImage: RenderScheduleImage = renderStaffAvailabilityImage,
 ) {
-  const { telegramId, weekOf } = params;
-  const selectedDays = normalizeSelectedDays(params.selectedDays);
+  const { telegramId } = params;
+  const period = getSchedulePeriod(params.weekOf);
+  const { weekOf } = period;
+  const selectedDays = normalizeSelectedDays(params.selectedDays, period.days.length);
 
   const { data: existingSummary, error: summaryError } = await supabase
     .from(summariesTable)
@@ -419,9 +510,11 @@ export async function syncStaffAvailabilitySummaryPhoto(
   if (existingSummary) {
     const row = schedule.rows.find((entry) => entry.telegramId === telegramId);
     const name = row?.name || String(telegramId);
-    const selectedLabels = days.filter((_, index) => selectedDays.includes(index));
+    const selectedLabels = period.days
+      .filter((_, index) => selectedDays.includes(index))
+      .map((day) => day.changeLabel);
     const availability = selectedLabels.length
-      ? `Может выйти — ${selectedLabels.join(", ").toLowerCase()}.`
+      ? `Может выйти — ${selectedLabels.join(", ")}.`
       : "Все отметки сняты.";
     const png = await renderImage(schedule);
     await sendPhoto(

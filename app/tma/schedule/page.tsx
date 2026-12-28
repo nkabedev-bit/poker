@@ -27,6 +27,8 @@ type ScheduleRow = {
 type ScheduleResponse = {
   weekOf: string;
   currentWeekOf: string;
+  prevWeekOf?: string;
+  nextWeekOf?: string;
   datesRange: string;
   days: ScheduleDay[];
   rows: ScheduleRow[];
@@ -197,7 +199,9 @@ export default function TMASchedulePage() {
           <div>
             <div>График стаффа</div>
             <div className="text-xs font-normal text-[var(--tma-hint)]">
-              {data ? `Ср–Вс · ответили ${data.answeredCount} из ${data.totalCount}` : "Смены Ср–Вс"}
+              {data
+                ? `${data.days.length === 5 ? "Ср–Вс" : data.datesRange} · ответили ${data.answeredCount} из ${data.totalCount}`
+                : "График смен"}
             </div>
           </div>
         }
@@ -210,7 +214,7 @@ export default function TMASchedulePage() {
             aria-label="Предыдущая неделя"
             className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--tma-surface-2)] text-[var(--tma-text)]"
             type="button"
-            onClick={() => handleChangeWeek(shiftWeekMonday(data.weekOf, -1))}
+            onClick={() => handleChangeWeek(data.prevWeekOf ?? shiftWeekMonday(data.weekOf, -1))}
           >
             <ChevronLeft size={18} />
           </button>
@@ -234,7 +238,7 @@ export default function TMASchedulePage() {
             aria-label="Следующая неделя"
             className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--tma-surface-2)] text-[var(--tma-text)]"
             type="button"
-            onClick={() => handleChangeWeek(shiftWeekMonday(data.weekOf, 1))}
+            onClick={() => handleChangeWeek(data.nextWeekOf ?? shiftWeekMonday(data.weekOf, 1))}
           >
             <ChevronRight size={18} />
           </button>

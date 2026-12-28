@@ -9,6 +9,8 @@ import {
   isValidWeekMonday,
   loadSchedulableStaff,
   notifyStaffAvailability,
+  resolveScheduleWeekMonday,
+  shiftScheduleWeekMonday,
   StaffNotOnRosterError,
   syncStaffAvailabilitySummaryPhoto,
   updateStaffAvailabilityFromApp,
@@ -447,4 +449,85 @@ it("preserves early app answers through a rejected send, retries once and avoids
   await Promise.all([1, 2].map(() => dispatchStaffAvailability(db, admin, null, monday)));
   expect(sendPoll.mock.calls.filter(([id]) => id === telegramId)).toHaveLength(1);
   expect(row()).toMatchObject({ selected_days: [1, 3], poll_id: `poll-${telegramId}` });
+});
+
+it("dispatches the Jan 2–10 holiday 9-day poll on 2026-12-28, skips 2027-01-04, and sends summary/changes to Mark", async () => {
+  const { db } = createInMemoryDb();
+  const pollFor = (id: number) => ({ poll: { id: `ny-poll-${id}` } }) as Awaited<ReturnType<Api["sendPoll"]>>;
+  const admin = { sendPoll: vi.fn<Api["sendPoll"]>(async (id) => pollFor(Number(id))) };
+  const sendPhoto = vi.fn();
+  const fakeRender = vi.fn(async () => new Uint8Array([137, 80, 78, 71]));
+
+  await expect(
+    dispatchStaffAvailability(db, admin, null, new Date("2026-12-28T10:40:00Z"), sendPhoto, fakeRender),
+  ).resolves.toEqual({ sent: 8, skipped: 0, failed: 0, summarySent: false });
+
+  expect(admin.sendPoll).toHaveBeenCalledTimes(8);
+  expect(admin.sendPoll.mock.calls[0]?.[1]).toBe(
+    "Добрый день! Отметьте, пожалуйста, в какие дни со 2 по 10 января вы готовы выйти на смену?",
+  );
+  expect(admin.sendPoll.mock.calls[0]?.[2]).toEqual([
+    "Суббота, 2 января",
+    "Воскресенье, 3 января",
+    "Понедельник, 4 января",
+    "Вторник, 5 января",
+    "Среда, 6 января",
+    "Четверг, 7 января",
+    "Пятница, 8 января",
+    "Суббота, 9 января",
+    "Воскресенье, 10 января",
+  ]);
+  expect(admin.sendPoll.mock.calls[0]?.[3]).toEqual({
+    is_anonymous: false,
+    allows_multiple_answers: true,
+    close_date: Date.parse("2027-01-10T21:00:00Z") / 1000,
+  });
+
+  // One employee answers days including index 8 (Jan 10)
+  await notifyStaffAvailability(
+    db,
+    { poll_id: "ny-poll-1013152381", option_ids: [0, 4, 8], user: { id: 1013152381, first_name: "Лиза", is_bot: false } },
+    501,
+    sendPhoto,
+    fakeRender,
+  );
+  expect(sendPhoto).not.toHaveBeenCalled();
+
+  // At 16:00 MSK on Dec 28, sends deadline summary for 02.01–10.01 to Mark
+  await expect(
+    dispatchStaffAvailability(db, admin, null, new Date("2026-12-28T13:00:00Z"), sendPhoto, fakeRender),
+  ).resolves.toEqual({ sent: 0, skipped: 8, failed: 0, summarySent: true });
+  expect(sendPhoto).toHaveBeenCalledTimes(1);
+  expect(sendPhoto.mock.calls[0]?.[0]).toBe(HEAD_ADMIN_ID);
+  expect(sendPhoto.mock.calls[0]?.[2]).toBe("Смены 02.01–10.01 · дедлайн 16:00 (ответили 1 из 8)");
+
+  // Later vote change formats holiday day labels cleanly
+  await notifyStaffAvailability(
+    db,
+    { poll_id: "ny-poll-1013152381", option_ids: [1, 8], user: { id: 1013152381, first_name: "Лиза", is_bot: false } },
+    502,
+    sendPhoto,
+    fakeRender,
+  );
+  expect(sendPhoto).toHaveBeenCalledTimes(2);
+  expect(sendPhoto.mock.calls[1]?.[2]).toBe(
+    "Смены 02.01–10.01 · изменение: Лиза\nМожет выйти — 3 января (вс), 10 января (вс).",
+  );
+
+  // Next Monday 2027-01-04 is already covered by 02.01–10.01, so no duplicate poll is dispatched
+  admin.sendPoll.mockClear();
+  sendPhoto.mockClear();
+  await expect(
+    dispatchStaffAvailability(db, admin, null, new Date("2027-01-04T09:00:00Z"), sendPhoto, fakeRender),
+  ).resolves.toEqual({ sent: 0, skipped: 0, failed: 0, summarySent: false });
+  expect(admin.sendPoll).not.toHaveBeenCalled();
+
+  // Week resolution and navigation skip the absorbed Monday 2027-01-04
+  expect(resolveScheduleWeekMonday("2027-01-04")).toBe("2026-12-28");
+  expect(shiftScheduleWeekMonday("2026-12-28", 1)).toBe("2027-01-11");
+  expect(shiftScheduleWeekMonday("2027-01-11", -1)).toBe("2026-12-28");
+
+  // Renders real 9-column PNG image via /shifts helper
+  const shiftsPhoto = await buildCurrentStaffAvailabilityPhoto(db);
+  expect(shiftsPhoto?.caption).toBe("Смены 02.01–10.01 · ответили 1 из 8");
 });
