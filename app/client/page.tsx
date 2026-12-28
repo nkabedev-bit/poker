@@ -27,6 +27,7 @@ import { openSupportChat } from "./_components/support";
 import { RatingRow, withOwnPhoto, type RatingPlayer } from "./_components/rating-row";
 import { LiveTournamentCard } from "./_components/live-tournament-card";
 import { WebAppCard } from "./_components/web-app-card";
+import { YearReview } from "./_components/year-review";
 import { AnnouncementCarousel } from "./_components/announcement-carousel";
 import { ClubRulesSheet, openClubRules } from "./_components/club-rules";
 import { useLiveTournament } from "./_components/use-live-tournament";
@@ -190,6 +191,8 @@ export default function ClientHomePage() {
           />
         </Link>
       </div>
+
+      {data?.player.profileSubmitted && <YearReview key={initData} initData={initData} />}
 
       {data && !data.player.profileSubmitted ? (
         <div className="flex flex-col gap-4 rounded-[20px] border border-club-rose/45 bg-club-crimson/12 p-4 md:flex-row md:items-center md:justify-between md:px-5">
