@@ -23,7 +23,7 @@ import {
   type MysteryPrize,
 } from "@/lib/mystery/prizes";
 import { getPersistedPlayerLabel, isDealerLabel } from "@/lib/player-labels";
-import { calculateItp, countItpPlayers } from "@/lib/itp";
+import { calculateTournamentItp, countItpPlayers } from "@/lib/itp";
 import { DEALER_KNOCKOUT_POINTS, getProgressiveHeadPoints, WANTED_KNOCKOUT_POINTS } from "@/lib/pts-rating";
 import { resolveReentryEligibility } from "@/lib/tma/reentry-eligibility";
 import { getBountySpecial, specialBountyPoints } from "@/lib/timer/bounty-special";
@@ -491,7 +491,7 @@ export async function POST(request: Request) {
         const placePoints = finishPlace && !usesReentry
           ? (shotout
             ? getShotoutScoring(updatedPlayers, extras.settings.pointsGuarantee, extras.settings.tablesCount).pointsByPlace.get(finishPlace)
-            : calculateItp(extras.settings.pointsGuarantee, countItpPlayers(updatedPlayers)).placePoints[finishPlace - 1])
+            : calculateTournamentItp(extras.settings, countItpPlayers(updatedPlayers)).placePoints[finishPlace - 1])
           : undefined;
         const banner = buildKnockoutBanner({
           findAvatar: (player) => avatars.find(player).url,

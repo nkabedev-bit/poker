@@ -4,7 +4,7 @@ import type {
   TournamentPlayer,
   TournamentPresetName,
 } from "@/lib/timer/types";
-import { calculateItp, countItpPlayers } from "@/lib/itp";
+import { calculateTournamentItp, countItpPlayers } from "@/lib/itp";
 import { REGISTRATION_NUMBERS_PER_EVENING } from "@/lib/player-registration-number";
 import { isTournamentPresetName } from "@/lib/timer/tournament-presets";
 import { getShotoutScoring } from "@/lib/timer/shotout";
@@ -63,6 +63,7 @@ export type PtsBountyTemplate = {
 export type PtsSettings = Pick<TournamentExtras["pts"], "bountyPoints" | "placePoints"> & {
   bountySpecial?: boolean;
   bountyType?: TournamentExtras["settings"]["bountyType"];
+  highrollerScoring?: boolean;
   pointsGuarantee?: number;
   shotoutTables?: number;
 };
@@ -72,6 +73,7 @@ export function getTournamentPtsSettings({ settings, pts }: Pick<TournamentExtra
     bountyPoints: settings.isBounty && settings.bountyType === "standard" ? pts.bountyPoints : 0,
     ...(getBountySpecial(settings) ? { bountySpecial: true } : {}),
     bountyType: settings.bountyType,
+    ...(settings.highrollerScoring ? { highrollerScoring: true } : {}),
     pointsGuarantee: settings.pointsGuarantee,
     ...(settings.tournamentFormat === "shotout" ? { shotoutTables: settings.tablesCount } : {}),
   };
@@ -325,7 +327,7 @@ export function buildPtsStandingsRows(
     ? getShotoutScoring(players, pts.pointsGuarantee ?? 0, pts.shotoutTables).pointsByPlace
     : null;
   const placePoints = usesItp && !groupedPoints
-    ? calculateItp(pts.pointsGuarantee ?? 0, countItpPlayers(players)).placePoints
+    ? calculateTournamentItp(pts, countItpPlayers(players)).placePoints
     : normalizePlacePoints(pts.placePoints);
   const bountyPoints = Number.isFinite(Number(pts.bountyPoints)) ? Number(pts.bountyPoints) : 0;
   // In Mystery / Dealer Revenge modes the knockout reward is the mystery points (manually

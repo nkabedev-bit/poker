@@ -280,6 +280,7 @@ export type TournamentExtras = {
     maxPlayersPerTable: number;
     maxAddons: number;
     maxReentries: number;
+    highrollerScoring?: boolean;
     pointsGuarantee: number;
     rebuyPrice: number;
     reentryEnabled: boolean;
@@ -310,6 +311,7 @@ export type TournamentExtras = {
       bountyPoints: number;
       bountySpecial?: boolean;
       bountyType: BountyType;
+      highrollerScoring?: boolean;
       pointsGuarantee: number;
       shotoutTables?: number;
       sessionStartedAt: string | null;

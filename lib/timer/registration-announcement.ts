@@ -1,5 +1,5 @@
 import { DEFAULT_LATE_ENTRY_STAGE, lateEntryStageOptions } from "@/lib/events/late-entry";
-import { calculateItp, countItpPlayers } from "@/lib/itp";
+import { calculateTournamentItp, countItpPlayers } from "@/lib/itp";
 import { getLevelDuration, isTournamentUnderway } from "@/lib/timer/calculate";
 import { getShotoutScoring } from "@/lib/timer/shotout";
 import type { PublicTournamentState, TournamentExtras } from "@/lib/timer/types";
@@ -45,7 +45,7 @@ export function getRegistrationAnnouncementPoints({ players, settings }: Tournam
     const { fund, paidPlaces } = getShotoutScoring(players, settings.pointsGuarantee, settings.tablesCount);
     return { fund, paidPlaces };
   }
-  const { fund, placePoints } = calculateItp(settings.pointsGuarantee, countItpPlayers(players));
+  const { fund, placePoints } = calculateTournamentItp(settings, countItpPlayers(players));
   return {
     fund: placePoints.length > 0 ? fund : 0,
     paidPlaces: placePoints.filter((points) => points > 0).length,

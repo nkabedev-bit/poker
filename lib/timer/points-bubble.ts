@@ -1,4 +1,4 @@
-import { calculateItp, getItpParticipants } from "@/lib/itp";
+import { calculateTournamentItp, getItpParticipants } from "@/lib/itp";
 import { getEffectiveTimerState, isTournamentUnderway } from "@/lib/timer/calculate";
 import { getRegistrationClosingIndex } from "@/lib/timer/registration-announcement";
 import type { PublicTournamentState } from "@/lib/timer/types";
@@ -25,7 +25,7 @@ export function getPointsBubblePlaces({
   if (!registrationClosed) return null;
 
   const participants = getItpParticipants(extras.players);
-  const { placePoints } = calculateItp(extras.settings.pointsGuarantee, participants.length);
+  const { placePoints } = calculateTournamentItp(extras.settings, participants.length);
   const paidPlaces = placePoints.length;
   if (paidPlaces === 0 || placePoints[paidPlaces - 1] <= 0 || finishPlace !== paidPlaces + 1) return null;
 

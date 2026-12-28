@@ -1,6 +1,6 @@
 import { usesScreenDeck } from "@/lib/mystery/screen";
 import { resolveMedalKey, type MedalKey } from "@/lib/client/medals";
-import { calculateItp, countItpPlayers } from "@/lib/itp";
+import { calculateTournamentItp, countItpPlayers } from "@/lib/itp";
 import { getProgressiveHeadPoints, getTournamentPtsSettings, PROGRESSIVE_BASE_POINTS, PROGRESSIVE_STEP_POINTS } from "@/lib/pts-rating";
 import { readAddonChips } from "@/lib/timer/addons";
 import { getBountySpecial, type BountySpecial } from "@/lib/timer/bounty-special";
@@ -147,7 +147,7 @@ export function buildModeRules(state: PublicTournamentState): ModeRules | null {
 
   const levels = state.blindLevels;
   const startingStack = state.tournament.startingStack;
-  const { placePoints } = calculateItp(settings.pointsGuarantee, countItpPlayers(players));
+  const { placePoints } = calculateTournamentItp(settings, countItpPlayers(players));
 
   return {
     ...MODE_LOOKS[key],

@@ -23,6 +23,17 @@ function player(place: number, patch: Partial<TournamentPlayer> = {}): Tournamen
 }
 
 describe("ITP", () => {
+  it("uses the highroller split only for a full ten-player highroller", () => {
+    const score = (count: number, highrollerScoring: boolean) => {
+      const players = Array.from({ length: count }, (_, i) => player(i + 1));
+      const extras = mergeTournamentExtras({ settings: { pointsGuarantee: 4500, highrollerScoring } });
+      return buildTournamentResultRows(players, getTournamentPtsSettings(extras)).map(row => row.points);
+    };
+    expect(score(10, true)).toEqual([1575, 1125, 810, 585, 405, 0, 0, 0, 0, 0]);
+    expect(score(10, false)).toEqual([1636, 1146, 900, 736, 82, 0, 0, 0, 0, 0]);
+    for (const count of [9, 11]) expect(score(count, true)).toEqual(score(count, false));
+  });
+
   it("reproduces the agreed 40-player scale", () => {
     expect(calculateItp(2750, 40)).toEqual({
       fund: 2750,

@@ -24,7 +24,16 @@ export function countItpPlayers(players: readonly TournamentPlayer[]) {
   return getItpParticipants(players).length;
 }
 
-export function calculateItp(guarantee: number, playerCount: number, scoringPlaces = Math.floor(playerCount / 2)) {
+export function calculateTournamentItp(
+  settings: { pointsGuarantee?: number; highrollerScoring?: boolean },
+  playerCount: number,
+) {
+  return calculateItp(settings.pointsGuarantee ?? 0, playerCount, Math.floor(playerCount / 2), settings.highrollerScoring);
+}
+
+export function calculateItp(
+  guarantee: number, playerCount: number, scoringPlaces = Math.floor(playerCount / 2), highrollerScoring = false,
+) {
   const baseline = BigInt(GUARANTEE_FIELD_SIZE);
   const integerFund = (BigInt(guarantee) * BigInt(Math.max(GUARANTEE_FIELD_SIZE, playerCount)) +
     baseline / BigInt(2)) / baseline;
@@ -35,15 +44,17 @@ export function calculateItp(guarantee: number, playerCount: number, scoringPlac
   // curve. Scaling every weight by the interpolation denominator keeps ties exact.
   const tailSteps = Math.max(1, scoringPlaces - FIXED_PLACES - 1);
   const baselineSteps = PLACE_WEIGHTS.length - FIXED_PLACES - 1;
-  const weights = Array.from({ length: scoringPlaces }, (_, index) => {
-    if (index < FIXED_PLACES) return PLACE_WEIGHTS[index] * tailSteps;
+  const weights = highrollerScoring && playerCount === 10 && scoringPlaces === 5
+    ? [35, 25, 18, 13, 9]
+    : Array.from({ length: scoringPlaces }, (_, index) => {
+      if (index < FIXED_PLACES) return PLACE_WEIGHTS[index] * tailSteps;
 
-    const offset = (index - FIXED_PLACES) * baselineSteps;
-    const lower = FIXED_PLACES + Math.floor(offset / tailSteps);
-    const remainder = offset % tailSteps;
-    return PLACE_WEIGHTS[lower] * (tailSteps - remainder) +
-      (PLACE_WEIGHTS[lower + 1] ?? PLACE_WEIGHTS[lower]) * remainder;
-  });
+      const offset = (index - FIXED_PLACES) * baselineSteps;
+      const lower = FIXED_PLACES + Math.floor(offset / tailSteps);
+      const remainder = offset % tailSteps;
+      return PLACE_WEIGHTS[lower] * (tailSteps - remainder) +
+        (PLACE_WEIGHTS[lower + 1] ?? PLACE_WEIGHTS[lower]) * remainder;
+    });
   const totalWeight = BigInt(weights.reduce((sum, weight) => sum + weight, 0));
   const shares = weights.map((weight, index) => {
     const numerator = integerFund * BigInt(weight);

@@ -12,7 +12,7 @@ import {
   getTournamentPtsSettings,
   normalizePlacePoints,
 } from "@/lib/pts-rating";
-import { calculateItp, countItpPlayers } from "@/lib/itp";
+import { calculateTournamentItp, countItpPlayers } from "@/lib/itp";
 import { getShotoutScoring } from "@/lib/timer/shotout";
 import { getBountySpecial } from "@/lib/timer/bounty-special";
 import {
@@ -318,7 +318,7 @@ export function LeaderboardTables({ extras }: { extras: TournamentExtras }) {
   const rows = buildPtsStandingsRows(extras.players, getTournamentPtsSettings(extras));
   const playerCount = countItpPlayers(extras.players);
   const { pointsGuarantee, tournamentFormat, tablesCount } = extras.settings;
-  const itp = calculateItp(pointsGuarantee, playerCount);
+  const itp = calculateTournamentItp(extras.settings, playerCount);
   const shotout = tournamentFormat === "shotout"
     ? getShotoutScoring(extras.players, pointsGuarantee, tablesCount)
     : null;
