@@ -102,8 +102,8 @@ export default async function AnalyticsPage({ searchParams }: {
           <div><h1>{selectedTab.label}</h1></div>
           <div className={styles.headingActions}>
             <div className={styles.period}><CalendarDays size={17} />{dayLabel(filters.from)} — {dayLabel(filters.to)} <small>МСК</small></div>
-            <a className={styles.download} href={exportHref(filters)} title="Скачать все вкладки за выбранный период в JSON">
-              <Download size={16} aria-hidden="true" /> Скачать данные
+            <a className={styles.download} href={exportHref(filters)} title={`Скачать отчёт «${selectedTab.label}» за выбранный период в JSON`}>
+              <Download size={16} aria-hidden="true" /> Скачать JSON
             </a>
           </div>
         </header>

@@ -3,7 +3,8 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { readAllPages } from "@/lib/supabase/read-all-pages";
 import { getServerEnv } from "@/lib/env";
-import { reportBounds, type Filters, type ReportPeriod } from "./filters";
+import { reportBounds, type Filters, type ReportPeriod, type ReportTab } from "./filters";
+import type { ExportActivity } from "./export-data";
 import type { AttendanceEntry, LapsedPlayer } from "./attendance";
 import type { RevenueEntry } from "./revenue";
 import type { SignupCancellation, SignupEntry, SignupEventSummary } from "./signups";
@@ -143,15 +144,6 @@ async function readSignupsData(supabase: SupabaseClient, bounds: Bounds) {
   return { events, entries, cancellations };
 }
 
-async function optionalExport<T>(label: string, fallback: T, loader: () => Promise<T>): Promise<T> {
-  try {
-    return await loader();
-  } catch (error) {
-    console.warn(`Optional analytics export section (${label}) unavailable`, error);
-    return fallback;
-  }
-}
-
 export async function readReport(filters: Filters): Promise<AnalyticsReport> {
   const supabase = reportClient();
   const bounds = reportBounds(filters);
@@ -195,27 +187,30 @@ export async function readReport(filters: Filters): Promise<AnalyticsReport> {
   return { tab: "wheel", draws, stock: (stock.data ?? []) as Stock[], balances };
 }
 
-export async function readExportActivity(period: ReportPeriod) {
+export async function readExportActivity(tab: ReportTab, period: ReportPeriod): Promise<ExportActivity> {
   const supabase = reportClient();
   const bounds = reportBounds(period);
-  const [pass, playerGames, draws, monthlyStock, wheelBalances, attendance, revenue, signups] = await Promise.all([
-    readPassActivity(supabase, bounds),
-    readAllPages<PlayerGame>((from, to) => supabase
-      .rpc("analytics_battle_pass_player_games", { p_from: bounds.from, p_to: bounds.to })
-      .gte("game_start", bounds.from)
-      .order("game_start").order("account_id").range(from, to)),
+  if (tab === "attendance") return { tab, ...await readAttendanceData(supabase, bounds) };
+  if (tab === "revenue") return { tab, ...await readRevenueData(supabase, bounds) };
+  if (tab === "signups") return { tab, ...await readSignupsData(supabase, bounds) };
+
+  if (tab === "pass") {
+    const [pass, playerGames] = await Promise.all([
+      readPassActivity(supabase, bounds),
+      readAllPages<PlayerGame>((from, to) => supabase
+        .rpc("analytics_battle_pass_player_games", { p_from: bounds.from, p_to: bounds.to })
+        .gte("game_start", bounds.from)
+        .order("game_start").order("account_id").range(from, to)),
+    ]);
+    return { tab, ...pass, playerGames };
+  }
+
+  const [draws, monthlyStock, wheelBalances] = await Promise.all([
     readDraws(supabase, bounds),
     readAllPages<MonthlyStock>((from, to) => supabase
       .rpc("analytics_lucky_wheel_stock_range", { p_from: period.from, p_to: period.to })
       .order("month_start").order("prize").range(from, to)),
-    optionalExport("wheel_balances", [] as WheelPlayerBalance[], () => readWheelBalances(supabase)),
-    optionalExport("attendance", { entries: [] as AttendanceEntry[], lapsed: [] as LapsedPlayer[] }, () => readAttendanceData(supabase, bounds)),
-    optionalExport("revenue", { entries: [] as RevenueEntry[] }, () => readRevenueData(supabase, bounds)),
-    optionalExport("signups", {
-      events: [] as SignupEventSummary[],
-      entries: [] as SignupEntry[],
-      cancellations: [] as SignupCancellation[],
-    }, () => readSignupsData(supabase, bounds)),
+    readWheelBalances(supabase),
   ]);
-  return { ...pass, playerGames, draws, monthlyStock, wheelBalances, attendance, revenue, signups };
+  return { tab, draws, monthlyStock, wheelBalances };
 }

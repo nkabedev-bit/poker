@@ -119,8 +119,8 @@ export function readExportPeriod(query: URLSearchParams): ReportPeriod | null {
   return isDay(from) && isDay(to) && from <= to ? { from, to } : null;
 }
 
-export function exportHref({ from, to }: ReportPeriod) {
-  return `/analytics/export?${new URLSearchParams({ from, to })}`;
+export function exportHref({ tab, from, to }: ReportPeriod & { tab: ReportTab }) {
+  return `/analytics/export?${new URLSearchParams({ tab, from, to })}`;
 }
 
 export function readFilters(query: Query, today: string): Filters {

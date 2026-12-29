@@ -1,6 +1,6 @@
 import { readAdminSession } from "@/lib/admin-session";
 import { buildAnalyticsExport } from "@/lib/analytics/export-data";
-import { readExportPeriod } from "@/lib/analytics/filters";
+import { readExportPeriod, reportTabs } from "@/lib/analytics/filters";
 import { readExportActivity } from "@/lib/analytics/read-report";
 
 export const dynamic = "force-dynamic";
@@ -15,15 +15,20 @@ export async function GET(request: Request) {
     });
   }
 
-  const period = readExportPeriod(new URL(request.url).searchParams);
+  const params = new URL(request.url).searchParams;
+  const tab = reportTabs.find((id) => id === params.get("tab"));
+  if (!tab) {
+    return Response.json({ error: "Выберите вкладку аналитики." }, { status: 400, headers: noCache });
+  }
+  const period = readExportPeriod(params);
   if (!period) {
     return Response.json({ error: "Укажите даты начала и окончания периода." }, { status: 400, headers: noCache });
   }
 
   try {
-    const activity = await readExportActivity(period);
+    const activity = await readExportActivity(tab, period);
     const data = buildAnalyticsExport(period, activity, new Date().toISOString());
-    const filename = `majestic-analytics-${period.from}--${period.to}.json`;
+    const filename = `majestic-analytics-${tab}-${period.from}--${period.to}.json`;
     return new Response(JSON.stringify(data), {
       headers: {
         ...noCache,
