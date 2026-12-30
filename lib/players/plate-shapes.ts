@@ -46,30 +46,35 @@ type PlateImages = {
   right: { src: string; width: number };
   /** How far the right piece stands above the frame, in the art's pixels. */
   rise?: number;
+  /** Visible slice of a canvas with transparent margins. */
+  crop?: { top: number; canvasHeight: number };
 };
+
+// Include the crest above the frame, which starts near y=182.
+const GIGA_LUDO = { height: 432, crop: { top: 114, canvasHeight: 724 } };
 
 /** The club's drawn plates, cut in three so their ends keep their shape at any height. */
 const PLATE_IMAGES: Partial<Record<PlateForm, PlateImages>> = {
   ludoplate_gold: {
-    height: 724,
+    ...GIGA_LUDO,
     left: { src: "/plates/ludoplate_gold-left.webp", width: 200 },
     middle: "/plates/ludoplate_gold-mid.webp",
     right: { src: "/plates/ludoplate_gold-right.webp", width: 822 },
   },
   ludoplate_fire: {
-    height: 724,
+    ...GIGA_LUDO,
     left: { src: "/plates/ludoplate_fire-left.webp", width: 200 },
     middle: "/plates/ludoplate_fire-mid.webp",
     right: { src: "/plates/ludoplate_fire-right.webp", width: 822 },
   },
   ludoplate_neon: {
-    height: 724,
+    ...GIGA_LUDO,
     left: { src: "/plates/ludoplate_neon-left.webp", width: 200 },
     middle: "/plates/ludoplate_neon-mid.webp",
     right: { src: "/plates/ludoplate_neon-right.webp", width: 822 },
   },
   ludoplate_goblin: {
-    height: 724,
+    ...GIGA_LUDO,
     left: { src: "/plates/ludoplate_goblin-left.webp", width: 200 },
     middle: "/plates/ludoplate_goblin-mid.webp",
     right: { src: "/plates/ludoplate_goblin-right.webp", width: 822 },
@@ -925,16 +930,21 @@ export function drawPlate(form: PlateForm, accent: string, width: number, height
     }
     padLeft = Math.min(18, basePad + (level >= 2 ? 2 : 0));
   } else if (images) {
-    // The club's own art: both ends keep their proportions and only the plain middle
-    // stretches with the row.
+    // Scale the ends with row height and stretch the plain middle.
     const scale = h / images.height;
     const left = Math.round(images.left.width * scale);
-    const right = Math.round(images.right.width * scale);
+    // Keep room for the name even on tall rows with wide championship artwork.
+    const right = Math.min(Math.round(images.right.width * scale), Math.floor(w * 0.44));
     const rise = (images.rise ?? 0) * scale;
     const art = (src: string): CSSProperties => ({
       backgroundImage: `url("${src}")`,
       backgroundRepeat: "no-repeat",
-      backgroundSize: "100% 100%",
+      backgroundSize: images.crop ? `100% ${100 * images.crop.canvasHeight / images.height}%` : "100% 100%",
+      ...(images.crop && {
+        backgroundPosition: `center ${100 * images.crop.top / (images.crop.canvasHeight - images.height)}%`,
+        // Centre the frame on the nickname, allowing the crest to rise slightly.
+        transform: "translateY(-7%)",
+      }),
     });
     add({ ...box(0, 0, left, h), ...art(images.left.src) });
     // A pixel of overlap on each side hides the seams a fractional width would leave.

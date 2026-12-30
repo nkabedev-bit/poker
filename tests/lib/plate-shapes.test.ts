@@ -71,6 +71,24 @@ describe("drawing a plate", () => {
     expect(drawing.padRight).toBe(85);
   });
 
+  it("fills the row with the visible part of each Giga Ludo image", () => {
+    for (const { id } of PLATE_FORMS.filter(({ id }) => id.startsWith("ludoplate_"))) {
+      const { layers } = drawPlate(id, "#000000", 410, 86);
+      for (const { style } of layers) {
+        const zoom = parseFloat(String(style.backgroundSize).split(" ")[1]) / 100;
+        expect(zoom * 432 / 724).toBeCloseTo(1);
+      }
+    }
+  });
+
+  it("keeps image ends apart and leaves space for names on tall rows", () => {
+    for (const id of ["championship", "championship_captain", "championship_finalist", "apc_second"] as const) {
+      const { layers, padLeft, padRight } = drawPlate(id, "#000000", 451, 173);
+      expect(parseFloat(String(layers[1].style.width))).toBeGreaterThan(0);
+      expect(padLeft + padRight).toBeLessThan(451 / 2);
+    }
+  });
+
   it("blends colours and insets outlines exactly", () => {
     expect(mixColors("#ff0000", "#000000", 0.5)).toBe("#800000");
     expect(insetPolygon([[0, 0], [10, 0], [10, 10], [0, 10]], 2)).toEqual([

@@ -1856,7 +1856,7 @@ p {
 .public-player-mini-list {
   display: grid;
   /* Share the space above the QR equally, capping sparse tables. */
-  grid-auto-rows: minmax(0, 8vh);
+  grid-auto-rows: minmax(0, min(8vh, 21cqw));
   gap: 0.4vh;
   margin: 0.7vh 0;
   flex: 1 1 0;
