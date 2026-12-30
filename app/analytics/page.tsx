@@ -109,7 +109,7 @@ export default async function AnalyticsPage({ searchParams }: {
         </header>
         <FilterBar key={reportHref(filters)} filters={filters} today={today} games={games} playerName={playerName || undefined} />
         {report?.tab === "pass" ? <PassReport filters={filters} tasks={report.tasks} rewards={report.rewards} played={report.games} progress={report.progress} /> : null}
-        {report?.tab === "wheel" ? <WheelReport filters={filters} draws={report.draws} stock={report.stock} balances={report.balances} /> : null}
+        {report?.tab === "wheel" ? <WheelReport filters={filters} draws={report.draws} stock={report.stock} balances={report.balances} spinGrants={report.spinGrants} priorDraws={report.priorDraws} /> : null}
         {report?.tab === "attendance" ? <AttendanceReport filters={filters} entries={report.entries} lapsed={report.lapsed} /> : null}
         {report?.tab === "revenue" ? <RevenueReport filters={filters} entries={report.entries} /> : null}
         {report?.tab === "signups" ? <SignupsReport filters={filters} events={report.events} entries={report.entries} cancellations={report.cancellations} nowMs={now.getTime()} /> : null}

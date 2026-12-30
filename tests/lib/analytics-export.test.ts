@@ -21,6 +21,7 @@ const pass: ExportActivity = {
 const wheel: ExportActivity = {
   tab: "wheel",
   wheelBalances: [],
+  wheelSpinGrants: [], activeAccountIds: new Set(), lapsedAccountIds: new Set(),
   draws: [
     { ...row, id: "private-draw-id", player_name: "Старый ник", prize: "pass", created_at: row.game_start },
     { id: "another-private-id", account_id: null, player_name: "Гость", prize: "joke", created_at: row.game_start },
@@ -87,9 +88,31 @@ describe("Analytics export", () => {
     const data = await (await GET(new Request(url))).json();
     expect(data.players).toEqual([{ player_ref: "p1", nickname: "Старый ник" }]);
     expect(data.lucky_wheel.draws).toMatchObject([
-      { player_ref: "p1", nickname_at_draw: "Старый ник", outcome: "pass" },
-      { player_ref: null, nickname_at_draw: "Гость", outcome: "joke" },
+      { player_ref: "p1", nickname_at_draw: "Старый ник", outcome: "pass", category: "material", issued_at: null },
+      { player_ref: null, nickname_at_draw: "Гость", outcome: "joke", category: "joke", issued_at: null },
     ]);
+    expect(data.lucky_wheel.summary).toMatchObject({
+      draws: 2,
+      spent_spins: 2,
+      repeat_draws: 0,
+      prize_wins: 1,
+      material_prize_wins: 1,
+      non_material_wins: 0,
+      issued_merch_prizes: 0,
+      pending_merch_prizes: 0,
+    });
+    expect(data.lucky_wheel.draws_by_outcome.find((item: { outcome: string }) => item.outcome === "pass")).toMatchObject({
+      outcome: "pass",
+      category: "material",
+      count: 1,
+      share_of_draws: 0.5,
+      share_of_spent_spins: 0.5,
+      target_probability: 0.03,
+    });
+    expect(data.lucky_wheel.fulfillment).toMatchObject({ merch_won: 0, merch_issued: 0, merch_pending: 0 });
+    expect(data.lucky_wheel.weekly_cap_exhaustion).toHaveLength(1);
+    expect(data.lucky_wheel.balance_segments).toBeDefined();
+    expect(data.lucky_wheel.spin_grants).toEqual([]);
     expect(data.lucky_wheel.monthly_inventory[0]).toMatchObject({
       month: "2026-12", won_this_month: 4, remaining_this_month: 6, available_now: 2,
       weekly_cap: 3, won_this_week: 1, remaining_this_week: 2,

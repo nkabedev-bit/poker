@@ -111,6 +111,17 @@ describe("Analytics navigation", () => {
     expect(attendance.has("game")).toBe(false);
   });
 
+  it("filters period grants by player but keeps weekly limits club-wide", () => {
+    const filters = readFilters({ tab: "wheel", player: account(1) }, today);
+    const grants = ["Туз", "Дама"].map((player_name, i) => ({
+      player_name, account_id: account(i + 1), source: "review" as const, granted_at: gameStart,
+    }));
+    render(<WheelReport filters={filters} stock={[]} balances={[]} spinGrants={grants}
+      draws={[{ ...grants[1], id: "d", created_at: gameStart, prize: "hoodie" }]} />);
+    expect(screen.getByText(/за выбранный период без достижений 1/)).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Недельные лимиты призов" }).textContent).toContain("(#1)");
+  });
+
   it("switches to wheel spin balances sub-tab and links back to a player's draw log", () => {
     const balances: WheelPlayerBalance[] = [
       {

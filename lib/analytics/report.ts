@@ -18,7 +18,7 @@ export type TaskGameProgress = TaskEvent & {
   completed: boolean;
 };
 export type Reward = Player & { account_id: string; milestone: RewardMilestone; created_at: string; week_start: string };
-export type Draw = Player & { id: string; prize: WheelPrize; created_at: string };
+export type Draw = Player & { id: string; prize: WheelPrize; created_at: string; issued_at?: string | null };
 export type Stock = {
   prize: WheelPrize;
   monthly_cap: number;

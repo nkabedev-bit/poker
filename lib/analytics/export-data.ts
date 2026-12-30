@@ -16,10 +16,21 @@ import {
   type Draw, type Game, type MonthlyStock, type PlayerGame, type Reward, type TaskEvent,
 } from "./report";
 import { spinSourceBreakdown, spinSourceLabels, wheelBalancesSummary, type WheelPlayerBalance } from "./wheel-balances";
+import {
+  computeWeeklyCapExhaustion,
+  computeWheelBalanceSegments,
+  isMaterialPrize,
+  prizeCategory,
+  spinGrantBreakdown,
+  wheelFulfillmentSummary,
+  wheelTargetProbabilities,
+  type WheelSpinGrant,
+} from "./wheel-insights";
 
 export type ExportActivity =
   | { tab: "pass"; tasks: TaskEvent[]; rewards: Reward[]; games: Game[]; playerGames: PlayerGame[] }
-  | { tab: "wheel"; draws: Draw[]; monthlyStock: MonthlyStock[]; wheelBalances: WheelPlayerBalance[] }
+  | { tab: "wheel"; draws: Draw[]; priorDraws?: Draw[]; monthlyStock: MonthlyStock[]; wheelBalances: WheelPlayerBalance[];
+      wheelSpinGrants: WheelSpinGrant[]; activeAccountIds: Set<string>; lapsedAccountIds: Set<string> }
   | { tab: "attendance"; entries: AttendanceEntry[]; lapsed: LapsedPlayer[] }
   | { tab: "revenue"; entries: RevenueEntry[] }
   | { tab: "signups"; events: SignupEventSummary[]; entries: SignupEntry[]; cancellations: SignupCancellation[] };
@@ -111,8 +122,9 @@ export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActiv
   }
 
   if (activity.tab === "wheel") {
-    const { draws, monthlyStock, wheelBalances } = activity;
+    const { draws, monthlyStock, wheelBalances, wheelSpinGrants, activeAccountIds, lapsedAccountIds } = activity;
     const balanceSummary = wheelBalancesSummary(wheelBalances);
+    const balanceSegments = computeWheelBalanceSegments(wheelBalances, { activeAccountIds, lapsedAccountIds });
     const balanceLog = wheelBalances.map((row) => ({
       player_ref: playerRef(row.account_id, row.player_name),
       nickname: row.player_name,
@@ -127,32 +139,71 @@ export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActiv
       achievement_spins: row.achievement_spins,
       locked_achievement_spins: row.locked_achievement_spins,
       last_draw_at: row.last_draw_at,
+      attended_in_period: activeAccountIds.has(row.account_id),
+      is_lapsed_regular: lapsedAccountIds.has(row.account_id),
+      never_spun: row.spent === 0,
     }));
     const drawLog = draws.map((row) => ({
       player_ref: playerRef(row.account_id, row.player_name),
       nickname_at_draw: row.player_name,
       drawn_at: row.created_at,
       outcome: row.prize,
+      category: prizeCategory(row.prize),
+      issued_at: row.issued_at ?? null,
+    }));
+    const spinGrantLog = wheelSpinGrants.map((row) => ({
+      player_ref: playerRef(row.account_id, row.player_name),
+      source: row.source,
+      granted_at: row.granted_at,
     }));
     const wins = draws.filter(isWin);
+    const repeatDrawsCount = draws.filter((row) => row.prize === "repeat").length;
+    const spentSpinsCount = draws.length - repeatDrawsCount;
+    const materialWinsCount = draws.filter((row) => isMaterialPrize(row.prize)).length;
+    const nonMaterialWinsCount = wins.length - materialWinsCount;
+    const fulfillment = wheelFulfillmentSummary(draws);
+    const weeklyCapExhaustion = computeWeeklyCapExhaustion(draws, monthlyStock, activity.priorDraws);
     return {
       ...metadata({
-        wheel: "Балансы и источники спинов показаны на момент выгрузки. В журнале один результат на прокрут, включая повторные попытки. Призовыми считаются результаты кроме повторного спина и покерного предсказания.",
-        inventory: "Запас призов показан за полные календарные месяцы, которые пересекают выбранный период. Остатки рассчитаны на момент выгрузки. Доступное к розыгрышу количество указывается для текущего месяца.",
+        wheel: "draws, spin_grants и weekly_cap_exhaustion относятся к выбранному периоду; player_balances и spins_by_source — накопительные снимки на момент выгрузки (locked_achievement_spins — стартовые спины за достижения, открывающиеся по 3 каждую неделю с понедельника 12:00 МСК). В draws один результат на прокрут, включая повторные попытки (spent_spins = draws - repeat_draws). Призовые (prize_wins) разделены на материальные с лимитом (material_prize_wins: проходка, скидка, мерч, колода) и нематериальные бонусы (non_material_wins: трек, лудоплашка). Выдача физ. призов отражена в issued_at и fulfillment. В spin_grants нет достижений. Для игрового времени указано начало зачётной недели. Номер прокрута отсчитывается с начала недели. draws_with_depleted_caps учитывает прокруты после исчерпания как минимум пяти из шести недельных лимитов.",
+        inventory: "Запас призов показан за полные календарные месяцы, которые пересекают выбранный период. Остатки рассчитаны на момент выгрузки. Недельные лимиты обновляются в понедельник в 12:00 МСК. Доступное к розыгрышу количество указывается для текущего месяца.",
       }),
       lucky_wheel: {
         summary: {
           draws: draws.length,
+          spent_spins: spentSpinsCount,
+          repeat_draws: repeatDrawsCount,
           players: countPlayers(draws),
           prize_wins: wins.length,
+          material_prize_wins: materialWinsCount,
+          non_material_wins: nonMaterialWinsCount,
+          issued_merch_prizes: fulfillment.merch_issued,
+          pending_merch_prizes: fulfillment.merch_pending,
           current_spins_balance: balanceSummary.totalBalance,
           players_with_spins_balance: balanceSummary.playersWithBalance,
+          current_spins_earned_all_time: balanceSummary.totalEarned,
+          current_spins_spent_all_time: balanceSummary.totalSpent,
         },
         outcome_labels: prizeLabels,
         spin_source_labels: spinSourceLabels,
         spins_by_source: spinSourceBreakdown(wheelBalances).map(({ id, count, players }) => ({ source: id, count, players })),
-        draws_by_outcome: prizeBreakdown(draws).map(({ id, count, players }) => ({ outcome: id, count, players })),
+        spins_earned_in_period_by_source: spinGrantBreakdown(wheelSpinGrants).map(({ id, count, players }) => ({
+          source: id, count, players,
+        })),
+        draws_by_outcome: prizeBreakdown(draws).map(({ id, count, players }) => ({
+          outcome: id,
+          category: prizeCategory(id),
+          count,
+          players,
+          share_of_draws: draws.length > 0 ? Number((count / draws.length).toFixed(4)) : 0,
+          share_of_spent_spins: spentSpinsCount > 0 ? Number((count / spentSpinsCount).toFixed(4)) : 0,
+          target_probability: wheelTargetProbabilities[id],
+        })),
+        fulfillment,
+        weekly_cap_exhaustion: weeklyCapExhaustion,
+        balance_segments: balanceSegments,
         draws: drawLog,
+        spin_grants: spinGrantLog,
         player_balances: balanceLog,
         monthly_inventory: monthlyStock.map((row) => {
           const { remaining, remainingThisWeek, available } = stockCounts(row);
