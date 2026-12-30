@@ -15,6 +15,7 @@ type ResultRow = {
   played_on: string;
   player_key: string | null;
   player_name: string;
+  started_at?: string | null;
 };
 
 type AccountRow = {
@@ -30,13 +31,19 @@ type Group = {
   spellings: Map<string, { count: number; lastGame: string }>;
 };
 
+function tournamentGameKey(startedAt: string | null | undefined, playedOn: string) {
+  if (!startedAt) return playedOn;
+  const stamp = Date.parse(startedAt);
+  return Number.isNaN(stamp) ? startedAt : String(stamp);
+}
+
 /**
- * How many evenings each player of the club has behind them.
+ * How many games each player of the club has behind them.
  *
- * Counted from the games themselves — every evening the club has a record of, whether it
- * was played in the app or imported from the old spreadsheets. An evening is counted once
- * however many rows it left behind: a game stored twice under two spellings is still one
- * night in the room.
+ * Counted from the games themselves — every tournament the club has a record of, whether
+ * it was played in the app or imported from the old spreadsheets. A tournament is counted
+ * once however many rows it left behind (same `started_at` stored under two spellings),
+ * while two different tournaments played on the same evening count as two games.
  *
  * The name shown is the one the club calls the player now: their account's nickname, or —
  * for a guest who never started the bot — the spelling their history uses most.
@@ -62,7 +69,7 @@ export function buildAttendanceRows(
       spellings: new Map<string, { count: number; lastGame: string }>(),
     };
 
-    group.evenings.add(playedOn);
+    group.evenings.add(tournamentGameKey(row.started_at, playedOn));
     if (playedOn < group.firstGame) group.firstGame = playedOn;
     if (playedOn > group.lastGame) group.lastGame = playedOn;
 
@@ -137,7 +144,7 @@ async function readAllResults(supabase: SupabaseClient) {
   for (let page = 0; ; page += 1) {
     const { data, error } = await supabase
       .from("tournament_results")
-      .select("player_key, player_name, played_on")
+      .select("player_key, player_name, played_on, started_at")
       // A date is shared by a whole evening; `id` keeps each row on one page only.
       .order("played_on")
       .order("id")

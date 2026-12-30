@@ -23,6 +23,34 @@ describe("buildAttendanceRows", () => {
     ]);
   });
 
+  it("counts two different tournaments played on the same evening as two games", () => {
+    const rows = buildAttendanceRows([
+      {
+        played_on: "2026-12-27",
+        player_key: "pinkgoose",
+        player_name: "PinkGoose",
+        started_at: "2026-12-27T15:09:41.525+00:00",
+      },
+      {
+        played_on: "2026-12-27",
+        player_key: "pinkgoose",
+        player_name: "PinkGoose",
+        started_at: "2026-12-27T15:10:17.069+00:00",
+      },
+      // Duplicate row of the same tournament stored under another spelling stays one game.
+      {
+        played_on: "2026-12-27",
+        player_key: "pinkgoose",
+        player_name: "pinkgoose",
+        started_at: "2026-12-27T15:10:17.069Z",
+      },
+    ]);
+
+    expect(rows).toEqual([
+      { firstGame: "2026-12-27", lastGame: "2026-12-27", player: "PinkGoose", visits: 2 },
+    ]);
+  });
+
   it("merges the spellings the club confirmed as one player", () => {
     const rows = buildAttendanceRows([
       night("Trusty_box", "2026-03-27"),
