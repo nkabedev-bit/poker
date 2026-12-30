@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { LoadingScreen, PageTitle } from "../_components/ui";
 import { useBattlePass } from "../_components/use-battle-pass";
-import type { BattlePassState } from "@/lib/battle-pass/public";
+import { knockoutGoals, type BattlePassState } from "@/lib/battle-pass/public";
 import styles from "./battle-pass.module.css";
 
 const plural = new Intl.PluralRules("ru-RU");
@@ -23,11 +23,9 @@ const categories = [
   {
     label: "Нокауты", icon: Crosshair,
     progress: ({ knockouts }: BattlePassState) => weeklyCount(knockouts, "нокаут", "нокаута", "нокаутов"),
-    goals: [
-      { id: "knockouts-3", label: "3 нокаута", description: "Сделайте 3 нокаута за неделю." },
-      { id: "knockouts-6", label: "6 нокаутов", description: "Сделайте 6 нокаутов за неделю." },
-      { id: "knockouts-9", label: "9 нокаутов", description: "Сделайте 9 нокаутов за неделю." },
-    ],
+    goals: Object.entries(knockoutGoals).map(([id, label]) => ({
+      id, label, description: `Сделайте ${label} за неделю.`,
+    })),
   },
   {
     label: "Посещаемость", icon: CalendarCheck,

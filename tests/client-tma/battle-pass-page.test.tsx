@@ -22,11 +22,11 @@ const { WheelLaunchIntro } = await import("@/app/client/_components/wheel-launch
 
 const state = {
   active: true,
-  week: "2026-12-07T09:00:00Z",
+  week: "2026-12-28T09:00:00Z",
   knockouts: 2,
   games: 3,
   bestPlace: 14,
-  completed: ["visits-2", "top-20", "early"],
+  completed: ["knockouts-2", "visits-2", "top-20"],
   rewards: [3],
   spins: 1,
   lastPrize: null,
@@ -80,8 +80,13 @@ describe("client mini-app: Боевой пропуск", () => {
     expect(screen.getByText("В рейтинг Series")).toBeTruthy();
     expect(screen.getByText("2 проходки")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Колесо удачи" }).getAttribute("href")).toBe("/client/lucky-wheel");
-    fireEvent.click(screen.getByRole("button", { name: /3 нокаута/ }));
-    expect(screen.getByText("Сделайте 3 нокаута за неделю.")).toBeTruthy();
+    const goals = screen.getAllByRole("button", { name: /нокаут/ });
+    expect(goals.map((goal) => goal.textContent)).toEqual(["2 нокаута", "4 нокаута", "6 нокаутов"]);
+    expect(goals.map((goal) => goal.dataset.done)).toEqual(["true", "false", "false"]);
+    for (const goal of goals) {
+      fireEvent.click(goal);
+      expect(screen.getByText(`Сделайте ${goal.textContent} за неделю.`)).toBeTruthy();
+    }
     expect(screen.queryByRole("button", { name: /зачесть/i })).toBeNull();
   });
 

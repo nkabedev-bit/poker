@@ -6,6 +6,12 @@ export const weeklyGameMinutesForSpin = 15 * 60;
 export const battlePassRatingMilestone = 6;
 export const battlePassRatingPoints = 15;
 
+export const knockoutGoals = {
+  "knockouts-2": "2 нокаута",
+  "knockouts-4": "4 нокаута",
+  "knockouts-6": "6 нокаутов",
+} as const;
+
 export type WheelPrize = "pass" | "socks" | "track" | "joke" | "shirt" | "hoodie" | "deck" | "repeat" | "plate" | "discount";
 export type BattlePassState = {
   active: boolean;

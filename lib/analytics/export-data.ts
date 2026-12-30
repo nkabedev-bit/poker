@@ -1,4 +1,4 @@
-import { prizeLabels, reportTimeZone, taskLabels, type ReportPeriod } from "./filters";
+import { prizeLabels, reportTimeZone, taskLabelsForPeriod, type ReportPeriod } from "./filters";
 import {
   attendanceBreakdown, attendanceGameBreakdown, attendanceSegment, newcomerConversion,
   type AttendanceEntry, type LapsedPlayer,
@@ -99,9 +99,9 @@ export function buildAnalyticsExport(period: ReportPeriod, activity: ExportActiv
           completed_tasks: tasks.length,
           awarded_milestones: rewards.length,
         },
-        task_labels: taskLabels,
+        task_labels: taskLabelsForPeriod(period),
         reward_rules: rewardRules,
-        completions_by_task: taskBreakdown(tasks).map(({ id, count, players }) => ({ task: id, count, players })),
+        completions_by_task: taskBreakdown(tasks, period).map(({ id, count, players }) => ({ task: id, count, players })),
         tournaments: games.map(({ game_start, game_title, players }) => ({ game_start, game_title, players })),
         progress_by_tournament: progression,
         completed_tasks: completions,

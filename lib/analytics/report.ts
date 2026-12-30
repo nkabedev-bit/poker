@@ -1,4 +1,4 @@
-import { reportBounds, reportDay, taskLabels, prizeLabels, type Filters, type ProgressStatus, type RewardMilestone, type TaskId } from "./filters";
+import { reportBounds, reportDay, taskLabelsForPeriod, prizeLabels, type Filters, type ReportPeriod, type ProgressStatus, type RewardMilestone, type TaskId } from "./filters";
 import type { WheelPrize } from "@/lib/battle-pass/public";
 
 export type Player = { account_id: string | null; player_name: string };
@@ -61,18 +61,18 @@ export function countPlayers(rows: readonly Player[]) {
 
 function breakdown<Row extends Player, Key extends string>(
   rows: Row[],
-  labels: Record<Key, string>,
+  labels: Partial<Record<Key, string>>,
   group: (row: Row) => Key,
 ) {
   const grouped = Map.groupBy(rows, group);
   return (Object.keys(labels) as Key[]).map((id) => {
     const items = grouped.get(id) ?? [];
-    return { id, label: labels[id], count: items.length, players: countPlayers(items) };
+    return { id, label: labels[id]!, count: items.length, players: countPlayers(items) };
   }).sort((a, b) => b.count - a.count);
 }
 
-export function taskBreakdown(rows: TaskEvent[]) {
-  return breakdown(rows, taskLabels, (row) => row.task_id);
+export function taskBreakdown(rows: TaskEvent[], period: ReportPeriod) {
+  return breakdown(rows, taskLabelsForPeriod(period), (row) => row.task_id);
 }
 
 export function prizeBreakdown(rows: Draw[]) {

@@ -1,4 +1,4 @@
-import { ludoplateLabel, pokerPredictionLabel, type WheelPrize } from "@/lib/battle-pass/public";
+import { knockoutGoals, ludoplateLabel, pokerPredictionLabel, type WheelPrize } from "@/lib/battle-pass/public";
 import { spinSourceLabels, type SpinSource, type WheelBalanceFilter, type WheelView } from "./wheel-balances";
 
 export const reportTimeZone = "Europe/Moscow";
@@ -7,10 +7,12 @@ const calendarFormat = new Intl.DateTimeFormat("sv-SE", {
 });
 const dayMs = 86_400_000;
 
-export const taskLabels = {
+const previousKnockoutGoals = {
   "knockouts-3": "3 нокаута",
   "knockouts-6": "6 нокаутов",
   "knockouts-9": "9 нокаутов",
+} as const;
+const otherTasks = {
   "visits-2": "2 турнира",
   "visits-4": "4 турнира",
   "top-20": "Топ-20",
@@ -18,6 +20,16 @@ export const taskLabels = {
   "top-3": "Топ-3",
   early: "Ранний приход",
 } as const;
+export const taskLabels = { ...knockoutGoals, ...previousKnockoutGoals, ...otherTasks };
+
+// Moscow calendar days can include both sets on the Monday of the noon reset.
+export function taskLabelsForPeriod({ from, to }: ReportPeriod) {
+  const changeDay = "2026-12-28";
+  if (to < changeDay) return { ...previousKnockoutGoals, ...otherTasks };
+  if (from > changeDay) return { ...knockoutGoals, ...otherTasks };
+  return taskLabels;
+}
+
 export type TaskId = keyof typeof taskLabels;
 
 export const rewardLabels = { 3: "Спин", 6: "+15 очков Series", 9: "Две проходки" } as const;
@@ -60,13 +72,16 @@ export type SignupStatus = keyof typeof signupStatusLabels;
 export const reportTabs = ["pass", "wheel", "attendance", "revenue", "signups"] as const;
 export type ReportTab = (typeof reportTabs)[number];
 
-export const tabItemLabels: Record<ReportTab, Record<string, string>> = {
-  pass: taskLabels,
+const tabItemLabels = {
   wheel: prizeLabels,
   attendance: attendanceSegmentLabels,
   revenue: revenueCategoryLabels,
   signups: signupStatusLabels,
 };
+export function reportItemLabels({ tab, from, to }: ReportPeriod & { tab: ReportTab }): Record<string, string> {
+  return tab === "pass" ? taskLabelsForPeriod({ from, to }) : tabItemLabels[tab];
+}
+
 export type ProgressStatus = "done" | "partial" | "none";
 export const progressLabels: Record<ProgressStatus, string> = {
   done: "Выполнено", partial: "В процессе", none: "Без прогресса",
@@ -137,7 +152,7 @@ export function readFilters(query: Query, today: string): Filters {
   ].sort();
   const requestedMonth = get("month");
   const requestedItem = get("item");
-  const item = Object.hasOwn(tabItemLabels[tab], requestedItem) ? requestedItem : "";
+  const item = Object.hasOwn(reportItemLabels({ tab, from: days[0], to: days[1] }), requestedItem) ? requestedItem : "";
   const reward = get("reward");
   const game = get("game");
   const week = get("week");

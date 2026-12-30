@@ -29,7 +29,17 @@ describe("Club analytics filters and totals", () => {
     expect(selectTasks(tasks, filters)).toMatchObject([{ account_id: player, task_id: "early" }]);
     expect(reportHref(filters, { item: "" })).not.toContain("page=");
     expect(gameBreakdown(tasks)).toMatchObject([{ count: 3, players: 2 }]);
-    expect(taskBreakdown(tasks)[0]).toMatchObject({ id: "early", count: 2, players: 2 });
+    expect(taskBreakdown(tasks, filters)[0]).toMatchObject({ id: "early", count: 2, players: 2 });
+  });
+
+  it("uses the knockout goals in effect during the selected period", () => {
+    const goals = (from: string, to: string) => taskBreakdown([], { from, to })
+      .filter(({ id }) => id.startsWith("knockouts-")).map(({ label }) => label);
+    expect(goals("2026-12-21", "2026-12-27")).toEqual(["3 нокаута", "6 нокаутов", "9 нокаутов"]);
+    expect(goals("2026-12-29", "2027-01-03")).toEqual(["2 нокаута", "4 нокаута", "6 нокаутов"]);
+    expect(goals("2026-12-28", "2026-12-28")).toHaveLength(5);
+    expect(readFilters({ item: "knockouts-4" }, "2027-01-04").item).toBe("knockouts-4");
+    expect(readFilters({ item: "knockouts-9" }, "2027-01-04").item).toBe("");
   });
 
   it("reports the two remaining limits and the available prizes separately", () => {

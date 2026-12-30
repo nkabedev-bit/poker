@@ -74,7 +74,7 @@ export function PassReport({ filters, tasks, rewards, played, progress }: {
   const gamesInTable = played.filter((game) => !filters.game || new Date(game.game_start).toISOString() === filters.game);
   const awards = Map.groupBy(rewards.filter((row) => matchesPlayer(row, filters)), (row) => row.milestone);
   const page = pageOf(rows, filters.page);
-  const breakdown = taskBreakdown(selectTasks(tasks, { ...filters, item: "" }));
+  const breakdown = taskBreakdown(selectTasks(tasks, { ...filters, item: "" }), filters);
 
   return (
     <>

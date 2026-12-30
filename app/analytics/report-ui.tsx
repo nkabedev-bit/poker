@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ListFilter, Search } from "lucide-react";
-import { firstOfMonth, firstOfWeek, reportDay, reportHref, reportTimeZone, rewardLabels, shiftDay, tabItemLabels, type Filters, type ReportTab } from "@/lib/analytics/filters";
+import { firstOfMonth, firstOfWeek, reportDay, reportHref, reportTimeZone, rewardLabels, shiftDay, reportItemLabels, type Filters, type ReportTab } from "@/lib/analytics/filters";
 import { spinSourceLabels } from "@/lib/analytics/wheel-balances";
 import styles from "./analytics.module.css";
 
@@ -45,7 +45,7 @@ export function FilterBar({ filters, today, games = [], playerName }: {
     { name: "Этот месяц", from: monthStart, to: today },
     { name: "Прошлый месяц", from: firstOfMonth(previousMonthEnd), to: previousMonthEnd },
   ];
-  const labels = tabItemLabels[filters.tab];
+  const labels = reportItemLabels(filters);
   const itemField = itemFieldMeta[filters.tab];
 
   return (
