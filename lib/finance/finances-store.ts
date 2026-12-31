@@ -181,25 +181,53 @@ export async function updateTournamentFinancePayment({
   paid,
   paymentMethod,
   paidAt,
+  prices,
 }: {
   supabase: SupabaseClient;
   gameStartedAt: string;
-  player: Pick<TournamentPlayer, "name" | "paidAt" | "paymentMethod">;
+  player: Pick<TournamentPlayer, "name" | "paidAt" | "paymentMethod"> & Partial<TournamentPlayer>;
   paid: boolean;
   paymentMethod: PaymentMethod | null;
   paidAt?: string | null;
+  prices?: FinancePrices;
 }): Promise<void> {
   const playerName = normalizePlayerName(player.name);
   const resolvedMethod = paid ? readPaymentMethod(paymentMethod ?? player.paymentMethod) : null;
   const resolvedPaidAt = paid ? (paidAt !== undefined ? paidAt : (player.paidAt ?? null)) : null;
 
+  const recomputed =
+    prices && typeof player.rebuys === "number" && typeof player.addons === "number"
+      ? buildTournamentFinanceRows({
+          eventId: null,
+          gameStartedAt,
+          gameTitle: "",
+          players: [{ ...(player as TournamentPlayer), paid, paidAt: resolvedPaidAt, paymentMethod: resolvedMethod }],
+          prices,
+          tournamentId: null,
+        })[0]
+      : null;
+
+  const patch = recomputed
+    ? {
+        free_entry: recomputed.free_entry,
+        free_reason: recomputed.free_reason,
+        paid,
+        paid_at: resolvedPaidAt,
+        payment_method: resolvedMethod,
+        ticket_sum: recomputed.ticket_sum,
+        ticket_type: recomputed.ticket_type,
+        tier: recomputed.tier,
+        total_sum: recomputed.total_sum,
+      }
+    : {
+        paid,
+        payment_method: resolvedMethod,
+        paid_at: resolvedPaidAt,
+      };
+
   const { error } = await supabase
     .from("tournament_finances")
-    .update({
-      paid,
-      payment_method: resolvedMethod,
-      paid_at: resolvedPaidAt,
-    })
+    .update(patch)
     .eq("game_started_at", gameStartedAt)
     .eq("player_name", playerName);
 

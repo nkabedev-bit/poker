@@ -3,18 +3,34 @@ import type { TournamentPlayer } from "@/lib/timer/types";
 import { mergeTournamentExtras } from "@/lib/tournament-extras-shared";
 
 const mocks = vi.hoisted(() => ({
+  findEligiblePassPlayerIds: vi.fn(async () => new Set<string>()),
   loadTournamentExtras: vi.fn(),
+  recordTournamentPlayerPassPayment: vi.fn(),
   requireTmaAuth: vi.fn(),
+  resolvePlayerPassAccountId: vi.fn(),
+  resolveTournamentPassEvent: vi.fn(async () => ({ eventId: "event-1", freePassExcluded: false })),
   syncFinanceSheetForTournament: vi.fn(),
+  syncFreeEntryBalanceSheet: vi.fn(),
 }));
 
 vi.mock("@/lib/tma/require-auth", () => ({ requireTmaAuth: mocks.requireTmaAuth }));
 vi.mock("@/lib/google-sheets", () => ({
   syncFinanceSheetForTournament: mocks.syncFinanceSheetForTournament,
+  syncFreeEntryBalanceSheet: mocks.syncFreeEntryBalanceSheet,
 }));
 vi.mock("@/lib/tournament-extras", () => ({
   loadTournamentExtras: mocks.loadTournamentExtras,
 }));
+vi.mock("@/lib/free-entries/payment-pass", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/free-entries/payment-pass")>();
+  return {
+    ...actual,
+    findEligiblePassPlayerIds: mocks.findEligiblePassPlayerIds,
+    recordTournamentPlayerPassPayment: mocks.recordTournamentPlayerPassPayment,
+    resolvePlayerPassAccountId: mocks.resolvePlayerPassAccountId,
+    resolveTournamentPassEvent: mocks.resolveTournamentPassEvent,
+  };
+});
 vi.mock("next/server", () => ({
   NextResponse: {
     json: (body: unknown, init?: ResponseInit) => Response.json(body, init),
@@ -179,5 +195,182 @@ describe("settling up after the tournament", () => {
       p_tournament_id: "tournament-1",
     });
     expect(await response.json()).toMatchObject({ session: { paid: false, paymentMethod: null } });
+  });
+});
+
+describe("spending and refunding a free pass at payment", () => {
+  const ACCOUNT_ID = "11111111-1111-4111-8111-111111111111";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.resolveTournamentPassEvent.mockResolvedValue({
+      eventId: "event-1",
+      freePassExcluded: false,
+    });
+    mocks.resolvePlayerPassAccountId.mockResolvedValue(ACCOUNT_ID);
+    mocks.findEligiblePassPlayerIds.mockResolvedValue(new Set<string>());
+  });
+
+  it("spends a free pass and marks a 0 ₽ bill paid without requiring a payment method", async () => {
+    const unpaid = player({ accountId: ACCOUNT_ID, statusGames: 3 });
+    const updated = player({
+      accountId: ACCOUNT_ID,
+      freePass: "regular",
+      freePassAtPayment: true,
+      paid: true,
+      paidAt: "2026-10-10T19:00:00.000Z",
+      paymentMethod: null,
+      statusGames: 3,
+    });
+    mocks.loadTournamentExtras.mockResolvedValue(mergeTournamentExtras({ players: [unpaid] }));
+    mocks.recordTournamentPlayerPassPayment.mockResolvedValue(updated);
+    const supabase = supabaseMock({ data: null, error: null });
+    mocks.requireTmaAuth.mockResolvedValue({ error: null, supabase });
+
+    const response = await POST(
+      request({ cardCode: "A12", paid: true, paymentMethod: null, spendPass: true }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.recordTournamentPlayerPassPayment).toHaveBeenCalledWith(supabase, {
+      accountId: ACCOUNT_ID,
+      eventId: "event-1",
+      paid: true,
+      paymentMethod: null,
+      playerId: "player-1",
+      settling: false,
+      spendPass: true,
+      tournamentId: "tournament-1",
+    });
+    expect(mocks.syncFinanceSheetForTournament).toHaveBeenCalledWith(supabase, "tournament-1");
+    expect(mocks.syncFreeEntryBalanceSheet).toHaveBeenCalledWith(supabase);
+    expect(await response.json()).toMatchObject({
+      session: {
+        charge: { ticket: { free: true, sum: 0 }, total: 0 },
+        freePass: true,
+        paid: true,
+        paymentMethod: null,
+      },
+    });
+  });
+
+  it("requires a payment method when re-entries remain after spending the pass", async () => {
+    const withRebuy = player({ accountId: ACCOUNT_ID, rebuys: 1, statusGames: 3 });
+    mocks.loadTournamentExtras.mockResolvedValue(mergeTournamentExtras({ players: [withRebuy] }));
+    const supabase = supabaseMock({ data: null, error: null });
+    mocks.requireTmaAuth.mockResolvedValue({ error: null, supabase });
+
+    const rejected = await POST(
+      request({ cardCode: "A12", paid: true, paymentMethod: null, spendPass: true }),
+    );
+    expect(rejected.status).toBe(400);
+    expect(mocks.recordTournamentPlayerPassPayment).not.toHaveBeenCalled();
+
+    mocks.recordTournamentPlayerPassPayment.mockResolvedValue({
+      ...withRebuy,
+      freePass: "regular",
+      freePassAtPayment: true,
+      paid: true,
+      paymentMethod: "card",
+    });
+    const accepted = await POST(
+      request({ cardCode: "A12", paid: true, paymentMethod: "card", spendPass: true }),
+    );
+    expect(accepted.status).toBe(200);
+    expect(mocks.recordTournamentPlayerPassPayment).toHaveBeenCalledWith(
+      supabase,
+      expect.objectContaining({ paymentMethod: "card", spendPass: true }),
+    );
+  });
+
+  it("refuses pass spending when the event forbids passes or when no pass remains", async () => {
+    const unpaid = player({ accountId: ACCOUNT_ID, statusGames: 3 });
+    mocks.loadTournamentExtras.mockResolvedValue(mergeTournamentExtras({ players: [unpaid] }));
+    const supabase = supabaseMock({ data: null, error: null });
+    mocks.requireTmaAuth.mockResolvedValue({ error: null, supabase });
+
+    mocks.resolveTournamentPassEvent.mockResolvedValueOnce({
+      eventId: "event-1",
+      freePassExcluded: true,
+    });
+    const excludedRes = await POST(
+      request({ cardCode: "A12", paid: true, paymentMethod: null, spendPass: true }),
+    );
+    expect(excludedRes.status).toBe(409);
+
+    const { PassAtPaymentConflictError } = await import("@/lib/free-entries/payment-pass");
+    mocks.recordTournamentPlayerPassPayment.mockRejectedValueOnce(
+      new PassAtPaymentConflictError("no_free_pass", "У игрока больше нет свободной проходки"),
+    );
+    const emptyRes = await POST(
+      request({ cardCode: "A12", paid: true, paymentMethod: null, spendPass: true }),
+    );
+    expect(emptyRes.status).toBe(409);
+    expect(await emptyRes.json()).toMatchObject({ code: "no_free_pass" });
+  });
+
+  it("refunds a pass spent at payment when payment is undone, but keeps a pass spent at seating", async () => {
+    const paidByCashierPass = player({
+      accountId: ACCOUNT_ID,
+      freePass: "regular",
+      freePassAtPayment: true,
+      paid: true,
+      paymentMethod: null,
+      statusGames: 3,
+    });
+    const refunded = player({
+      accountId: ACCOUNT_ID,
+      freePass: null,
+      paid: false,
+      paymentMethod: null,
+      statusGames: 3,
+    });
+    mocks.loadTournamentExtras.mockResolvedValueOnce(
+      mergeTournamentExtras({ players: [paidByCashierPass] }),
+    );
+    mocks.recordTournamentPlayerPassPayment.mockResolvedValueOnce(refunded);
+    mocks.findEligiblePassPlayerIds.mockResolvedValueOnce(new Set(["player-1"]));
+    const supabase = supabaseMock({ data: null, error: null });
+    mocks.requireTmaAuth.mockResolvedValue({ error: null, supabase });
+
+    const undoRes = await POST(request({ playerId: "player-1", paid: false }));
+    expect(undoRes.status).toBe(200);
+    expect(mocks.recordTournamentPlayerPassPayment).toHaveBeenCalledWith(
+      supabase,
+      expect.objectContaining({ paid: false, refundPass: true }),
+    );
+    expect(await undoRes.json()).toMatchObject({
+      session: {
+        canSpendFreePass: true,
+        charge: { ticket: { free: false, sum: 1250 }, total: 1250 },
+        freePass: false,
+        paid: false,
+      },
+    });
+
+    // A pass used at seating (no `freePassAtPayment`) stays intact when unmarking a rebuy payment.
+    const seatedWithPass = player({
+      accountId: ACCOUNT_ID,
+      freePass: "regular",
+      paid: true,
+      paymentMethod: "transfer",
+      rebuys: 1,
+      statusGames: 3,
+    });
+    mocks.loadTournamentExtras.mockResolvedValueOnce(
+      mergeTournamentExtras({ players: [seatedWithPass] }),
+    );
+    const normalSupabase = supabaseMock({
+      data: { ...seatedWithPass, paid: false, paymentMethod: null },
+      error: null,
+    });
+    mocks.requireTmaAuth.mockResolvedValue({ error: null, supabase: normalSupabase });
+
+    const normalUndo = await POST(request({ playerId: "player-1", paid: false }));
+    expect(normalUndo.status).toBe(200);
+    expect(normalSupabase.rpc).toHaveBeenCalledWith(
+      "record_tournament_player_payment",
+      expect.objectContaining({ p_paid: false }),
+    );
   });
 });

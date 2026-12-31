@@ -440,3 +440,188 @@ describe("a scanned card's bill", () => {
     expect(screen.getByRole("button", { name: /Сканировать другую карту/ })).toBeTruthy();
   });
 });
+
+describe("offering to spend a free pass at payment", () => {
+  const PRICES = getFinancePrices({ addonPrice: 500, buyIn: 1000, rebuyPrice: 1000 });
+  const PROMPT_TEXT =
+    "У игрока есть бесплатная проходка, но при этом стоит платный вход. Списать бесплатную проходку?";
+
+  function makeCard(
+    overrides: Partial<TournamentPlayer>,
+    cardCode: string,
+    canSpendFreePass = true,
+  ) {
+    return buildCardSession(
+      {
+        accountId: "account-1",
+        addons: 0,
+        bountyCount: 0,
+        cardCode,
+        finishPlace: null,
+        id: cardCode,
+        name: "Игрок с проходкой",
+        rebuys: 0,
+        seat: 1,
+        stack: 20000,
+        status: "active",
+        statusGames: 5,
+        table: 1,
+        ...overrides,
+      },
+      cardCode,
+      PRICES,
+      { canSpendFreePass },
+    );
+  }
+
+  beforeEach(() => {
+    window.Telegram = { WebApp: createTelegramWebApp() };
+    Object.defineProperty(window.HTMLDialogElement.prototype, "showModal", {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = true;
+      },
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    Reflect.deleteProperty(window.HTMLDialogElement.prototype, "showModal");
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    delete window.Telegram;
+  });
+
+  it("spends the pass and marks a 0 ₽ bill paid right away when «Списать» is chosen", async () => {
+    const unpaid = makeCard({}, "MJ-020");
+    const settled = makeCard(
+      { freePass: "regular", freePassAtPayment: true, paid: true, paymentMethod: null },
+      "MJ-020",
+      false,
+    );
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/tma/cards/paid" && init?.method === "POST") {
+        return Response.json({ session: settled });
+      }
+      if (String(input) === "/api/tma/cards") {
+        const saved = fetchMock.mock.calls.some(([url]) => url === "/api/tma/cards/paid");
+        return Response.json({ cardsEnabled: true, issued: [saved ? settled : unpaid] });
+      }
+      return Response.json({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<TMACardsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Не оплатил" }));
+
+    const prompt = within(screen.getByRole("dialog", { name: PROMPT_TEXT }));
+    expect(prompt.getByRole("button", { name: "Списать" })).toBeTruthy();
+    expect(prompt.getByRole("button", { name: "Не списывать" })).toBeTruthy();
+
+    fireEvent.click(prompt.getByRole("button", { name: "Списать" }));
+
+    await screen.findByText("ОПЛАЧЕНО");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/tma/cards/paid",
+      expect.objectContaining({
+        body: JSON.stringify({
+          cardCode: "MJ-020",
+          paid: true,
+          paymentMethod: null,
+          playerId: unpaid.playerId,
+          spendPass: true,
+        }),
+      }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks how the remaining balance was paid when re-entries stay after «Списать»", async () => {
+    const unpaid = makeCard({ rebuys: 1 }, "MJ-021");
+    const settled = makeCard(
+      {
+        freePass: "regular",
+        freePassAtPayment: true,
+        paid: true,
+        paymentMethod: "transfer",
+        rebuys: 1,
+      },
+      "MJ-021",
+      false,
+    );
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/tma/cards/paid" && init?.method === "POST") {
+        return Response.json({ session: settled });
+      }
+      if (String(input) === "/api/tma/cards") {
+        const saved = fetchMock.mock.calls.some(([url]) => url === "/api/tma/cards/paid");
+        return Response.json({ cardsEnabled: true, issued: [saved ? settled : unpaid] });
+      }
+      return Response.json({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<TMACardsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Не оплатил" }));
+
+    const prompt = within(screen.getByRole("dialog", { name: PROMPT_TEXT }));
+    fireEvent.click(prompt.getByRole("button", { name: "Списать" }));
+
+    const chooser = within(screen.getByRole("dialog", { name: "Как оплатил?" }));
+    expect(chooser.getByText(/1\s*000\s*₽/)).toBeTruthy();
+    fireEvent.click(chooser.getByRole("button", { name: "Перевод" }));
+
+    await screen.findByText(/· Перевод/);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/tma/cards/paid",
+      expect.objectContaining({
+        body: JSON.stringify({
+          cardCode: "MJ-021",
+          paid: true,
+          paymentMethod: "transfer",
+          playerId: unpaid.playerId,
+          spendPass: true,
+        }),
+      }),
+    );
+  });
+
+  it("proceeds to regular payment for the full bill when «Не списывать» is chosen", async () => {
+    const unpaid = makeCard({}, "MJ-022");
+    const settled = { ...unpaid, canSpendFreePass: false, paid: true, paymentMethod: "cash" as const };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/tma/cards/paid" && init?.method === "POST") {
+        return Response.json({ session: settled });
+      }
+      if (String(input) === "/api/tma/cards") {
+        const saved = fetchMock.mock.calls.some(([url]) => url === "/api/tma/cards/paid");
+        return Response.json({ cardsEnabled: true, issued: [saved ? settled : unpaid] });
+      }
+      return Response.json({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<TMACardsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Не оплатил" }));
+
+    const prompt = within(screen.getByRole("dialog", { name: PROMPT_TEXT }));
+    fireEvent.click(prompt.getByRole("button", { name: "Не списывать" }));
+
+    const chooser = within(screen.getByRole("dialog", { name: "Как оплатил?" }));
+    expect(chooser.getByText(/1\s*000\s*₽/)).toBeTruthy();
+    fireEvent.click(chooser.getByRole("button", { name: "Наличные" }));
+
+    await screen.findByText(/· Наличные/);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/tma/cards/paid",
+      expect.objectContaining({
+        body: JSON.stringify({
+          cardCode: "MJ-022",
+          paid: true,
+          paymentMethod: "cash",
+          playerId: unpaid.playerId,
+        }),
+      }),
+    );
+  });
+});

@@ -9,6 +9,11 @@ import {
 } from "@/lib/cards/card-code";
 import { getFinancePrices } from "@/lib/finance/player-charge";
 import {
+  findEligiblePassPlayerIds,
+  isTicketEligibleForPassAtPayment,
+  resolveTournamentPassEvent,
+} from "@/lib/free-entries/payment-pass";
+import {
   buildNumbersExhaustedMessage,
   ensureRegistrationNumber,
   isRegistrationNumbersExhaustedError,
@@ -60,15 +65,34 @@ export async function GET(request: Request) {
   // Without a code the screen is asking for the evening as a whole: every card that is
   // out, so the desk can see who still owes money.
   if (!cardCode) {
+    const visible = getSettlingPlayers(extras)
+      // Everybody the desk had business with tonight. A player who busted an hour ago
+      // owes for their re-entries just the same, and one who has already settled stays
+      // on the list too: dropping them meant a tick pressed by mistake erased the
+      // player from the app for good, with no card left to scan to get back to them.
+      .filter((item) => (cardsEnabled ? Boolean(item.cardCode) : Boolean(item.table)));
+
+    const eligiblePassIds = visible.some((item) => isTicketEligibleForPassAtPayment(item, prices))
+      ? await resolveTournamentPassEvent(auth.supabase, {
+          sheetsSessionStartedAt: extras.settings.sheetsSessionStartedAt,
+        }).then((passEvent) =>
+          findEligiblePassPlayerIds(auth.supabase, {
+            eventId: passEvent.eventId,
+            freePassExcluded: passEvent.freePassExcluded,
+            players: visible,
+            prices,
+          }),
+        )
+      : new Set<string>();
+
     return NextResponse.json({
       cardsEnabled,
-      issued: getSettlingPlayers(extras)
-        // Everybody the desk had business with tonight. A player who busted an hour ago
-        // owes for their re-entries just the same, and one who has already settled stays
-        // on the list too: dropping them meant a tick pressed by mistake erased the
-        // player from the app for good, with no card left to scan to get back to them.
-        .filter((item) => (cardsEnabled ? Boolean(item.cardCode) : Boolean(item.table)))
-        .map((item) => buildCardSession(item, String(item.cardCode ?? ""), prices))
+      issued: visible
+        .map((item) =>
+          buildCardSession(item, String(item.cardCode ?? ""), prices, {
+            canSpendFreePass: eligiblePassIds.has(item.id),
+          }),
+        )
         .sort(compareSettlingCards),
     });
   }
@@ -79,9 +103,24 @@ export async function GET(request: Request) {
     return NextResponse.json({ cardCode, session: null });
   }
 
+  const canSpendFreePass = isTicketEligibleForPassAtPayment(player, prices)
+    ? await resolveTournamentPassEvent(auth.supabase, {
+        sheetsSessionStartedAt: extras.settings.sheetsSessionStartedAt,
+      }).then(async (passEvent) =>
+        (
+          await findEligiblePassPlayerIds(auth.supabase, {
+            eventId: passEvent.eventId,
+            freePassExcluded: passEvent.freePassExcluded,
+            players: [player],
+            prices,
+          })
+        ).has(player.id),
+      )
+    : false;
+
   return NextResponse.json({
     cardCode,
-    session: buildCardSession(player, cardCode, prices),
+    session: buildCardSession(player, cardCode, prices, { canSpendFreePass }),
   });
 }
 

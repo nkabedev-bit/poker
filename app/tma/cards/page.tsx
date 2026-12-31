@@ -102,6 +102,8 @@ export default function TMACardsPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [session, setSession] = useState<CardSession | null>(null);
+  const [passPromptTarget, setPassPromptTarget] = useState<CardSession | null>(null);
+  const [spendPassOnPayment, setSpendPassOnPayment] = useState(false);
   const [paymentTarget, setPaymentTarget] = useState<CardSession | null>(null);
   const [paymentError, setPaymentError] = useState("");
   // Every card that is out tonight, so the desk can see who still owes money.
@@ -406,9 +408,16 @@ export default function TMACardsPage() {
     }
   };
 
-  const savePayment = async (card: CardSession, paymentMethod: PaymentMethod | null) => {
+  const savePayment = async (
+    card: CardSession,
+    paymentMethod: PaymentMethod | null,
+    options?: { spendPass?: boolean },
+  ) => {
     const tg = getTelegramWebApp();
     if (busy) return;
+
+    const spendPass = options?.spendPass === true;
+    const paid = spendPass || paymentMethod !== null;
 
     setPaymentError("");
     setBusy(true);
@@ -418,27 +427,63 @@ export default function TMACardsPage() {
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
         body: JSON.stringify({
           cardCode: card.cardCode,
-          paid: paymentMethod !== null,
+          paid,
           paymentMethod,
           playerId: card.playerId,
+          ...(spendPass ? { spendPass: true } : {}),
         }),
       });
       const data = await res.json().catch(() => null);
 
-      if (!res.ok || !data?.session) throw new Error(data?.error ?? "Не удалось отметить оплату");
+      if (!res.ok || !data?.session) {
+        if (spendPass && data?.code === "no_free_pass") {
+          tg?.HapticFeedback.notificationOccurred("error");
+          tg?.showAlert(data?.error ?? "У игрока больше нет свободной проходки");
+          setPassPromptTarget(null);
+          setSpendPassOnPayment(false);
+          const refreshed = { ...card, canSpendFreePass: false };
+          if (session?.playerId === card.playerId) setSession(refreshed);
+          setPaymentTarget(refreshed);
+          await loadPlayers();
+          return;
+        }
+        throw new Error(data?.error ?? "Не удалось отметить оплату");
+      }
 
       tg?.HapticFeedback.impactOccurred("light");
       if (session?.playerId === card.playerId) setSession(data.session);
+      setPassPromptTarget(null);
+      setSpendPassOnPayment(false);
       setPaymentTarget(null);
       await loadPlayers();
     } catch (error) {
       tg?.HapticFeedback.notificationOccurred("error");
       const message = error instanceof Error ? error.message : "Не удалось отметить оплату";
-      if (paymentMethod) setPaymentError(message);
+      if (paymentMethod || spendPass) setPaymentError(message);
       else tg?.showAlert(message);
     } finally {
       setBusy(false);
     }
+  };
+
+  const confirmPassSpend = (card: CardSession) => {
+    const remaining = Math.max(0, card.charge.total - card.charge.ticket.sum);
+    if (remaining === 0) {
+      void savePayment(card, null, { spendPass: true });
+      return;
+    }
+
+    setPaymentError("");
+    setPassPromptTarget(null);
+    setSpendPassOnPayment(true);
+    setPaymentTarget(card);
+  };
+
+  const declinePassSpend = (card: CardSession) => {
+    setPaymentError("");
+    setPassPromptTarget(null);
+    setSpendPassOnPayment(false);
+    setPaymentTarget(card);
   };
 
   const togglePayment = (card: CardSession) => {
@@ -448,6 +493,12 @@ export default function TMACardsPage() {
     }
 
     setPaymentError("");
+    setSpendPassOnPayment(false);
+    if (card.canSpendFreePass) {
+      setPassPromptTarget(card);
+      return;
+    }
+
     setPaymentTarget(card);
   };
 
@@ -983,6 +1034,44 @@ export default function TMACardsPage() {
           ) : null}
         </>
       ) : null}
+      {passPromptTarget ? (
+        <dialog
+          ref={openPaymentDialog}
+          aria-labelledby="pass-payment-prompt-title"
+          className="tma-card fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm text-[var(--tma-text)] backdrop:bg-black/65"
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!busy) {
+              setPaymentError("");
+              setPassPromptTarget(null);
+            }
+          }}
+        >
+          <p className="text-sm font-semibold">{passPromptTarget.name}</p>
+          <p id="pass-payment-prompt-title" className="mb-3 text-[15px] leading-snug">
+            У игрока есть бесплатная проходка, но при этом стоит платный вход. Списать бесплатную проходку?
+          </p>
+          <div className="grid gap-2">
+            <button
+              className="tma-btn tma-btn--primary"
+              disabled={busy}
+              type="button"
+              onClick={() => confirmPassSpend(passPromptTarget)}
+            >
+              Списать
+            </button>
+            <button
+              className="tma-btn"
+              disabled={busy}
+              type="button"
+              onClick={() => declinePassSpend(passPromptTarget)}
+            >
+              Не списывать
+            </button>
+            {paymentError ? <p role="alert">{paymentError}</p> : null}
+          </div>
+        </dialog>
+      ) : null}
       {paymentTarget ? (
         <dialog
           ref={openPaymentDialog}
@@ -990,11 +1079,21 @@ export default function TMACardsPage() {
           className="tma-card fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm text-[var(--tma-text)] backdrop:bg-black/65"
           onCancel={(event) => {
             event.preventDefault();
-            if (!busy) setPaymentTarget(null);
+            if (!busy) {
+              setSpendPassOnPayment(false);
+              setPaymentTarget(null);
+            }
           }}
         >
           <h2 id="payment-method-title" className="text-lg font-semibold">Как оплатил?</h2>
-          <p className="mb-3 text-sm">{paymentTarget.name} · {formatRubles(paymentTarget.charge.total)}</p>
+          <p className="mb-3 text-sm">
+            {paymentTarget.name} ·{" "}
+            {formatRubles(
+              spendPassOnPayment
+                ? Math.max(0, paymentTarget.charge.total - paymentTarget.charge.ticket.sum)
+                : paymentTarget.charge.total,
+            )}
+          </p>
           <div className="grid gap-2">
             {Object.entries(PAYMENT_METHOD_LABELS).map(([method, label]) => (
               <button
@@ -1002,7 +1101,11 @@ export default function TMACardsPage() {
                 className="tma-btn"
                 disabled={busy}
                 type="button"
-                onClick={() => void savePayment(paymentTarget, method as PaymentMethod)}
+                onClick={() =>
+                  void savePayment(paymentTarget, method as PaymentMethod, {
+                    spendPass: spendPassOnPayment,
+                  })
+                }
               >
                 {label}
               </button>
@@ -1012,7 +1115,10 @@ export default function TMACardsPage() {
               className="tma-btn tma-btn--link"
               disabled={busy}
               type="button"
-              onClick={() => setPaymentTarget(null)}
+              onClick={() => {
+                setSpendPassOnPayment(false);
+                setPaymentTarget(null);
+              }}
             >
               Отмена
             </button>

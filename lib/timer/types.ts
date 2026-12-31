@@ -162,6 +162,11 @@ export type TournamentPlayer = {
   /** Set when the entry was paid with a free pass, so the desk charges nothing for it. */
   freePass?: "regular" | null;
   /**
+   * Set when the free pass was spent at the cashier desk during payment rather than at
+   * seating, so taking the payment tick back returns the pass to the player's account.
+   */
+  freePassAtPayment?: boolean;
+  /**
    * Set once the player has settled up. Payment happens at the break that closes
    * re-entries and add-ons, so nothing is bought after it and the bill cannot change.
    */

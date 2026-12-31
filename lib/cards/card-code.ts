@@ -29,6 +29,11 @@ export type CardSession = {
   firstGame?: boolean;
   /** The entry was covered by a free pass — nothing to take for the ticket. */
   freePass: boolean;
+  /**
+   * Set while the player still owes for a paid regular entry and holds an unreserved
+   * free pass on their account, so the cashier desk can offer to spend it at payment.
+   */
+  canSpendFreePass?: boolean;
   /** The player has settled up for the evening. */
   paid: boolean;
   /** When they settled, for the order of the list; null while they owe. */
@@ -85,6 +90,7 @@ export function buildCardSession(
   player: TournamentPlayer,
   cardCode: string,
   prices: FinancePrices,
+  options?: { canSpendFreePass?: boolean },
 ): CardSession {
   const rebuys = Math.max(0, Number(player.rebuys ?? 0));
   const doubleRebuys = Math.max(0, Number(player.doubleRebuys ?? 0));
@@ -105,6 +111,7 @@ export function buildCardSession(
     ...(player.statusGames === 0 && player.entryPriceOverride == null ? { firstGame: true } : {}),
     // A pass covers the entry only: re-entries and add-ons are still paid for.
     freePass: Boolean(player.freePass),
+    ...(options?.canSpendFreePass ? { canSpendFreePass: true } : {}),
     paid: player.paid === true,
     paidAt: readPaidAt(player),
     paymentMethod: player.paid === true ? readPaymentMethod(player.paymentMethod) : null,
