@@ -1344,21 +1344,71 @@ export async function syncFreeEntryBalanceSheet(supabase: SupabaseClient) {
 
   const balances: [string, number][] = [];
   const pageSize = 1000;
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase
-      .from("client_bot_users")
-      .select("display_name, free_entries")
-      .gt("free_entries", 0)
-      .order("id")
-      .range(offset, offset + pageSize - 1);
-    if (error) throw error;
+  const nowIso = new Date().toISOString();
+  const activeCountsByAccount = new Map<string, number>();
+  let usedPassesTable = true;
 
-    for (const account of data) {
-      const nickname = account.display_name?.trim();
-      if (nickname) balances.push([nickname, account.free_entries]);
+  try {
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase
+        .from("player_passes")
+        .select("account_id")
+        .eq("status", "active")
+        .gt("expires_at", nowIso)
+        .order("id")
+        .range(offset, offset + pageSize - 1);
+
+      if (error || !Array.isArray(data)) {
+        usedPassesTable = false;
+        break;
+      }
+
+      for (const row of data) {
+        const accountId = String((row as { account_id?: unknown }).account_id ?? "");
+        if (accountId) {
+          activeCountsByAccount.set(accountId, (activeCountsByAccount.get(accountId) ?? 0) + 1);
+        }
+      }
+
+      if (data.length < pageSize) break;
     }
+  } catch {
+    usedPassesTable = false;
+  }
 
-    if (data.length < pageSize) break;
+  if (usedPassesTable) {
+    const accountIds = Array.from(activeCountsByAccount.keys());
+    for (let offset = 0; offset < accountIds.length; offset += pageSize) {
+      const batch = accountIds.slice(offset, offset + pageSize);
+      const { data, error } = await supabase
+        .from("client_bot_users")
+        .select("id, display_name")
+        .in("id", batch);
+      if (error) throw error;
+
+      for (const account of data ?? []) {
+        const nickname = account.display_name?.trim();
+        const count = activeCountsByAccount.get(String(account.id)) ?? 0;
+        if (nickname && count > 0) balances.push([nickname, count]);
+      }
+    }
+  } else {
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase
+        .from("client_bot_users")
+        .select("display_name, free_entries")
+        .gt("free_entries", 0)
+        .order("id")
+        .range(offset, offset + pageSize - 1);
+      if (error) throw error;
+
+      for (const account of data) {
+        const nickname = account.display_name?.trim();
+        if (nickname) balances.push([nickname, account.free_entries]);
+      }
+
+      if (data.length < pageSize) break;
+    }
   }
   balances.sort(([leftName, leftBalance], [rightName, rightBalance]) =>
     rightBalance - leftBalance || leftName.localeCompare(rightName, "ru"),

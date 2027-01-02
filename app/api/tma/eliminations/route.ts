@@ -90,6 +90,7 @@ async function grantMysteryBountyPass(
           by.column === "id"
             ? { accountId: String(by.value) }
             : { telegramId: Number(by.value) },
+        source: "mystery",
       });
 
       granted = change !== null;

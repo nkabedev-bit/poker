@@ -211,7 +211,7 @@ describe("TMA elimination cancellation route", () => {
 
     expect(response.status).toBe(200);
     expect(supabase.passAdjustments).toEqual([
-      { p_account_id: null, p_delta: -1, p_telegram_id: 777 },
+      { p_account_id: null, p_delta: -1, p_prefer_new: true, p_source: "mystery", p_telegram_id: 777 },
     ]);
     expect(mocks.appendFreeEntryGrant).toHaveBeenCalledWith({
       count: -1,

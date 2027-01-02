@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { notifyClientUser } from "@/lib/client-bot/notify";
 import { syncAchievementSpins } from "@/lib/battle-pass/achievement-spins";
 import { sendWheelAdminDigest, sendWheelPrizeNotices } from "@/lib/battle-pass/prize-notices";
+import { formatPassGrantNotice, loadActivePasses } from "@/lib/free-entries/passes";
 import { getServerEnv } from "@/lib/env";
 
 export const maxDuration = 60;
@@ -46,7 +47,18 @@ export async function POST(request: Request) {
     if (claimed.error) throw claimed.error;
 
     for (const reward of (claimed.data ?? []) as PendingReward[]) {
-      if (!await notifyClientUser(supabase, reward.account_id, notifications[reward.milestone])) continue;
+      let message = notifications[reward.milestone];
+      if (reward.milestone === 9) {
+        const activePasses = await loadActivePasses(supabase, { id: reward.account_id });
+        const newPasses = activePasses.filter((pass) => pass.kind === "new");
+        const latestExpiresAt = newPasses[newPasses.length - 1]?.expiresAt ?? null;
+        message = formatPassGrantNotice({
+          baseMessage: message,
+          expiresAt: latestExpiresAt,
+          newCount: newPasses.length,
+        });
+      }
+      if (!await notifyClientUser(supabase, reward.account_id, message)) continue;
 
       const { error } = await supabase.from("battle_pass_rewards")
         .update({ notified_at: new Date().toISOString() })

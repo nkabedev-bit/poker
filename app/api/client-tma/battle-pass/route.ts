@@ -3,6 +3,9 @@ import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireClientTmaAuth } from "@/lib/client-tma/require-auth";
 import { hasWheelPrizeNotice, sendWheelPrizeNotices } from "@/lib/battle-pass/prize-notices";
+import { notifyClientUser } from "@/lib/client-bot/notify";
+import { formatPassGrantNotice } from "@/lib/free-entries/passes";
+import { offerPassForNextSignup } from "@/lib/free-entries/pass-offer";
 
 export async function GET(request: Request) {
   const auth = await requireClientTmaAuth(request);
@@ -46,6 +49,25 @@ export async function POST(request: Request) {
       } catch (issue) {
         console.error("Could not send wheel prize notices", issue);
       }
+    });
+  }
+
+  if (data.prize === "pass" && data.passGrant) {
+    const passGrant = data.passGrant as { evicted?: number; expiresAt?: string; newAfter?: number };
+    const message = formatPassGrantNotice({
+      baseMessage: "🎡 Поздравляем! Вы выиграли бесплатную проходку в «Колесе удачи».",
+      evicted: Number(passGrant.evicted ?? 0),
+      expiresAt: passGrant.expiresAt ?? null,
+      newCount: typeof passGrant.newAfter === "number" ? passGrant.newAfter : undefined,
+    });
+
+    after(async () => {
+      try {
+        await notifyClientUser(auth.supabase, auth.userId, message);
+      } catch (issue) {
+        console.error("Could not send wheel pass notice", issue);
+      }
+      await offerPassForNextSignup(auth.supabase, { accountId: auth.userId });
     });
   }
 

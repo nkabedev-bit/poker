@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { PLAYER_GENDER_LABELS, type PlayerGender } from "@/lib/client-bot/registration";
+import { loadActivePasses, summarizeFreePasses } from "@/lib/free-entries/passes";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
   const query = auth.supabase
     .from("client_bot_users")
     .select(
-      "telegram_id, username, display_name, gender, avatar_url, created_at, profile_submitted_at, pending_profile_answers, free_entries",
+      "id, telegram_id, username, display_name, gender, avatar_url, created_at, profile_submitted_at, pending_profile_answers, free_entries",
     );
 
   const { data, error } = await (byTelegram
@@ -56,6 +57,7 @@ export async function GET(request: Request) {
     display_name: string | null;
     free_entries: number | null;
     gender: PlayerGender | null;
+    id?: string | null;
     pending_profile_answers: ProfileAnswers | null;
     profile_submitted_at: string | null;
     telegram_id: number | null;
@@ -64,6 +66,15 @@ export async function GET(request: Request) {
   const answers = record.pending_profile_answers ?? {};
   // A dealer seats players and needs to know who is who, not how to reach them.
   const showContacts = auth.role === "floor";
+  const passSummary = record.id
+    ? summarizeFreePasses({
+        holds: [],
+        passes: await loadActivePasses(auth.supabase, {
+          free_entries: record.free_entries,
+          id: record.id,
+        }),
+      })
+    : null;
 
   return NextResponse.json({
     profile: {
@@ -72,7 +83,9 @@ export async function GET(request: Request) {
       birthDate: showContacts ? answers.birthDate ?? "" : "",
       discoverySource: answers.discoverySource ?? "",
       displayName: record.display_name,
-      freeEntries: Number(record.free_entries ?? 0),
+      freeEntries: passSummary ? passSummary.totalActive : Number(record.free_entries ?? 0),
+      legacyFreeEntries: passSummary?.legacy ?? 0,
+      newFreeEntries: passSummary?.newCount ?? 0,
       fullName: answers.fullName ?? "",
       gender: showContacts && record.gender ? PLAYER_GENDER_LABELS[record.gender] : "",
       // The admin's eyes only: players never see who brought whom.

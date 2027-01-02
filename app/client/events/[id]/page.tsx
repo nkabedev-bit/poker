@@ -132,7 +132,13 @@ type PassHold = {
   title: string;
 };
 
-type FreeEntries = { heldFor: PassHold[]; regular: number; discounts: number; discountHeldFor: PassHold[] };
+type FreeEntries = {
+  discountHeldFor: PassHold[];
+  discounts: number;
+  expiredForEvent?: boolean;
+  heldFor: PassHold[];
+  regular: number;
+};
 
 type FreeSeats = { duo: number; regular: number | null };
 
@@ -293,10 +299,11 @@ export default function ClientEventPage() {
           setPartnerName(details.partnerName ?? "");
         }
         setFreeEntries({
+          discountHeldFor: Array.isArray(data.freeEntries?.discountHeldFor) ? data.freeEntries.discountHeldFor : [],
+          discounts: Number(data.freeEntries?.discounts ?? 0),
+          expiredForEvent: Boolean(data.freeEntries?.expiredForEvent),
           heldFor: Array.isArray(data.freeEntries?.heldFor) ? data.freeEntries.heldFor : [],
           regular: Number(data.freeEntries?.regular ?? 0),
-          discounts: Number(data.freeEntries?.discounts ?? 0),
-          discountHeldFor: Array.isArray(data.freeEntries?.discountHeldFor) ? data.freeEntries.discountHeldFor : [],
         });
         setFreeSeats({
           duo: Number(data.freeSeats?.duo ?? 0),
@@ -679,9 +686,12 @@ export default function ClientEventPage() {
   const discountNote = heldDiscount
     ? `Закреплена за записью на «${heldDiscount.title}»`
     : null;
+  const regularExpiredNote = freeEntries.expiredForEvent
+    ? "Срок действия ваших проходок истекает до начала турнира"
+    : null;
   const regularHeldNote = heldPass
     ? `Занята записью: ${heldPass.title}, ${formatEventDayLabel(heldPass.startsAt)}`
-    : null;
+    : regularExpiredNote;
   const passOptions: Array<{
     disabled?: boolean;
     note: string | null;
@@ -726,7 +736,7 @@ export default function ClientEventPage() {
     !event.cancellationClosed &&
     (event.freePassExcluded || entryWaived
       ? event.usePass !== "none"
-      : event.usePass !== "none" || freeEntries.regular > 0 || Boolean(heldPass) ||
+      : event.usePass !== "none" || freeEntries.regular > 0 || Boolean(heldPass) || Boolean(freeEntries.expiredForEvent) ||
         (!firstGame && (freeEntries.discounts > 0 || Boolean(heldDiscount))));
   // A player with a pass is told before the tap that it does not count here, rather than
   // finding the choice simply missing.

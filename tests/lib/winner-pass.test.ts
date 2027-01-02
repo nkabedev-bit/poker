@@ -62,6 +62,7 @@ describe("grantWinnerPass", () => {
     expect(mocks.adjustFreeEntries).toHaveBeenCalledWith(supabase, {
       delta: 1,
       holder: { accountId: "acc-1", telegramId: 77 },
+      source: "win",
     });
     expect(mocks.appendFreeEntryGrant).toHaveBeenCalledWith({
       count: 1,

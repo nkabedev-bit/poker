@@ -30,6 +30,9 @@ export function isEventRegistrationClosed(error: unknown) {
 /** The pass the player chose went to another of their games by the time the write landed. */
 export const SIGNUP_PASS_HELD = "pass_held" as const;
 
+/** All of the player's active passes expire before this event begins. */
+export const SIGNUP_PASS_EXPIRED = "pass_expired" as const;
+
 /** The entry was already free by the time the write landed. */
 export const SIGNUP_WITHOUT_PASS = "without_pass" as const;
 
@@ -52,6 +55,12 @@ function isPassHeld(error: unknown) {
   return String((error as { message?: unknown }).message ?? "").includes("Free pass already held");
 }
 
+function isPassExpired(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+
+  return String((error as { message?: unknown }).message ?? "").includes("Free pass expired for event");
+}
+
 /**
  * Writes a sign-up, counting the room in the same breath.
  *
@@ -70,7 +79,15 @@ function isPassHeld(error: unknown) {
 export async function claimEventSignup(
   supabase: SupabaseClient,
   claim: SignupClaim,
-): Promise<"other_game" | typeof SIGNUP_FULL | typeof SIGNUP_PASS_HELD | typeof SIGNUP_WITHOUT_PASS | typeof SIGNUP_CLOSED | null> {
+): Promise<
+  | "other_game"
+  | typeof SIGNUP_FULL
+  | typeof SIGNUP_PASS_HELD
+  | typeof SIGNUP_PASS_EXPIRED
+  | typeof SIGNUP_WITHOUT_PASS
+  | typeof SIGNUP_CLOSED
+  | null
+> {
   const discount = claim.usePass === "discount";
   const { data, error } = await (discount
     ? supabase.rpc("claim_discounted_event_signup", {
@@ -98,6 +115,7 @@ export async function claimEventSignup(
   if (error?.message === "Other game booked") return "other_game";
   if (isEventRegistrationClosed(error)) return SIGNUP_CLOSED;
   if (isEventFull(error)) return SIGNUP_FULL;
+  if (isPassExpired(error)) return SIGNUP_PASS_EXPIRED;
   if (isPassHeld(error)) return SIGNUP_PASS_HELD;
   // The function is applied by hand, so a deploy can land before it exists. Until then
   // the plain write stands in: the race is rarer than a sign-up that cannot be made.

@@ -14,7 +14,14 @@ import {
   readPartnerName,
   resolveDuoPartner,
 } from "@/lib/events/duo";
-import { claimEventSignup, isEventRegistrationClosed, SIGNUP_CLOSED, SIGNUP_PASS_HELD, SIGNUP_WITHOUT_PASS } from "@/lib/events/claim-signup";
+import {
+  claimEventSignup,
+  isEventRegistrationClosed,
+  SIGNUP_CLOSED,
+  SIGNUP_PASS_EXPIRED,
+  SIGNUP_PASS_HELD,
+  SIGNUP_WITHOUT_PASS,
+} from "@/lib/events/claim-signup";
 import {
   formatEventDayLabel,
   holdsTicket,
@@ -26,7 +33,8 @@ import {
   waitlistOfferIsLive,
 } from "@/lib/events/types";
 import { buildDuoInviteLinks } from "@/lib/events/duo-invite-links";
-import { countFreePasses, loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
+import { loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
+import { loadActivePasses, summarizeFreePasses } from "@/lib/free-entries/passes";
 import { switchSignupPass } from "@/lib/free-entries/switch-pass";
 import {
   buildSignupBanMessage,
@@ -297,13 +305,30 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           : { error: "no_pass", message: "Доступных скидок на вход нет." }, { status: 409 });
       }
     } else {
-      const passes = countFreePasses(
-        auth.user,
-        await loadPassHolds(auth.supabase, auth.user),
-        event.id,
-      );
+      const now = new Date();
+      const [activePasses, holds] = await Promise.all([
+        loadActivePasses(auth.supabase, auth.user, now),
+        loadPassHolds(auth.supabase, auth.user, now),
+      ]);
+      const passes = summarizeFreePasses({
+        eventStartsAt: event.startsAt,
+        exceptEventId: event.id,
+        holds,
+        now,
+        passes: activePasses,
+      });
 
       if (passes.regular <= 0) {
+        if (passes.expiredForEvent) {
+          return NextResponse.json(
+            {
+              error: "pass_expired",
+              message: "Срок действия ваших проходок истекает до начала этого турнира. Запишитесь без проходки.",
+            },
+            { status: 409 },
+          );
+        }
+
         const promised = passes.heldFor[0];
 
         return NextResponse.json(
@@ -378,6 +403,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           ticketType === "duo"
             ? "Билеты 1+1 разобрали. Выберите обычный билет или напишите в поддержку."
             : "Все места разобрали. Напишите в поддержку.",
+      },
+      { status: 409 },
+    );
+  }
+
+  if (claim === SIGNUP_PASS_EXPIRED) {
+    return NextResponse.json(
+      {
+        error: "pass_expired",
+        message: "Срок действия ваших проходок истекает до начала этого турнира. Запишитесь без проходки.",
       },
       { status: 409 },
     );

@@ -12,7 +12,8 @@ import {
   type TournamentEvent,
 } from "@/lib/events/types";
 import type { FreeEntryHolder } from "@/lib/free-entries/adjust";
-import { countFreePasses, loadPassHolds } from "@/lib/free-entries/holds";
+import { loadPassHolds } from "@/lib/free-entries/holds";
+import { loadActivePasses, summarizeFreePasses } from "@/lib/free-entries/passes";
 import type { PassSwitchAccount, PassSwitchOutcome } from "@/lib/free-entries/switch-pass";
 
 /** What the two buttons under the question send back: pass_offer:yes:<event id>. */
@@ -140,11 +141,23 @@ export async function offerPassForNextSignup(
     const chatId = Number(row?.chat_id);
     if (!row?.id || !Number.isFinite(chatId) || chatId === 0) return false;
 
-    const passes = countFreePasses(row, await loadPassHolds(supabase, row, now));
-    if (passes.regular <= 0) return false;
+    const [activePasses, holds] = await Promise.all([
+      loadActivePasses(supabase, row, now),
+      loadPassHolds(supabase, row, now),
+    ]);
+    const overall = summarizeFreePasses({ holds, now, passes: activePasses });
+    if (overall.regular <= 0) return false;
 
     const event = await findNextPaidSignup(supabase, row, now);
     if (!event) return false;
+
+    const forEvent = summarizeFreePasses({
+      eventStartsAt: event.startsAt,
+      holds,
+      now,
+      passes: activePasses,
+    });
+    if (forEvent.regular <= 0) return false;
 
     await bot.api.sendMessage(chatId, passOfferMessage(event), {
       reply_markup: buildPassOfferKeyboard(event.id),

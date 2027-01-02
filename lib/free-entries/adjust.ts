@@ -5,7 +5,28 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 /** Which account the pass belongs to: an app account, or the Telegram behind it. */
 export type FreeEntryHolder = { accountId?: string | null; telegramId?: number | null };
 
-export type FreeEntryChange = { after: number; before: number };
+export type FreeEntrySource =
+  | "admin"
+  | "battle_pass"
+  | "guest"
+  | "mystery"
+  | "other"
+  | "raffle"
+  | "seat"
+  | "wheel"
+  | "win";
+
+export type FreeEntryChange = {
+  after: number;
+  before: number;
+  capped?: boolean;
+  evicted?: number;
+  expiresAt?: string | null;
+  legacyAfter?: number;
+  legacyBefore?: number;
+  newAfter?: number;
+  newBefore?: number;
+};
 
 function isMissingRpc(error: unknown) {
   if (!error || typeof error !== "object") return false;
@@ -27,17 +48,42 @@ function isMissingRpc(error: unknown) {
  */
 export async function adjustFreeEntries(
   supabase: SupabaseClient,
-  { delta, holder }: { delta: number; holder: FreeEntryHolder },
+  {
+    delta,
+    holder,
+    preferNew = false,
+    source = "other",
+  }: {
+    delta: number;
+    holder: FreeEntryHolder;
+    preferNew?: boolean;
+    source?: FreeEntrySource;
+  },
 ): Promise<FreeEntryChange | null> {
   const accountId = holder.accountId ?? null;
   const telegramId = holder.telegramId ?? null;
   if (!accountId && telegramId === null) return null;
 
-  const { data, error } = await supabase.rpc("adjust_free_entries", {
+  const rpcPayload: Record<string, unknown> = {
     p_account_id: accountId,
     p_delta: delta,
     p_telegram_id: accountId ? null : telegramId,
-  });
+  };
+  if (source !== "other" || preferNew) {
+    rpcPayload.p_source = source;
+    rpcPayload.p_prefer_new = preferNew;
+  }
+
+  let { data, error } = await supabase.rpc("adjust_free_entries", rpcPayload);
+
+  // If the 5-arg overload isn't deployed yet, retry with the legacy 3-arg signature.
+  if (error && isMissingRpc(error) && (source !== "other" || preferNew)) {
+    ({ data, error } = await supabase.rpc("adjust_free_entries", {
+      p_account_id: accountId,
+      p_delta: delta,
+      p_telegram_id: accountId ? null : telegramId,
+    }));
+  }
 
   // The function is applied by hand, so a deploy can land before it exists. Until then
   // the old read-then-write keeps working — the race is rarer than a broken pass.
@@ -45,8 +91,18 @@ export async function adjustFreeEntries(
   if (error) throw error;
   if (!data) return null;
 
-  const change = data as { after?: unknown; before?: unknown };
-  return { after: Number(change.after ?? 0), before: Number(change.before ?? 0) };
+  const change = data as Record<string, unknown>;
+  return {
+    after: Number(change.after ?? 0),
+    before: Number(change.before ?? 0),
+    ...(typeof change.capped === "boolean" ? { capped: change.capped } : {}),
+    ...(change.evicted != null ? { evicted: Number(change.evicted) } : {}),
+    ...(change.expiresAt !== undefined ? { expiresAt: change.expiresAt ? String(change.expiresAt) : null } : {}),
+    ...(change.legacyAfter != null ? { legacyAfter: Number(change.legacyAfter) } : {}),
+    ...(change.legacyBefore != null ? { legacyBefore: Number(change.legacyBefore) } : {}),
+    ...(change.newAfter != null ? { newAfter: Number(change.newAfter) } : {}),
+    ...(change.newBefore != null ? { newBefore: Number(change.newBefore) } : {}),
+  };
 }
 
 /** What every caller did before the function existed. Kept only as a fallback. */

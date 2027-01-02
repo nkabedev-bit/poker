@@ -1,8 +1,9 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { adjustFreeEntries } from "@/lib/free-entries/adjust";
+import { adjustFreeEntries, type FreeEntryChange } from "@/lib/free-entries/adjust";
 import { notifyClientUser } from "@/lib/client-bot/notify";
+import { formatPassGrantNotice } from "@/lib/free-entries/passes";
 import { offerPassForNextSignup } from "@/lib/free-entries/pass-offer";
 import { findTournamentWinner, WINNER_PASS_MESSAGE } from "@/lib/free-entries/winner";
 import type { TournamentPlayer } from "@/lib/timer/types";
@@ -17,13 +18,15 @@ export async function grantWinnerPass(supabase: SupabaseClient, players: Tournam
   if (!winner) return;
 
   let granted = false;
+  let passChange: FreeEntryChange | null = null;
   if (winner.accountId || winner.telegramId) {
     try {
-      const change = await adjustFreeEntries(supabase, {
+      passChange = await adjustFreeEntries(supabase, {
         delta: 1,
         holder: { accountId: winner.accountId ?? null, telegramId: winner.telegramId ?? null },
+        source: "win",
       });
-      granted = change !== null;
+      granted = passChange !== null;
     } catch (error) {
       console.error("Failed to grant the winner pass", error);
     }
@@ -46,7 +49,13 @@ export async function grantWinnerPass(supabase: SupabaseClient, players: Tournam
 
   if (winner.accountId) {
     try {
-      await notifyClientUser(supabase, winner.accountId, WINNER_PASS_MESSAGE);
+      const message = formatPassGrantNotice({
+        baseMessage: WINNER_PASS_MESSAGE,
+        evicted: passChange?.evicted,
+        expiresAt: passChange?.expiresAt,
+        newCount: passChange?.newAfter,
+      });
+      await notifyClientUser(supabase, winner.accountId, message);
     } catch (notifyError) {
       console.error("Failed to tell the winner about the pass", notifyError);
     }

@@ -4,7 +4,8 @@ import { loadCurrentTournamentContext } from "@/lib/client-bot/server";
 import { readLateEntryWindows } from "@/lib/events/late-entry-store";
 import { getUserSignupsWithEvents } from "@/lib/events/store";
 import { isUpcomingEvent } from "@/lib/events/types";
-import { countFreePasses, loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
+import { loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
+import { loadActivePasses, summarizeFreePasses } from "@/lib/free-entries/passes";
 import { getPersistedPlayerLabel } from "@/lib/player-labels";
 import { countMedalsFromResults, readArchiveMedals } from "@/lib/players/medal-counts";
 import { readFavoriteHand } from "@/lib/players/favorite-hand";
@@ -124,9 +125,10 @@ export async function GET(request: Request) {
   // своей колонкой — на экране идут отдельной секцией под действующими.
   const archiveMedals = await readArchiveMedals(auth.supabase, auth.user.id);
 
-  const [history, passHolds, discounts] = await Promise.all([
+  const [history, passHolds, activePasses, discounts] = await Promise.all([
     getUserSignupsWithEvents(auth.supabase, auth.user.id),
     loadPassHolds(auth.supabase, auth.user, now),
+    loadActivePasses(auth.supabase, auth.user, now),
     auth.user.entry_discounts ? loadEntryDiscounts(auth.supabase, auth.user, now) : null,
   ]);
   const lateEntryWindows = await readLateEntryWindows(auth.supabase, history.map(({ event }) => event));
@@ -149,7 +151,7 @@ export async function GET(request: Request) {
     // Entries the club gave the player: one covers the ticket of a single tournament,
     // never a re-entry or an add-on. A pass already promised to a game still ahead is
     // counted out of what is left and listed with that game.
-    freeEntries: { ...countFreePasses(auth.user, passHolds), ...discounts },
+    freeEntries: { ...summarizeFreePasses({ holds: passHolds, now, passes: activePasses }), ...discounts },
     // The club nickname is what the player is known by at the table, so it wins over
     // whatever Telegram calls them.
     displayName: auth.user.display_name,

@@ -17,6 +17,7 @@ import { avatarPhotos } from "@/lib/players/photo";
 import { listShownHomeAnnouncements } from "@/lib/client/home-announcements-store";
 import { readRulesAccepted } from "@/lib/client/club-rules-store";
 import { getStatusBuyIn } from "@/lib/finance/status-prices";
+import { loadActivePasses } from "@/lib/free-entries/passes";
 import { readPlayerPricing } from "@/lib/players/games-played";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
 
   const published = await listEvents(auth.supabase, { publishedOnly: true });
 
-  const [mySignups, live, favoriteHand, announcements, rulesAccepted, pricing] = await Promise.all([
+  const [mySignups, live, favoriteHand, announcements, rulesAccepted, pricing, activePasses] = await Promise.all([
     getUserSignups(auth.supabase, auth.user.id),
     // Carried with the screen it is drawn on: a card for the game under way would
     // otherwise cost every phone an extra round trip the moment the app opens. The
@@ -59,6 +60,7 @@ export async function GET(request: Request) {
       console.error("Failed to read the player's pricing", error);
       return null;
     }),
+    loadActivePasses(auth.supabase, auth.user, now),
   ]);
 
   // The posters still to come, and — while the cards are in the air — the one being
@@ -135,7 +137,7 @@ export async function GET(request: Request) {
       displayName: auth.user.display_name,
       favoriteHand,
       freeEntries: {
-        regular: Number(auth.user.free_entries ?? 0),
+        regular: activePasses.length,
       },
       profileSubmitted: Boolean(auth.user.profile_submitted_at),
       // False until the player ticks «С правилами ознакомлен» for the current rules.

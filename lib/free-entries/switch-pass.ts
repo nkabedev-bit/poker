@@ -1,7 +1,14 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { claimEventSignup, SIGNUP_CLOSED, SIGNUP_FULL, SIGNUP_PASS_HELD, SIGNUP_WITHOUT_PASS } from "@/lib/events/claim-signup";
+import {
+  claimEventSignup,
+  SIGNUP_CLOSED,
+  SIGNUP_FULL,
+  SIGNUP_PASS_EXPIRED,
+  SIGNUP_PASS_HELD,
+  SIGNUP_WITHOUT_PASS,
+} from "@/lib/events/claim-signup";
 import { getEvent, getUserSignups } from "@/lib/events/store";
 import {
   formatEventDayLabel,
@@ -10,7 +17,8 @@ import {
   type FreePassChoice,
   type TournamentEvent,
 } from "@/lib/events/types";
-import { countFreePasses, loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
+import { loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
+import { loadActivePasses, summarizeFreePasses } from "@/lib/free-entries/passes";
 import { buildFreePassExcludedMessage } from "@/lib/events/signup-gates";
 import type { PlayerGender } from "@/lib/client-bot/registration";
 
@@ -25,6 +33,7 @@ export type PassSwitchError =
   | "not_regular"
   | "not_signed_up"
   | "pass_excluded"
+  | "pass_expired"
   | "pass_held";
 
 export type PassSwitchOutcome =
@@ -115,9 +124,23 @@ export async function switchSignupPass(
         : refuse("no_pass", "Доступных скидок на вход нет.");
     }
   } else {
-    const passes = countFreePasses(account, await loadPassHolds(supabase, account, now), eventId);
+    const [activePasses, holds] = await Promise.all([
+      loadActivePasses(supabase, account, now),
+      loadPassHolds(supabase, account, now),
+    ]);
+    const passes = summarizeFreePasses({
+      eventStartsAt: event.startsAt,
+      exceptEventId: eventId,
+      holds,
+      now,
+      passes: activePasses,
+    });
 
     if (passes.regular <= 0) {
+      if (passes.expiredForEvent) {
+        return refuse("pass_expired", "Срок действия ваших проходок истекает до начала этого турнира.");
+      }
+
       const promised = passes.heldFor[0];
 
       return promised
@@ -149,6 +172,10 @@ export async function switchSignupPass(
 
   if (claim === SIGNUP_WITHOUT_PASS) {
     return refuse("entry_waived", waivedMessage);
+  }
+
+  if (claim === SIGNUP_PASS_EXPIRED) {
+    return refuse("pass_expired", "Срок действия ваших проходок истекает до начала этого турнира.");
   }
 
   if (claim === SIGNUP_PASS_HELD) {

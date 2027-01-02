@@ -61,6 +61,8 @@ async function revokeMysteryPasses(
           await adjustFreeEntries(supabase, {
             delta: -1,
             holder: { accountId, telegramId },
+            preferNew: true,
+            source: "mystery",
           });
         } catch (error) {
           console.error("Failed to take the mystery bounty pass back", error);

@@ -12,7 +12,8 @@ import {
   waitlistOfferIsLive,
 } from "@/lib/events/types";
 import { buildDuoInviteLinks } from "@/lib/events/duo-invite-links";
-import { countFreePasses, loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
+import { loadEntryDiscounts, loadPassHolds } from "@/lib/free-entries/holds";
+import { loadActivePasses, summarizeFreePasses } from "@/lib/free-entries/passes";
 import { buildSignupBanMessage, isSignupBanned, readSignupBan } from "@/lib/client-bot/signup-ban";
 import { readLateEntryWindows } from "@/lib/events/late-entry-store";
 import { readClientLiveState } from "@/lib/client-tma/live-state";
@@ -36,12 +37,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   const now = new Date();
-  const [signupCounts, mySignups, invitation, passHolds, bannedUntil, debtMessage, live, lateEntryWindows, pricing, discounts] = await Promise.all([
+  const [signupCounts, mySignups, invitation, passHolds, activePasses, bannedUntil, debtMessage, live, lateEntryWindows, pricing, discounts] = await Promise.all([
     countActiveSignups(auth.supabase, [event.id]),
     getUserSignups(auth.supabase, auth.user.id),
     // Somebody may be waiting on this player to say they are coming as their +1.
     findDuoInvitation(auth.supabase, { eventId: event.id, userId: auth.user.id }),
     loadPassHolds(auth.supabase, auth.user, now),
+    loadActivePasses(auth.supabase, auth.user, now),
     // Said on the screen rather than only in answer to a tap: a player barred from
     // signing up should read why before they try, not after.
     readSignupBan(auth.supabase, auth.user.id),
@@ -157,7 +159,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         : null,
     // The passes the player can still choose for this game: one already promised to
     // another game is counted out, and named, so the screen can say where it went.
-    freeEntries: { ...countFreePasses(auth.user, passHolds, event.id), ...discounts },
+    freeEntries: {
+      ...summarizeFreePasses({
+        eventStartsAt: event.startsAt,
+        exceptEventId: event.id,
+        holds: passHolds,
+        now,
+        passes: activePasses,
+      }),
+      ...discounts,
+    },
     profileSubmitted: Boolean(auth.user.profile_submitted_at),
     // The game being played tonight, or null when this poster has none to follow.
     live: live?.eventId && live.eventId !== event.id ? null : live,

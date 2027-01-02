@@ -2,7 +2,9 @@ import { gameQuery } from "@/lib/games/scope";
 import { webhookCallback, type Context } from "grammy";
 import { createBot } from "@/lib/telegram/bot-client";
 import { adjustFreeEntries } from "@/lib/free-entries/adjust";
+import { formatPassGrantNotice, MAX_NEW_PASSES } from "@/lib/free-entries/passes";
 import { offerPassForNextSignup } from "@/lib/free-entries/pass-offer";
+import { notifyClientUser } from "@/lib/client-bot/notify";
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
@@ -867,6 +869,7 @@ async function changeFreeEntries(ctx: Context, direction: 1 | -1) {
     change = await adjustFreeEntries(supabase, {
       delta: direction * parsed.count,
       holder: { accountId: match.user.id },
+      source: "admin",
     });
   } catch (error) {
     console.error("Failed to change free entries", error);
@@ -878,17 +881,37 @@ async function changeFreeEntries(ctx: Context, direction: 1 | -1) {
   }
 
   const next = change.after;
-  const changed = Math.abs(change.after - change.before);
+  const changed = direction === 1 ? parsed.count : Math.abs(change.after - change.before);
   const action = direction === 1 ? "Выдано" : "Снято";
 
-  // The player is asked in the club's bot whether their next game goes on the new pass.
-  if (change.after > change.before) {
+  // Notify the player about the new pass expiration & cap, then offer it for their next game.
+  if (direction === 1) {
+    const playerNotice = formatPassGrantNotice({
+      baseMessage: `🎟 Вам начислена проходка: ${describeFreeEntries(parsed.count)}.`,
+      evicted: change.evicted,
+      expiresAt: change.expiresAt,
+      newCount: change.newAfter,
+    });
+    try {
+      await notifyClientUser(supabase, match.user.id, playerNotice);
+    } catch (notifyError) {
+      console.error("Failed to notify player about admin free pass", notifyError);
+    }
     await offerPassForNextSignup(supabase, { accountId: match.user.id });
   }
 
+  const breakdown =
+    typeof change.legacyAfter === "number" && typeof change.newAfter === "number"
+      ? ` (legacy: ${change.legacyAfter}, новых: ${change.newAfter}/${MAX_NEW_PASSES})`
+      : "";
+  const capNote =
+    direction === 1 && (change.evicted ?? 0) > 0
+      ? `\nЛимит новых проходок (${MAX_NEW_PASSES}/${MAX_NEW_PASSES}): самые ранние обновлены с новым сроком действия.`
+      : "";
+
   return ctx.reply(
     `${action}: ${describeFreeEntries(changed)} игроку «${match.user.displayName}».\n` +
-      `Теперь у него ${next} проходок.`,
+      `Теперь у него ${next} проходок${breakdown}.${capNote}`,
   );
 }
 

@@ -5,6 +5,7 @@ import { canRegisterForEvent } from "@/lib/events/late-entry-store";
 import { selectedGame, gameQuery } from "@/lib/games/scope";
 import { NextResponse } from "next/server";
 import { adjustFreeEntries } from "@/lib/free-entries/adjust";
+import { loadActivePasses } from "@/lib/free-entries/passes";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
 import { buildCardSession, normalizeCardCode } from "@/lib/cards/card-code";
 import { getFinancePrices } from "@/lib/finance/player-charge";
@@ -163,9 +164,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   // The player picked a free entry when signing up; it is spent here, at the door, and
-  // only if they still hold one.
+  // only if they still hold an active (non-expired) pass.
+  const activePasses =
+    !duoTicket && !entryWaived && requestedPass === "regular" && accountId
+      ? await loadActivePasses(auth.supabase, {
+          free_entries: player?.free_entries ?? 0,
+          id: accountId,
+        })
+      : [];
   const reservedPass =
-    !duoTicket && !entryWaived && requestedPass === "regular" && Number(player?.free_entries ?? 0) > 0
+    !duoTicket && !entryWaived && requestedPass === "regular" && activePasses.length > 0
       ? ("regular" as const)
       : null;
   const discount = requestedPass === "discount" && accountId && !duoTicket && !entryWaived &&
@@ -252,6 +260,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await adjustFreeEntries(auth.supabase, {
         delta: -1,
         holder: { accountId },
+        source: "seat",
       });
     } catch (passError) {
       console.error("Failed to spend a free entry", passError);

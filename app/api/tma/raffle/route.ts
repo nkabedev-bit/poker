@@ -1,6 +1,7 @@
 import { gameQuery } from "@/lib/games/scope";
 import { randomInt } from "crypto";
-import { adjustFreeEntries } from "@/lib/free-entries/adjust";
+import { adjustFreeEntries, type FreeEntryChange } from "@/lib/free-entries/adjust";
+import { formatPassGrantNotice } from "@/lib/free-entries/passes";
 import { offerPassForNextSignup } from "@/lib/free-entries/pass-offer";
 import { after, NextResponse } from "next/server";
 import { requireTmaAuth } from "@/lib/tma/require-auth";
@@ -248,15 +249,17 @@ export async function POST(request: Request) {
     raffle.prize = "saved";
   }
 
+  let passChange: FreeEntryChange | null = null;
   if (winner.accountId || winner.telegramId) {
     let granted = false;
     try {
-      const change = await adjustFreeEntries(auth.supabase, {
+      passChange = await adjustFreeEntries(auth.supabase, {
         delta: 1,
         holder: { accountId: winner.accountId, telegramId: winner.telegramId },
+        source: "raffle",
       });
 
-      granted = change !== null;
+      granted = passChange !== null;
     } catch (grantError) {
       console.error("Failed to grant the raffle pass", grantError);
     }
@@ -295,7 +298,12 @@ export async function POST(request: Request) {
   // guest has no chat to write to.
   if (winner.accountId && raffle.prize === "granted") {
     const accountId = winner.accountId;
-    const message = RAFFLE_WIN_MESSAGE;
+    const message = formatPassGrantNotice({
+      baseMessage: RAFFLE_WIN_MESSAGE,
+      evicted: passChange?.evicted,
+      expiresAt: passChange?.expiresAt,
+      newCount: passChange?.newAfter,
+    });
 
     after(async () => {
       await new Promise((resolve) => setTimeout(resolve, RAFFLE_WIN_NOTICE_DELAY_MS));
